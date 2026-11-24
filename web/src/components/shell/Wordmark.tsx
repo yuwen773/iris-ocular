@@ -1,3 +1,5 @@
+import { useBrand } from "@/lib/brand"
+
 /**
  * 铭牌：虹膜标记 + 品名 + 英文 mono 副标。
  *
@@ -11,6 +13,8 @@
  * 不会在窄栏里拉 1024 母版。全站唯一字标：顶栏、页脚、认证页都从这里取。
  */
 export function Wordmark({ compact = false }: { compact?: boolean }) {
+  // 短名来自公开品牌配置；未加载完成时就是内置的「Iris」，首屏不会空一拍。
+  const { brand } = useBrand()
   return (
     <span className="wordmark">
       <span className="wordmark__iris" aria-hidden="true">
@@ -33,7 +37,7 @@ export function Wordmark({ compact = false }: { compact?: boolean }) {
           height={30}
         />
       </span>
-      <span className="wordmark__zh">Iris</span>
+      <span className="wordmark__zh">{brand.shortName}</span>
       {compact ? null : <span className="wordmark__en">FUNDUS READING</span>}
     </span>
   )

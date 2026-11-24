@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { ThemeProvider } from "@/components/theme-provider"
+import { BrandProvider } from "@/lib/brand"
 import { FaultProvider, FaultToaster } from "@/components/fault"
 import { SessionProvider, useSession } from "@/lib/session"
 import { AUTH_EXPIRED_EVENT } from "@/lib/api"
@@ -72,6 +73,11 @@ const AdminDataAnalysisPage = lazy(() =>
 )
 const AdminNewsEditPage = lazy(() =>
   import("@/pages/admin/AdminNewsEditPage").then((m) => ({ default: m.AdminNewsEditPage })),
+)
+const AdminSettingsGeneralPage = lazy(() =>
+  import("@/pages/admin/AdminSettingsGeneralPage").then((m) => ({
+    default: m.AdminSettingsGeneralPage,
+  })),
 )
 
 /**
@@ -151,6 +157,7 @@ export function App() {
   return (
     <BrowserRouter>
       <ThemeProvider>
+        <BrandProvider>
         <SessionProvider>
         {/* 故障提示宿主：一处渲染，全站任何一次失败都从这儿浮出来。 */}
         <FaultProvider>
@@ -208,6 +215,10 @@ export function App() {
               element={<AdminDataAnalysisPage />}
             />
             <Route
+              path="settings/general"
+              element={<AdminSettingsGeneralPage />}
+            />
+            <Route
               path="news/:id/edit"
               element={<AdminNewsEditPage />}
             />
@@ -223,6 +234,7 @@ export function App() {
         <FaultToaster />
         </FaultProvider>
         </SessionProvider>
+        </BrandProvider>
       </ThemeProvider>
     </BrowserRouter>
   )

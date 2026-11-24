@@ -97,6 +97,7 @@ git show <commit>:<path> > <file>
 - `product/wp-01/wp-01c-publish-approval-design.md` — **WP-01C 设计裁决**：幂等插入先行（修复 R-1）、绑定链、状态机、事务顺序、并发与 STALE 落点
 - `product/wp-01/wp-01c-publish-approval-delivery.md` — **WP-01C 交付记录（分支候选，未推送/未合并）**：V37、审批/发布/回滚 API、并发与失败恢复证据、验证报告与剩余风险
 - `product/wp-01/wp-01d-final-audit.md` — **WP-01D 最终审计与验收（分支候选，未推送/未合并，基线 `5dc2eac5`）**：P0/P1/P2 清单、跨进程并发与故障注入证据、契约裁决（批准即发布 / 40906）、L3 复跑与合并准入判断
+- `product/wp-02/wp-02a-brand-vertical-slice.md` — **WP-02A 交付记录（分支候选，未推送/未合并/未启用）**：公开 `GET /api/system/brand`、BrandProvider、`/admin/settings/general` 品牌与站点设置页，命名→预览→草稿→校验→申请→批准发布→公开生效→回滚的活体演示证据（基线 `89ae2c1c`）
 - `plans/` — 2026-04 的移植、Admin UI、gRPC、MCP、find-lock、用户中心、会话管理设计/实施计划
 - `superpowers/specs/`、`superpowers/plans/` — P2 系列与 React 管理后台的设计规格与实施计划
 

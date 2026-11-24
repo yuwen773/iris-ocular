@@ -1,0 +1,267 @@
+/* ==========================================================================
+   系统设置 · 品牌与站点（WP-02A）
+   --------------------------------------------------------------------------
+   只吃管理端令牌与面板原语：页面不重新定义卡片、按钮、输入框的视觉语言，
+   只补「两栏布局 / 表单宽度 / 预览台 / 条目列表」这几处本页独有的结构。
+   圆角取令牌梯 8–12px，主操作仍是管理紫，危险动作仍用 --risk-critical。
+   ========================================================================== */
+
+.admin-settings {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-settings__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  .admin-settings__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-settings__stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.admin-settings__form {
+  max-width: 560px;
+}
+
+.admin-settings__input {
+  width: 100%;
+  height: 40px;
+  padding-inline: 12px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--radius-md);
+  color: var(--admin-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition:
+    border-color var(--fast),
+    background var(--fast);
+}
+
+.admin-settings__input::placeholder {
+  color: var(--admin-text-faint);
+}
+
+.admin-settings__input:hover {
+  border-color: var(--admin-text-faint);
+}
+
+.admin-settings__input:focus-visible {
+  outline: none;
+  border-color: var(--admin-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-accent) 22%, transparent);
+}
+
+.admin-settings__input[aria-invalid="true"] {
+  border-color: var(--risk-critical);
+}
+
+.admin-settings__field-error {
+  color: var(--risk-critical);
+  font-weight: 500;
+}
+
+.admin-settings__alert {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  color: var(--fg-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.admin-settings__alert[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--admin-primary) 35%, var(--admin-line));
+  background: var(--admin-primary-soft);
+  color: var(--fg);
+}
+
+.admin-settings__alert[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--risk-critical) 45%, var(--admin-line));
+  background: color-mix(in srgb, var(--risk-critical) 7%, var(--admin-surface));
+  color: var(--fg);
+}
+
+.admin-settings__loading {
+  margin: 0;
+  color: var(--admin-text-faint);
+  font-size: 13px;
+}
+
+.admin-settings__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding-inline: 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  color: var(--admin-text-faint);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+
+.admin-settings__chip[data-tone="signal"] {
+  border-color: color-mix(in srgb, var(--admin-primary) 40%, var(--admin-line));
+  background: var(--admin-primary-soft);
+  color: var(--admin-primary);
+}
+
+.admin-settings__chip[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--risk-critical) 45%, var(--admin-line));
+  background: color-mix(in srgb, var(--risk-critical) 8%, var(--admin-surface));
+  color: var(--risk-critical);
+}
+
+.admin-settings__note {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--admin-text-faint);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.admin-settings__note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--admin-primary);
+}
+
+.admin-settings__block {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.admin-settings__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-settings__item {
+  padding: 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--admin-surface) 92%, var(--admin-surface-deep));
+}
+
+.admin-settings__item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-settings__item-title {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-settings__item-meta {
+  color: var(--admin-text-faint);
+  font-size: 11.5px;
+}
+
+.admin-settings__item-note {
+  margin: 6px 0 0;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.admin-settings__item-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* ── 实时预览台：按当前输入渲染公开站点的品牌位 ─────────────── */
+
+.brand-preview {
+  overflow: hidden;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--admin-surface);
+}
+
+.brand-preview__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--admin-line);
+  background: var(--admin-surface-deep);
+}
+
+.brand-preview__mark {
+  color: var(--admin-primary);
+  font-size: 15px;
+}
+
+.brand-preview__name {
+  color: var(--fg);
+  font-family: var(--font-brand);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.brand-preview__nav {
+  margin-left: auto;
+  color: var(--admin-text-faint);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+}
+
+.brand-preview__cta {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--admin-primary);
+  color: var(--admin-on-primary);
+  font-size: 11.5px;
+}
+
+.brand-preview__title {
+  margin: 18px 14px 0;
+  color: var(--fg);
+  font-family: var(--font-brand);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.brand-preview__line {
+  margin: 8px 14px 0;
+  color: var(--admin-text-faint);
+  font-size: 12px;
+}
+
+.brand-preview__foot {
+  margin: 16px 14px 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-line);
+  color: var(--admin-text-faint);
+  font-size: 12px;
+}
+
+/* 弹层里的字段与按钮之间给一点呼吸；表单原语本身不带外边距。 */
+.admin-modal__body .admin-form {
+  gap: 12px;
+}

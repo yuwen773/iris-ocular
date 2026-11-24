@@ -1,0 +1,14 @@
+file,bytes,md5,why,referenced_by
+01-settings-initial.png,186765,25bde7b3ef4bc589c23b084f946d0355,管理端初始态：无草稿、未发布、无版本历史,docs/product/wp-02/wp-02a-brand-vertical-slice.md §5
+02-live-preview.png,171056,dc6c420ed38d3f80597ddd392bdb79ac,编辑「云瞳眼科 / 云瞳」后的实时预览与未保存标记,§5
+04-publish-requested.png,181097,a52bc710dc2fa9d1b4eb5ec19f8b6bd5,校验通过并提交发布申请 #1，进入待审批,§5
+05-approved-v1.png,174953,155c5654ca55f303d7b87ec13dca3f99,发布人批准并发布 v1，线上版本切换,§5
+06-public-brand-v1-footer.png,184377,afd54ce07c9cfeafe78f861ec5d7d46a,匿名首页页脚版权行显示已发布站点名,§5
+06-public-brand-v1-top.png,580784,729c82caba98d7d45342c9bf6ff99d9e,匿名首页顶栏铭牌显示已发布短名「云瞳」,§5
+09-rollback-modal.png,192495,4ba27c9ad3d74cc6a1a79ade1bdd1a0c,回滚到 v1 的确认弹层（条件写 + 新建版本）,§5
+10-rollback-applied.png,194222,fc2710f5f757bbb5d5c7149b9e7713b5,回滚生成 v3、v1/v2 历史保留、当前线上为 v3,§5
+11-public-brand-restored-top.png,576533,cb1ee2c29d45a8d1defacee0aa2f92d6,回滚后匿名首页恢复旧名称,§5
+14-plain-admin-denied-40301.png,221276,1d06e5f7a5dd1b3fd10ee18c713415e2,普通管理员批准被服务端以 40301 拒绝，页面如实说明名单限制,§5
+16-request-rejected.png,190304,9ef48ddac66b54c62361672b4cada8dc,发布人拒绝申请 #3，待审批清零,§5
+18-public-fallback-builtin-top.png,577729,a877e9bc1339a3caed89f366067435c2,后端停机时首页仍渲染内置品牌 Iris，无错误页与 pageerror,§5
+demo-log.txt,5065,c3efdf1219d42f7fba1f15d148ee7858,Playwright 演示运行日志（每一步的通知文本、公开接口响应、CSRF 覆盖）,§5

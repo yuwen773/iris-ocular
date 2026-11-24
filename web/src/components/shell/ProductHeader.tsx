@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router-dom"
 import { AccountMenu } from "@/components/AccountMenu"
 import { MobileNav } from "@/components/MobileNav"
 import { useTheme } from "@/components/theme-provider"
+import { useBrand } from "@/lib/brand"
 import { NAV_LINKS } from "./navLinks"
 import { Wordmark } from "./Wordmark"
 
@@ -28,6 +29,7 @@ export type ProductScene = "brand" | "editorial" | "clinical" | "intelligence"
 export function ProductHeader({ scene = "brand" }: { scene?: ProductScene }) {
   const location = useLocation()
   const { resolvedTheme, setTheme } = useTheme()
+  const { brand } = useBrand()
 
   return (
     <header
@@ -38,7 +40,7 @@ export function ProductHeader({ scene = "brand" }: { scene?: ProductScene }) {
     >
       {/* 换路由就重挂：下拉与抽屉的状态自然回到初始。 */}
       <div className="product-head__inner" key={location.pathname}>
-        <Link to="/" aria-label="Iris 首页" className="product-head__brand">
+        <Link to="/" aria-label={`${brand.siteName} 首页`} className="product-head__brand">
           <Wordmark />
         </Link>
 

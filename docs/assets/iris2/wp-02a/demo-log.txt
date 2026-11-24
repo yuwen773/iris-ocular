@@ -1,0 +1,50 @@
+[shot] 01-settings-initial.png
+[initial] 草稿 NONE · rev 0 | 尚未发布 · 内置品牌
+[shot] 02-live-preview.png
+[preview] 云瞳眼科
+[notice] 草稿已保存 · revision 1（尚未发布）
+[shot] 03-draft-saved.png
+[draft-chip] 草稿 DRAFT · rev 1 | 尚未发布 · 内置品牌
+[notice] 校验通过 · revision 1
+[notice] 已提交发布申请 #1，等待发布人批准。
+[shot] 04-publish-requested.png
+[notice] 已批准并发布 v1，公开站点即时生效。
+[shot] 05-approved-v1.png
+[shot] 06-public-brand-v1-top.png
+[shot] 06-public-brand-v1-footer.png
+[public] {"status":200,"cacheControl":"no-cache","etag":"W/\"44953774650370fe92d587d1f59fc8fb89557948af584abe3a89835e44d74cb2\"","siteName":"云瞳眼科","source":"PUBLISHED","releaseVersion":"1","title":"云瞳眼科 · 眼底影像判读","wordmark":"云瞳","footer":"© 2026 云瞳眼科 · FUNDUS READING"}
+[shot] 07-v2-01-preview.png
+[notice] 草稿已保存 · revision 2（尚未发布）
+[notice] 校验通过 · revision 2
+[shot] 07-v2-02-validated.png
+[notice] 已提交发布申请 #2，等待发布人批准。
+[shot] 07-v2-03-requested.png
+[notice] 已批准并发布 v2，公开站点即时生效。
+[shot] 07-v2-04-approved.png
+[shot] 08-public-brand-v2-top.png
+[shot] 08-public-brand-v2-footer.png
+[public] {"status":200,"cacheControl":"no-cache","etag":"W/\"6a065e1135f68ea3c44584a47c22075f04deece4e055135097f06fe51c34e8c7\"","siteName":"云瞳视觉","source":"PUBLISHED","releaseVersion":"2","title":"云瞳视觉 · 眼底影像判读","wordmark":"云瞳视觉","footer":"© 2026 云瞳视觉 · FUNDUS READING"}
+[shot] 09-rollback-modal.png
+[notice] 已回滚：生成新版本 v3（来源 v1）。
+[shot] 10-rollback-applied.png
+[shot] 11-public-brand-restored-top.png
+[shot] 11-public-brand-restored-footer.png
+[public] {"status":200,"cacheControl":"no-cache","etag":"W/\"44953774650370fe92d587d1f59fc8fb89557948af584abe3a89835e44d74cb2\"","siteName":"云瞳眼科","source":"PUBLISHED","releaseVersion":"3","title":"云瞳眼科 · 眼底影像判读","wordmark":"云瞳","footer":"© 2026 云瞳眼科 · FUNDUS READING"}
+[notice] 草稿已保存 · revision 3（尚未发布）
+[notice] 校验通过 · revision 3
+[notice] 已提交发布申请 #3，等待发布人批准。
+[shot] 12-plain-admin-requested.png
+[shot] 13-public-unaffected-by-draft-top.png
+[shot] 13-public-unaffected-by-draft-footer.png
+[public] {"status":200,"cacheControl":"no-cache","etag":"W/\"44953774650370fe92d587d1f59fc8fb89557948af584abe3a89835e44d74cb2\"","siteName":"云瞳眼科","source":"PUBLISHED","releaseVersion":"3","title":"云瞳眼科 · 眼底影像判读","wordmark":"云瞳","footer":"© 2026 云瞳眼科 · FUNDUS READING"}
+[denied] 批准发布被服务端拒绝（40301）：当前账号不在配置发布人名单内。发布、批准与回滚仅对配置发布人名单内的账号开放。
+[shot] 14-plain-admin-denied-40301.png
+[csrf-missing] {"status":403,"body":"{\"code\":40300,\"data\":{\"reasonCode\":\"CSRF_MISMATCH\"},\"msg\":\"CSRF_TOKEN_INVALID\"}"}
+[shot] 15-csrf-missing-rejected.png
+[csrf-headers-plain] [{"method":"PUT","url":"http://localhost:5180/api/admin/control-center/drafts/1","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts/1/validate","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts/1/publish-requests","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/publish-requests/3/approve","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts","csrf":false}]
+[csrf-headers-publisher] [{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts/1/validate","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts/1/publish-requests","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/publish-requests/1/approve","csrf":true},{"method":"PUT","url":"http://localhost:5180/api/admin/control-center/drafts/1","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts/1/validate","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/drafts/1/publish-requests","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/publish-requests/2/approve","csrf":true},{"method":"POST","url":"http://localhost:5180/api/admin/control-center/releases/1/rollback","csrf":true}]
+[notice] 已拒绝发布申请 #3。
+[shot] 16-request-rejected.png
+[shot] 17-public-after-reject-top.png
+[shot] 17-public-after-reject-footer.png
+[public] {"status":200,"cacheControl":"no-cache","etag":"W/\"44953774650370fe92d587d1f59fc8fb89557948af584abe3a89835e44d74cb2\"","siteName":"云瞳眼科","source":"PUBLISHED","releaseVersion":"3","title":"云瞳眼科 · 眼底影像判读","wordmark":"云瞳","footer":"© 2026 云瞳眼科 · FUNDUS READING"}

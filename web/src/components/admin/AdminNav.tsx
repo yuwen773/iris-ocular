@@ -4,12 +4,15 @@ import {
   LayoutDashboard,
   Library,
   Newspaper,
+  Settings,
   Stethoscope,
   Users,
   type LucideIcon,
 } from "lucide-react"
 
-/** 侧栏六项。导出供测试/复用；路由与占位页编号同源。 */
+import { useBrand } from "@/lib/brand"
+
+/** 侧栏七项。导出供测试/复用；路由与占位页编号同源。 */
 export const ADMIN_NAV = [
   { to: "/admin/dashboard", code: "01", label: "仪表盘", icon: LayoutDashboard },
   { to: "/admin/users", code: "02", label: "用户管理", icon: Users },
@@ -17,6 +20,7 @@ export const ADMIN_NAV = [
   { to: "/admin/diagnosis", code: "04", label: "诊断管理", icon: Stethoscope },
   { to: "/admin/knowledge", code: "05", label: "知识库", icon: Library },
   { to: "/admin/data-analysis", code: "06", label: "数据分析", icon: ChartColumn },
+  { to: "/admin/settings/general", code: "07", label: "系统设置", icon: Settings },
 ] as const satisfies ReadonlyArray<{ to: string; code: string; label: string; icon: LucideIcon }>
 
 /**
@@ -28,6 +32,7 @@ const ADMIN_GROUPS = [
   { label: "业务管理", codes: ["02", "04"] },
   { label: "内容与知识", codes: ["03", "05"] },
   { label: "分析", codes: ["06"] },
+  { label: "设置", codes: ["07"] },
 ] as const
 
 /**
@@ -71,13 +76,15 @@ export function IrisMark() {
  * 「当前位置」而不是第二块 logo。
  */
 export function AdminBrand() {
+  // 侧栏品牌名跟随公开品牌短名；管理端与用户端显示同一份产品身份。
+  const { brand } = useBrand()
   return (
     <div className="admin-side__brand">
       <span className="admin-side__brand-mark">
         <IrisMark />
       </span>
       <span className="admin-side__brand-text">
-        <span className="admin-side__brand-name">Iris</span>
+        <span className="admin-side__brand-name">{brand.shortName}</span>
         <span className="admin-side__brand-sub num">MEDICAL SAAS</span>
       </span>
     </div>

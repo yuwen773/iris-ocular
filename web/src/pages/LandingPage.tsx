@@ -15,6 +15,7 @@ import { CLASSES } from "@/lib/domain"
 import { useInView, useRevealScan } from "@/lib/useInView"
 import { UPLOAD_LIMIT_HINT, UPLOAD_LIMIT_MB } from "@/lib/uploadLimits"
 import { useTheme } from "@/components/theme-provider"
+import { useBrand } from "@/lib/brand"
 import { LandingHero } from "@/components/brand/LandingHero"
 import { RecordSheet } from "@/components/RecordSheet"
 import { SectionHead } from "@/components/SectionHead"
@@ -207,6 +208,7 @@ const SPECIMEN: DiagnosisResult = {
 export function LandingPage() {
   useRevealScan()
   const { resolvedTheme } = useTheme()
+  const { brand } = useBrand()
   const dark = resolvedTheme === "dark"
 
   /* ── 样本局部灯箱 ─────────────────────────────────────── */
@@ -627,7 +629,7 @@ export function LandingPage() {
                     辅助判读不是诊断。以下四条写进每一次输出，不接受例外。
                   </p>
                   <div className="statute__seal num" aria-hidden="true">
-                    Iris · 辅助判读
+                    {brand.shortName} · 辅助判读
                     <br />
                     NOT A DIAGNOSIS
                   </div>

@@ -1,3 +1,4 @@
+import { useBrand } from "@/lib/brand"
 import { Wordmark } from "./shell/Wordmark"
 
 export type FooterSection = {
@@ -13,6 +14,8 @@ export type FooterSection = {
  * sections 只在落地页上传；其他页面不传，就不渲染章节索引。
  */
 export function SiteFooter({ sections = [] }: { sections?: FooterSection[] }) {
+  // 版权行用站点名（siteName），铭牌用短名；两者都来自公开品牌配置。
+  const { brand } = useBrand()
   return (
     <footer className="site-foot no-print">
       <div className="site-foot__masthead">
@@ -39,7 +42,7 @@ export function SiteFooter({ sections = [] }: { sections?: FooterSection[] }) {
         <span className="site-foot__spec">8 CLASSES</span>
         <span className="site-foot__spec">DIAGNOSIS AGENT · MCP</span>
         <span className="site-foot__spec">SHA-256 WEIGHTS</span>
-        <span className="site-foot__spec">© 2026 Iris</span>
+        <span className="site-foot__spec">© 2026 {brand.siteName}</span>
       </div>
 
       {sections.length > 0 ? (

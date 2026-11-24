@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 
 import { Wordmark } from "@/components/shell/Wordmark"
+import { useBrand } from "@/lib/brand"
 import { useMediaQuery } from "@/lib/useMediaQuery"
 import type { FooterSection } from "@/components/SiteFooter"
 
@@ -32,6 +33,8 @@ export function BrandFooter({
   compact?: boolean
 }) {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
+  // 站点名称来自已发布配置（WP-02A）；未发布或读取失败时是内置品牌。
+  const { brand } = useBrand()
 
   return (
     <footer className={`brand-foot no-print${compact ? " brand-foot--compact" : ""}`}>
@@ -105,7 +108,7 @@ export function BrandFooter({
       </div>
 
       <div className="brand-foot__legal">
-        <span className="brand-foot__copy num">© 2026 Iris · FUNDUS READING</span>
+        <span className="brand-foot__copy num">© 2026 {brand.siteName} · FUNDUS READING</span>
         <a
           href="#top"
           className="brand-foot__top"
