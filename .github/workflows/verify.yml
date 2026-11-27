@@ -453,8 +453,8 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
           psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue19_test"
-      - name: Verify report gates
-        run: python3 -m unittest discover -s scripts/tests -p "test_check_*.py"
+      # The gate self-tests run once, in docs-contract. Re-running the same
+      # tests here proved nothing new about this job's suite.
       - name: Run four-agent draft, timeout and process recovery tests
         run: mvn -B -Dtest=PatientDraftTest test
       - name: Require every draft case to run
