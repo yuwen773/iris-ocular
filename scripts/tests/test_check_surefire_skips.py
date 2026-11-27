@@ -11,6 +11,8 @@ from xml.etree import ElementTree
 
 from scripts.check_surefire_skips import CONTRACTS, check
 
+P = "com.csust.eyediagnosis."
+
 
 def suite_xml(name, cases, skipped=0, failures=0, errors=0):
     root = ElementTree.Element(
@@ -110,15 +112,35 @@ class SurefireSkipGateTest(unittest.TestCase):
         self.write(name, cases=32)
         self.assertEqual(1, self.verdict(CONTRACTS["collaboration"]))
 
+    def graph_reports(self):
+        """The three suites the Graph job runs on one disposable PostgreSQL."""
+        self.write(P + "collaboration.GraphExecutionTest", cases=37)
+        self.write(P + "poc.realtime.RealtimeGraphSpikeTest", cases=12)
+        self.write(P + "poc.CoordinationPocTest", cases=4)
+
     def test_graph_execution_rejects_missing_skipped_and_dropped_cases(self):
-        name = "com.csust.eyediagnosis.collaboration.GraphExecutionTest"
+        name = P + "collaboration.GraphExecutionTest"
         self.write("example.UnrelatedTest", cases=1)
         self.assertEqual(1, self.verdict(CONTRACTS["graph-execution"]))
-        self.write(name, cases=37)
+        self.graph_reports()
         self.assertEqual(0, self.verdict(CONTRACTS["graph-execution"]))
         self.write(name, cases=37, skipped=1)
         self.assertEqual(1, self.verdict(CONTRACTS["graph-execution"]))
         self.write(name, cases=36)
+        self.assertEqual(1, self.verdict(CONTRACTS["graph-execution"]))
+
+    def test_graph_execution_no_longer_tolerates_a_silently_skipped_suite(self):
+        # Every suite the Graph job runs is pinned. A suite that quietly skipped
+        # itself, or vanished from the run, must be red rather than green.
+        self.graph_reports()
+        self.assertEqual(0, self.verdict(CONTRACTS["graph-execution"]))
+        for suite in ("poc.CoordinationPocTest", "poc.realtime.RealtimeGraphSpikeTest"):
+            name = P + suite
+            (self.directory / f"TEST-{name}.xml").unlink()
+            self.assertEqual(1, self.verdict(CONTRACTS["graph-execution"]), suite)
+            self.write(name, cases=CONTRACTS["graph-execution"]["expected"][name])
+            self.assertEqual(0, self.verdict(CONTRACTS["graph-execution"]), suite)
+        self.write(P + "poc.CoordinationPocTest", cases=4, skipped=4)
         self.assertEqual(1, self.verdict(CONTRACTS["graph-execution"]))
 
     def test_issue20_requires_complete_suite_without_skips_or_dropped_cases(self):
@@ -196,6 +218,34 @@ class SurefireSkipGateTest(unittest.TestCase):
         self.assertEqual(0, self.verdict(CONTRACTS["business"]))
 
         self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=13, skipped=1)
+        self.assertEqual(1, self.verdict(CONTRACTS["business"]))
+
+    def test_business_contract_requires_the_coordination_postgres_suite(self):
+        # The G0 finding was a coordination suite that no CI job ever really ran:
+        # nothing set its database variable, so it skipped everywhere. On
+        # PostgreSQL it runs in postgres-integration. A missing or skipped report
+        # there must be red, not green — otherwise the finding is only renamed.
+        suites = {
+            P + "upload.state.UploadTaskMapperPostgresIntegrationTest": 3,
+            P + "agent.service.ToolAuditPostgresIntegrationTest": 1,
+            P + "agent.service.ToolTerminalPersistencePostgresIntegrationTest": 1,
+            P + "service.DiagnosisRunPostgresIntegrationTest": 8,
+            P + "integration.AdminAnalyticsPostgresIntegrationTest": 1,
+            P + "newsingestion.NewsIngestionPostgresTest": 13,
+            P + "newsingestion.NewsCollectionSchedulePostgresTest": 6,
+            P + "newscuration.NewsCurationPostgresTest": 18,
+            P + "service.NewsEditorialPublishPostgresTest": 8,
+            P + "newsworkbench.NewsWorkbenchPostgresTest": 13,
+            P + "poc.CoordinationPostgresTest": 14,
+        }
+        for name, cases in suites.items():
+            self.write(name, cases=cases)
+        self.assertEqual(0, self.verdict(CONTRACTS["business"]))
+
+        coordination = P + "poc.CoordinationPostgresTest"
+        (self.directory / f"TEST-{coordination}.xml").unlink()
+        self.assertEqual(1, self.verdict(CONTRACTS["business"]))
+        self.write(coordination, cases=14, skipped=14)
         self.assertEqual(1, self.verdict(CONTRACTS["business"]))
 
     def test_summary_zero_but_skipped_child_still_fails(self):
