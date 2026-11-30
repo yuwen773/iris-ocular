@@ -374,10 +374,13 @@ jobs:
           distribution: corretto
           java-version: '21'
           cache: maven
+      - name: Create the isolated gate database
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue17_test"
       # Gate self-tests run once in docs-contract; running the same discovery
       # here only duplicated work (G1 deduplication).
       - name: Verify PostgreSQL health check
-
         env:
           ISSUE17_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: python3 -m unittest discover -s scripts/tests -p test_issue17_pg_health.py
@@ -419,7 +422,6 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
           psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue18_test"
-
       - name: Run controlled reference lifecycle and eligibility tests
         run: mvn -B -Dtest=ControlledReferenceApiTest test
       - name: Require every controlled reference case to run
@@ -548,7 +550,6 @@ jobs:
       PG_TEST_USER: postgres
       PG_TEST_PASSWORD: ci-superuser-password
       GRAPH_EXECUTION_TEST_URL: jdbc:postgresql://127.0.0.1:5432/graph_execution_test
-
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
