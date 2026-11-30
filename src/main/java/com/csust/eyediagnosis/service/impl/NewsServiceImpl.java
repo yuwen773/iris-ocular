@@ -20,7 +20,6 @@ import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.model.vo.news.NewsVO;
 import com.csust.eyediagnosis.service.NewsLifecycleService;
 import com.csust.eyediagnosis.service.NewsService;
-import com.csust.eyediagnosis.service.UserService;
 import com.csust.eyediagnosis.utils.DateRanges;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -46,8 +45,6 @@ import static com.csust.eyediagnosis.constant.OrderConstant.ASC;
 @Service
 public class NewsServiceImpl extends ServiceImpl<NewsMapper, News>
     implements NewsService{
-    @Resource
-    private UserService userService;
     @Autowired
     private UserMapper userMapper;
     @Resource

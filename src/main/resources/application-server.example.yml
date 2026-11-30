@@ -118,8 +118,8 @@ eye-diagnosis:
       final-top-k: 5
       similarity-threshold: 0.5
     rerank:
+      # 模型名绑在 spring.ai.dashscope.rerank.options.model（见上）；这里写 model 无读取者。
       enabled: true
-      model: gte-rerank-v2
     hybrid-search:
       # 词法通道按 owner 元数据直取该用户可见的全部分块做 BM25，命中后回向量库核对阈值；
       # 默认开启（与 application.yml 一致）。语料规模大时按 max-corpus-chunks 调内存边界。

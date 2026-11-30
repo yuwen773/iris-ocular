@@ -857,7 +857,7 @@ jobs:
   web-e2e-system-states:
     needs: [changes]
     if: ${{ !cancelled() && needs.changes.outputs.skip_web != 'true' }}
-    # R2 核心浏览器契约门禁：认证表单与资讯错误恢复的 14 条 Playwright。
+    # R2 核心浏览器契约门禁：认证表单与资讯错误恢复的 15 条 Playwright。
     # 全部用 page.route 注入合成故障，不需要 Java / MySQL / Redis；playwright.config.ts
     # 刻意不配 webServer，所以这里显式起 Vite 再等端口就绪。
     runs-on: ubuntu-latest

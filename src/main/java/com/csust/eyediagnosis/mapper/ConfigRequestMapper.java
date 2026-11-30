@@ -10,11 +10,6 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface ConfigRequestMapper extends BaseMapper<ConfigRequest> {
 
-    /** 幂等重放读取；唯一键是 (actorId, requestId)。 */
-    @Select("SELECT * FROM t_config_request WHERE actorId = #{actorId} AND requestId = #{requestId}")
-    ConfigRequest selectByActorAndRequest(@Param("actorId") long actorId,
-                                          @Param("requestId") String requestId);
-
     /**
      * 撞唯一键之后的回读。
      *

@@ -10,5 +10,4 @@ package com.csust.eyediagnosis.constant;
 public class ExceptionConstant {
 
     public static final String PARAMS_IS_NULL = "参数为空";
-    public static final String PROMPT_IS_NULL = "用户提示词为空";
 }
