@@ -36,6 +36,18 @@ scripts/verify-fast.sh --level L3
 **L1/L2 必须显式给出目标。** 不给 `--java` / `--web` 会直接报用法错误退出（exit 2），
 不会「猜着跑一个大概相关的」——猜出来的绿比红灯更危险。
 
+### 1.1 CI 端的同一套分层（2026-11-30）
+
+本地是你自己点名，CI 是**按改动面自动收缩**，两者是同一件事的两个执行口：
+
+- 判定由 `scripts/check_ci_scope.py` 完成，规则表与收益边界见
+  `docs/testing/ci-coverage-map.md` §5。
+- **只改文档**的 PR 现在只跑 `docs-contract` 一个 job，约 16 秒——对应本地的 L0。
+- **Java / schema** 改动跑全部 Java 与 DB job——对应 L2 的「数据库状态参与断言」一组。
+- **改门禁**（`.github/**`、`scripts/check_*`、`scripts/tests/**`）强制全量——对应 L3。
+- 反过来仍成立：**CI 绿不能代替本地 L1/L2 的快速反馈**，本地 L0→L3 的升级路径不会因为
+  CI 变便宜就取消。
+
 ---
 
 ## 2. 升级到 L2 的判据（命中任一条就升）

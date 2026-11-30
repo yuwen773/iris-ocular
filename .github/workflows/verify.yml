@@ -1010,6 +1010,9 @@ jobs:
       - run: python3 scripts/check_surefire_skips.py target/surefire-reports product
 
   frontend:
+    # 已弃用（deprecated，2026-11-10 起）的 Vue 线，仅保留可运行以作回溯。
+    # 2026-11-30 起它不再是必需上下文：每个 PR 白烧约 54 秒去买一条谁都不再改的线。
+    # master 的 push 事件不做收缩，所以每次合入仍然会完整跑一遍——不挡 PR，但不让它悄悄烂掉。
     needs: [changes]
     if: ${{ !cancelled() && needs.changes.outputs.skip_frontend != 'true' }}
     runs-on: ubuntu-latest

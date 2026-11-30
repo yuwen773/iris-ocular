@@ -27,7 +27,8 @@
 | `ProductSchemaTest` / `CollaborationImagesTest` / `ProductProviderLedgerTest` / `AgentSessionAdmissionTest` | 1 / 7 / 5 / 8 | `product-contract`（是） | PG `product_acceptance_test` | 产品验收、准入 |
 | 评测脚本（`evaluate_agent_collaboration` / `evaluate_rag_query_expansion`） | — | `issue24-evaluation`（是） | **无 Java、无数据库**；报告由 `issue19/21` 的产物提供 | 脚本化评测（非医疗语义裁决） |
 
-必需上下文共 **23** 个（`miniapp` 每个 PR 都跑，但**不是**必需项——这是已知缺口）。
+必需上下文共 **22** 个（2026-11-30 把已弃用的 `frontend` 移出必需项；`miniapp` 每个 PR 都跑，
+但**不是**必需项——这是已知缺口）。
 
 ## 2. 环境门禁套件：实际在哪跑
 
@@ -68,10 +69,46 @@ G0 曾经记的「协调套件在每个 CI job 里都被跳过」是 MySQL 时�
 - 退役的 `scripts/verify.sh`（MySQL 编排）现在 fail-fast 指向 `verify-pg.sh`，不再用于本线。
 - 因此「本地 L3 绿」与「CI 全绿」是互补关系，不能互相代替；准备合并仍以 CI 为准。
 
-## 5. 维护规则
+## 5. 改动面 → 跑哪些 job（2026-11-30）
+
+每个 PR 都跑全部 job 是浪费：改一个错别字和改一次迁移同样付出约 33 runner-分钟。
+现在 `changes` job 先跑 `scripts/check_ci_scope.py` 算出本次碰了哪些面，其余 job 用 `if:` 收缩。
+**默认全跑**，只有明确识别出「没碰这个面」才跳过；未识别的路径一律按全开处理。
+
+| 改动面 | 判定依据（`scripts/check_ci_scope.py`） | 实际会跑的 job |
+| --- | --- | --- |
+| 只改文档 | `docs/**`、任意 `*.md`，且没有别的面 | `docs-contract`（含分类器自测） |
+| `frontend` | `frontend/**` | `frontend` + `docs-contract` |
+| `web` | `web/**` | `web`、`web-e2e-system-states`、`miniapp`（令牌由 `web/.../tokens.css` 生成）+ `docs-contract` |
+| `miniapp` | `miniapp/**` | `miniapp` + `docs-contract` |
+| `algorithm` | `algorithm/**` | `python`、`watchdog` + `docs-contract` |
+| `docker` | `scripts/lib/**`、`docker-compose.yml`、`Dockerfile*` | `docker-lifecycle` + `docs-contract` |
+| `java` | `src/**`、`pom.xml` | 全部 Java 与 DB job（含 `flyway-postgres`、`vector-migration-drill`）+ `docs-contract` |
+| `schema` | `src/main/resources/db/**`、`scripts/postgresql/**`、`scripts/migration/**` | 同 `java`（迁移靠 Java 套件验证，schema 会连带打开 `java`）+ `docs-contract` |
+| `ci` | `.github/**`、`scripts/check_*`、`scripts/tests/**`、`scripts/verify*` 等其余 `scripts/` | **全部** 25 个 job |
+| 未识别 | 任何没命中规则的路径 | **全部**（fail-safe） |
+
+三条设计约束，改这块之前先读：
+
+1. **输出是 `skip_*` 不是 `run_*`**。作业默认运行，只有明确「没碰」才跳过。脚本崩溃、diff 失败、
+   master push 都写出空输出 ⇒ 全部照跑。反过来写，一次丢失的输出就会静默关掉一个门禁。
+2. **必须用 job 级 `if:`，不能用 workflow 级 `paths:`**。GitHub 把**被跳过**的必需检查算作通过；
+   但工作流**根本不运行**时，那个必需检查会永远停在 `Expected`，PR 永远合不了。
+3. **`java` 是原子的**：没有按包拆到具体套件。拆包能再省一些，但映射错了就是「该跑的没跑」，
+   而这正是分类器最不该犯的错。
+
+实测收益的边界要说清楚：2026-11-30 之前最近 20 个已合并 PR 里，只有 5 个是窄改动
+（只碰一个面），其余 15 个本来就该跑大部分 job。所以这套机制的收益集中在
+文档 PR、前端 PR 和单独的小程序/算法改动；**跨面改动（含所有门禁改动）的时间和成本基本不变**。
+
+## 6. 维护规则
 
 - 新增 env 门禁套件 → 必须同时进 `check_surefire_skips.py` 的契约（否则 `backend-unit` 的 `scope=all` 会因跳过而红）。
 - 新增 job 或改 `-Dtest=` → 同步本表；`docs-contract` 不检查本表，靠评审。
+- **新增顶层目录 → 同步 `scripts/check_ci_scope.py` 的 `RULES`**。不同步不会漏门禁（未识别等于全开），
+  但会让这个 PR 白跑全套——这是刻意的偏保守。
+- **改 `check_ci_scope.py` 或本表 → 会被 `ci-change-approved` 闸门拦到显式打标签**，
+  因为它同时是 `.github/**` 与 `scripts/check_*` 敏感路径。
 - 数据库换型（MySQL → PostgreSQL 这类）→ 本表与 `docs/testing/verification-levels.md` §7 一起重写，
   旧结论不要跨基线引用。
 - 删除任何检查前，先在 `docs/testing/verification-levels.md` 记录它证明了什么、由谁接替。
