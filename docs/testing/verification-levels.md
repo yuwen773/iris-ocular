@@ -188,7 +188,33 @@ G1 做了与没做的事：
 - **文档同步重写**：`docs/testing/ci-coverage-map.md` 按 PG 工作流重写；
   G0 审计保持为**带日期的历史记录**，并在开头标注其后发生的迁移。
 
-**尚未完成**：PG 线的 job-分钟基线没有重测，因此本节不给「变快了多少」的结论；等一次全绿 run 之后再补。
+**PG 基线已实测（2026-11-30）**：对照基线取 **master 自己在 PostgreSQL 上的 run**
+（`acf3c23a` → run `46118597310`），不是 G0 那批 MySQL 线的数据——换了数据库引擎之后，
+拿 MySQL 的秒数比 PG 的秒数没有意义。
+
+| job | master `acf3c23a` | 端口后 | 差 |
+| --- | --- | --- | --- |
+| `issue24-evaluation` | 103s | **11s** | **−92s** |
+| `docs-contract` | 13s | 9s | −4s |
+| `issue19-mysql` | 92s | 92s | ±0 |
+| `issue21-mysql` | 122s | 120s | −2s |
+| `web` | 142s | 178s | +36s |
+| `backend-unit` | 180s | 215s | +35s |
+| `issue20-mysql` | 78s | 100s | +22s |
+| `flyway-postgres` | 85s | 106s | +21s |
+| **合计（24 个 job）** | **2380 job-s = 39.7 job-分钟** | **2396 job-s = 39.9 job-分钟** | +0.2 job-分钟 |
+
+**能说的**：`issue24-evaluation` 从 103s 降到 11s——它不再起 PostgreSQL 服务、不再建库、
+不再跑那 78 例 Java，只下载两个生产者的产物、校验来源、导入、复检。日志实录：
+`exported ...PatientDraftTest: 41 cases` → `assembled ... 41 cases from issue19-mysql` →
+`ok: ... (41 cases, 0 skipped)` → `SCRIPTED_REPLAY: 48 paired cells; reliability PASS`。
+
+**不能说的**：整轮只多 0.2 job-分钟，但**这不是结论**——没改动过的 `web` / `backend-unit` /
+`issue20-mysql` 在两次 run 之间就差 22~36s，接近省下的 92s 的四成，单次 run 不能对总量下结论
+（同一个陷阱在 G1 的 MySQL 线实测里已经出现过一次）。
+
+**可靠的口径是执行次数**：78 条重复 Java 用例 → **0**；`test_check_*.py` 4 处 → **1** 处；
+三个 `upload-artifact` 全部可重跑（`overwrite: true`，由 `check_workflow_artifacts.py` 强制）。
 
 仍然有效的老规矩：**现有必需检查一个也不提前删、不放宽**；聚合门禁（`merge-gate`）要到 G2/G3
 验证通过、G5 才提交正式切换方案。RAG 的两条评估（需要真实 embedding 密钥）仍不进 PR 门禁。
