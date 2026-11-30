@@ -25,6 +25,45 @@ env:
   MAVEN_ARGS: -Dmaven.wagon.http.retryHandler.count=3
 
 jobs:
+  # Decide which faces this change touches, so the rest of the workflow can
+  # shrink to them. Rules and the fail-safe reasoning live in
+  # scripts/check_ci_scope.py; the short version is that the outputs are
+  # `skip_<face>` flags, so a crash or an unclassified path makes every job run
+  # instead of silently dropping one.
+  #
+  # Job-level `if:` is deliberate. GitHub counts a skipped required check as
+  # passing, but a workflow filtered by `paths:` reports nothing at all and
+  # leaves every required check stuck at `Expected`, blocking the merge forever.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip_java: ${{ steps.scope.outputs.skip_java }}
+      skip_db: ${{ steps.scope.outputs.skip_db }}
+      skip_web: ${{ steps.scope.outputs.skip_web }}
+      skip_miniapp: ${{ steps.scope.outputs.skip_miniapp }}
+      skip_frontend: ${{ steps.scope.outputs.skip_frontend }}
+      skip_algorithm: ${{ steps.scope.outputs.skip_algorithm }}
+      skip_docker: ${{ steps.scope.outputs.skip_docker }}
+    steps:
+      - uses: actions/checkout@v4
+      # The default checkout is the pull request's merge commit, so diffing it
+      # against the base tip is exactly this change.
+      - name: Fetch the pull request base for the diff
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+      - name: Classify the change
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        # Never fails: a missing base, a failed diff or a non-PR event writes no
+        # flags, and no flags means "run everything".
+        run: >-
+          python3 scripts/check_ci_scope.py
+          --event "${{ github.event_name }}"
+          --base "$BASE"
+          --github-output "$GITHUB_OUTPUT"
+
   docs-contract:
     runs-on: ubuntu-latest
     steps:
@@ -59,6 +98,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -p "test_check_*.py"
 
   python:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_algorithm != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -83,6 +124,8 @@ jobs:
       - run: python -m pytest eye_diagnosis/tests tests mcp_server/tests eye_diagnosis_p1/tests -m "not slow" -q
 
   watchdog:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_algorithm != 'true' }}
     # Dedicated job for the P2-02A T2 subprocess watchdog suite. These
     # tests spawn real subprocesses and exercise POSIX process-group
     # isolation + kill/reap, so they must run on Linux (they skip on
@@ -119,6 +162,8 @@ jobs:
           -q
 
   backend-compile:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -130,6 +175,8 @@ jobs:
       - run: mvn clean package -DskipTests
 
   backend-unit:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     runs-on: ubuntu-latest
     services:
       # PostgreSQL 18 + pgvector 是唯一数据服务：业务关系数据在 diagnosis schema，
@@ -195,6 +242,8 @@ jobs:
         run: test "$(cat /tmp/mvn-exit-code)" -eq 0
 
   postgres-integration:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Real PostgreSQL gates for the persistence/vector contracts: camelCase mapping,
     # timestamptz instants, ON UPDATE triggers, constraints, transaction rollback,
     # least-privilege role boundaries, pgvector retrieval/filters/delete, and the
@@ -295,6 +344,8 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports business
 
   vector-migration-drill:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_db != 'true' }}
     # Chroma -> pgvector rehearsal: import fidelity, id/metadata/embedding preserve,
     # exact+HNSW retrieval comparison, owner isolation. Synthetic corpus only.
     runs-on: ubuntu-latest
@@ -344,6 +395,8 @@ jobs:
           python scripts/migration/chroma_vector_drill.py             --chroma-url http://127.0.0.1:8000             --target-dsn "host=127.0.0.1 port=5432 dbname=iris_vec_drill user=iris_migrator password=ci-migrator-password"             --chunks 120 --queries 20 --state-file /tmp/vector-drill.json
 
   issue17-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection (the required check name); the suite
     # now runs on PostgreSQL. The isolated database and its schema are created per
     # run, and the application code under test is unchanged.
@@ -390,6 +443,8 @@ jobs:
         run: python3 scripts/check_issue17_reports.py target/surefire-reports
 
   issue18-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -428,6 +483,8 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports issue18
 
   issue19-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -488,6 +545,8 @@ jobs:
           overwrite: true
 
   collaboration-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -527,6 +586,8 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports collaboration
 
   graph-execution-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     # The disposable database is created by this job, so the failure-injection
     # trigger the suite installs runs under its own superuser, never production.
@@ -568,6 +629,7 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports graph-execution
 
   issue24-evaluation:
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; both reliability suites run on
     # PostgreSQL in the issue19-mysql / issue21-mysql jobs, and this job reads
     # their exported reports instead of re-running them.
@@ -578,7 +640,7 @@ jobs:
     # them. Now it consumes their artifacts, and refuses anything that is not
     # from this commit and this run. `needs` makes that dependency explicit and
     # keeps a red producer from being papered over by a green consumer.
-    needs: [issue19-mysql, issue21-mysql]
+    needs: [changes, issue19-mysql, issue21-mysql]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -633,6 +695,8 @@ jobs:
           overwrite: true
 
   issue20-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     services:
@@ -670,6 +734,8 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports issue20
 
   issue21-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -727,6 +793,8 @@ jobs:
           overwrite: true
 
   issue22-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -765,6 +833,8 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports issue22
 
   issue23-mysql:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Gate identity kept for branch protection; the suite runs on PostgreSQL.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -803,6 +873,8 @@ jobs:
         run: python3 scripts/check_surefire_skips.py target/surefire-reports issue23
 
   flyway-postgres:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # The PostgreSQL line is the authoritative migration history now. This job
     # migrates an EMPTY database from scratch and then asserts the schema the
     # application depends on, so a broken or missing migration cannot hide behind
@@ -905,6 +977,8 @@ jobs:
           echo "upgrade_preserved_rows=ok"
 
   product-contract:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # 产品验收 schema 门禁。迁移后产品库是 PostgreSQL：这里用一次性 pgvector
     # 容器跑 PG 线的 Flyway 历史，断言登录与空会话依赖的表/列真的存在。
     runs-on: ubuntu-latest
@@ -936,6 +1010,11 @@ jobs:
       - run: python3 scripts/check_surefire_skips.py target/surefire-reports product
 
   frontend:
+    # 已弃用（deprecated，2026-11-10 起）的 Vue 线，仅保留可运行以作回溯。
+    # 2026-11-30 起它不再是必需上下文：每个 PR 白烧约 54 秒去买一条谁都不再改的线。
+    # master 的 push 事件不做收缩，所以每次合入仍然会完整跑一遍——不挡 PR，但不让它悄悄烂掉。
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_frontend != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -953,6 +1032,8 @@ jobs:
       - run: npm run build
 
   web:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_web != 'true' }}
     # 产品前端（React）。`web/` 从 2026-11-10 起由 git subtree 纳入本仓库，
     # 原来的独立仓库 eyes-diagnosis-web 已归档；CI 只看仓库根的 .github/workflows，
     # 所以 web/.github/ 下的工作流不会生效——门禁统一由这里承担。
@@ -980,6 +1061,8 @@ jobs:
       - run: npm run check:gate-tests
 
   miniapp:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_miniapp != 'true' }}
     # 微信小程序（Taro 4 + React）。微信开发者工具只有桌面版，CI 里能做的只有
     # 类型检查、单测与 weapp 构建；真机验证与上传体验版都在本机手工完成。
     # 令牌样式由 web/src/styles/tokens.css 生成，故先跑 gen:tokens 再检查。
@@ -1009,6 +1092,8 @@ jobs:
       - run: npm run build:weapp
 
   web-e2e-system-states:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_web != 'true' }}
     # R2 核心浏览器契约门禁：认证表单与资讯错误恢复的 14 条 Playwright。
     # 全部用 page.route 注入合成故障，不需要 Java / MySQL / Redis；playwright.config.ts
     # 刻意不配 webServer，所以这里显式起 Vite 再等端口就绪。
@@ -1041,6 +1126,8 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:5173
 
   docker-lifecycle:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_docker != 'true' }}
     # 资源回收门禁：证明测试容器在成功 / 失败 / 超时 / 中断 / 并发后都不留
     # 容器、卷、网络残留；同时守住镜像版本与「禁止全局 prune」的静态契约。
     runs-on: ubuntu-latest
