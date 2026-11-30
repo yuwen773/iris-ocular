@@ -1,0 +1,48 @@
+# 依赖更新走 Dependabot，不手改版本号。
+#
+# 为什么需要它：action 的版本漂移是**静默**的。CI 日志里只会出现一行
+# "Node.js 20 is deprecated ... forced to run on Node.js 24" 这样的警告，
+# 没有人会去查某个 action 的最新大版本。2026-11-30 实测的漂移：
+#   checkout v4 → v7 · setup-node v4 → v7 · setup-java v4 → v6
+#   setup-python v5 → v7 · download-artifact v4 → v8 · upload-artifact v4 → v7
+#   setup-uv v7 → v10
+# 一次连跳三个大版本风险太高，所以让 Dependabot **一次只提一个**，
+# 由 CI 逐个证明，而不是在一个 PR 里手改一堆版本号。
+#
+# 注意：Dependabot 提出的 `.github/workflows/` 更新会撞上 `ci-change-approved`
+# 闸门（改门禁必须署名）。这是**故意的**——action 版本也是门禁的一部分，
+# 升级它同样要人看过 diff。owner 读diff后打标签即可。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(actions)"
+
+  # 产品前端（React 19 + Vite）。
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(web)"
+
+  # 微信小程序（Taro 4）。
+  - package-ecosystem: "npm"
+    directory: "/miniapp"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(miniapp)"
+
+# 刻意**不**纳入的两个：
+# - `/frontend`：Vue 线已于 2026-11-10 弃用，只保留可运行以作回溯，
+#   不给它自动提依赖升级 PR。
+# - `/algorithm`：Python 侧有冻结契约（`algorithm/p1/**` 是只读的，
+#   torch / numpy 的版本会影响可复现性），依赖升级必须人工判断，
+#   不能让机器人按 semver 自动改。
