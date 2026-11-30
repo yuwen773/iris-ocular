@@ -11,7 +11,7 @@
 | --- | --- | --- | --- | --- |
 | 全量非隔离单测 + `contextLoads` + 配置中心跨进程用例 | 见 `backend-unit` 契约 | `backend-unit`（是） | PG `iris_ci`（`SPRING_DATASOURCE_URL` / `PG_IT_URL`）、Redis | 全局装配、权限、医疗语义 |
 | `Pg*IntegrationTest`（`postgres.*` 包，内联门禁要求 ≥4 个套件） | 内联门禁自检 | `postgres-integration`（是） | PG `iris_it` | PG 集成基座、最小权限角色 |
-| 11 个业务集成套件（上传状态、工具审计、判读运行台账、资讯采集/精选/发布/工作台等） | 86 | `postgres-integration`（是） | PG `business_test` | 落库、预算与台账 |
+| 12 个业务集成套件（上传状态、工具审计、判读运行台账、资讯采集/精选/发布/工作台、资讯精选运行时等） | 99 | `postgres-integration`（是） | PG `business_test` | 落库、预算与台账 |
 | `CoordinationPostgresTest` | 14 | `postgres-integration`（是） | PG `coordination_poc`（`COORDINATION_POC_URL`，独立最小权限角色） | 协作 PoC 落库 |
 | `DiagnosisTaskApiTest` / `DiagnosisTaskRecoveryTest` / `CosDiagnosisTaskStorageTest` | 7 / 10 / 1 | `issue17-mysql`（是） | PG `issue17_test` | 患者任务、恢复 |
 | `ControlledReferenceApiTest` | 13 | `issue18-mysql`（是） | PG `issue18_test` | 受控资料、引用授权 |
