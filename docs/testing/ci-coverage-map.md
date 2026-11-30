@@ -88,6 +88,9 @@ G0 曾经记的「协调套件在每个 CI job 里都被跳过」是 MySQL 时�
 | `ci` | `.github/**`、`scripts/check_*`、`scripts/tests/**`、`scripts/verify*` 等其余 `scripts/` | **全部** 25 个 job |
 | 未识别 | 任何没命中规则的路径 | **全部**（fail-safe） |
 
+实测：分类器 job 自身约 6 秒（`changes`），它给整条流水线增加的是这 6 秒，
+而不是每个 job 各等一次。
+
 三条设计约束，改这块之前先读：
 
 1. **输出是 `skip_*` 不是 `run_*`**。作业默认运行，只有明确「没碰」才跳过。脚本崩溃、diff 失败、
