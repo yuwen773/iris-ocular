@@ -54,7 +54,10 @@ git show <commit>:<path> > <file>
 | `architecture/postgresql-pgvector-migration-report-2026-11-28.md` | 查 MySQL+Chroma → PostgreSQL 18 + pgvector 迁移的决策、验收证据、本轮修复的移植缺陷与生产切换授权清单 |
 | `architecture/multi-agent-adr.md` | 查多 Agent 架构决策记录 |
 | `testing/2026-10-19-test-audit.md` | 质疑某个测试是否真的调用了被测实现 |
-| `testing/verification-levels.md` | 决定这次改动该跑 L0/L1/L2/L3 的哪一级，以及各模块至少跑什么（`scripts/verify-fast.sh`） |
+| `testing/verification-levels.md` | 决定这次改动该跑 L0/L1/L2/L3 的哪一级，以及各模块至少跑什么（`scripts/verify-fast.sh`）；§7 是 CI 减负（G1）与 PostgreSQL 端口的决策与实测 |
+| `testing/ci-coverage-map.md` | 查哪个 CI job 跑哪些套件、靠什么环境变量、证明什么风险域；数据库换型后需同步 |
+| `testing/ci-trust-model.md` | 查「谁在保护门禁本身」：CODEOWNERS、`ci-change-approved` 标签、产物可重跑契约，以及做不到的部分 |
+| `architecture/g0-engineering-governance-audit-2026-11-27.md` | 查 G0 治理审计的原始事实（带日期的历史记录，勿当现值引用） |
 | `testing/2026-11-23-user-feedback-acceptance.md` | 查用户反馈（`t_user_feedback`、`/feedback`、`/admin/feedback`）的交付边界、接口与状态机、验证读数、合并顺序与已知限制 |
 | `testing/2026-11-24-user-notification-acceptance.md` | 查站内通知（`t_user_notification`、`/notifications`、铃铛）的四个触发点、接口、保留期清理、验证读数与已知边界 |
 | `testing/pr153-visual-20261123/README.md` | 查 PR #153 rebase 后 Dashboard / Analytics 的视觉回归证据、夹具边界与复现说明 |

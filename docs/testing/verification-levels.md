@@ -29,7 +29,7 @@ scripts/verify-fast.sh --level L0
 scripts/verify-fast.sh --java SessionMessageQueueTest
 scripts/verify-fast.sh --java 'SessionMessageQueueTest#anEvictedWriteNeverReportsSuccess'
 scripts/verify-fast.sh --web src/lib/agentStream.test.ts
-scripts/verify-fast.sh --java FlywayMySqlIntegrationTest --db
+scripts/verify-fast.sh --java PgPersistenceIntegrationTest --db
 scripts/verify-fast.sh --level L3
 ```
 
@@ -86,8 +86,9 @@ scripts/verify-fast.sh --level L3
 | Python 算法服务 | `algorithm/` 下 `python -m pytest ... -m "not slow"`（CI 的 `python` job 同口径） | 含子进程/watchdog → 那几条在 Linux 上跑（CI `watchdog` job） |
 | 工作树与运维脚本 `scripts/**` | `python -m unittest discover -s scripts/tests`；shell 改动先 `bash -n` | 会动 Docker 资源 → 只跑 dry-run，别在共享主机上做真实回收 |
 
-> **协作 / 多 Agent 运行时**：本基线（`master`）还没有这套代码，对应用例随该功能所在分支落地。
-> 落地后按「工具执行与持久化 + 消息队列/恢复」两行处理，且必须 L2。
+> **协作 / 多 Agent 运行时**：相关代码已随 #117 / #172 进入 `master`，对应用例在 CI 的
+> `collaboration-mysql`、`graph-execution-mysql` 与本地 L3 第三遍执行；改动按「工具执行与持久化 +
+> 消息队列/恢复」两行处理，且必须 L2。
 
 ---
 
@@ -132,10 +133,96 @@ L1 省的是**范围**，不是**严格度**。以下与级别无关，永远不
 - 已应用的 Flyway 迁移不可修改；
 - 准备合并时必须有一次 L3（或等价的 CI 全绿），不能用一串 L1 拼出「已验证」。
 
-## 7. 何时才考虑 CI 层优化
+## 7. CI 层优化（G1 起进入实施）
 
-先按上面跑一段真实工作，观察三件事：L1 是否真的够用、L2 的启动开销是否可接受、
-L3 是否仍然只在合并前触发。**没有这些数据之前不动 CI**；现有 CI 门禁一个也不删、不放宽。
+2026-11-27 的 G0 审计（`docs/architecture/g0-engineering-governance-audit-2026-11-27.md`）给出了实测基线：
+22 个必需上下文、单 PR 中位 33.9 job-分钟、95% 的合并没有评审记录。所有者接受该审计并批准 G1：
+**只消除已证实的重复、补齐已确认的覆盖缺口、给 CI 自身加最小防护**，不改分支保护、不删必需检查。
+
+G1 做了与没做的事：
+
+- 删除重复执行：`scripts/tests` 的 `test_check_*.py` 从 4 处收敛到 `docs-contract` 一处；
+  `issue24-evaluation` 不再重跑 `PatientDraftTest` / `PatientExplanationApiTest`（78 例），
+  改为消费 `issue19` / `issue21` 的产物，并用 commit + run + SHA-256 绑定来源；
+  `frontend` job 的重复 `lint:check` 删除。
+- 补齐覆盖：`CoordinationMySqlTest` 接入 `graph-execution-mysql`（此前 CI 从不执行）；
+  `graph-execution` 的契约从 1 个套件扩到 4 个（37/12/4/14）。
+- 保护自身：`ci-change-approved` 标签闸门 + CODEOWNERS 覆盖 CI 路径；
+  信任模型与残余风险见 `docs/testing/ci-trust-model.md`。
+  **2026-11-30 更新**：所有者把 `required_approving_review_count` 从 1 降为 0（单维护者仓库里，
+  作者批准自己的 PR 平台不允许，count=1 物理上无法满足）。因此 CODEOWNERS 的
+  `require_code_owner_reviews` **不再生效**，改门禁的 PR 不再强制一次人工批准——
+  剩下的显式信号是 `ci-change-approved` 标签（署名改门禁，而不是静默改）。
+  详见 `docs/testing/ci-trust-model.md` §2。
+- 覆盖映射见 `docs/testing/ci-coverage-map.md`。
+
+**实测（两次全绿 run，基线是迁移前的 MySQL 线）**：`issue24-evaluation` 92s→**12s / 10s**（稳定 −82s，不再起 Maven/MySQL）；
+`graph-execution-mysql` 106s→134s / 143s（稳定 +30~37s，新增的 `CoordinationMySqlTest` 14 例本体 19.0s）；
+`issue19` 68→88s / 71s、`issue21` 76→98s / 85s、`docs-contract` 8→8s / 9s、`frontend` 62→54s / 70s
+全部落在 run 间波动里，不作为结论。单次 run 合计 38.0 与 **33.9 job-分钟**（最终 HEAD `0bcd9739`），
+而 23 run 样本的中位也是 33.9——**只能说「没有变慢」**：没改动过的 `backend-unit`/`web`/`flyway`
+两次之间就差 121s，比去重省下的约 80s 还多，单次 run 不能对中位数下结论。去重看的是**执行次数**：
+78 条重复 Java 用例 → 0；`test_check_*.py` 4 处 → 1 处（`issue19` 那处第一轮漏删，由 `cd031e03` 补上，
+最终 HEAD 日志里只出现 1 次）。覆盖不退化：`backend-unit` 仍 1388 例 / 384 跳 / 0 失败。
+
+> **基线声明**：上面这组数字测于 **MySQL 线**（#176 迁移 PostgreSQL 之前），只描述当时那次改动的
+> 效果，**不要当作当前 PostgreSQL 线的耗时**。迁移后的基线要重新测，测完再写回本节。
+
+### 7.1 PostgreSQL 端口（2026-11-30）
+
+#176 把 CI 的数据库从 MySQL 8 换成 PostgreSQL 18 + pgvector（工作流、迁移脚本、
+`CoordinationMySqlTest` → `CoordinationPostgresTest` 全部换掉），G1 的门禁必须跟着换，
+否则门禁钉的是已经不存在的东西。本节记录这次端口**改变了什么**：
+
+- **契约跟着换库换套件**：上面 G1 扩到的 4 个套件里，`CoordinationMySqlTest`（14）在 PG 线里
+  已改名为 `CoordinationPostgresTest`，它需要 `COORDINATION_POC_URL`，而 `graph-execution` job
+  不设这个变量——把它留在该契约里只会让 14 例全部跳过、门禁红。
+  **它在 `postgres-integration` 里真正执行**（`COORDINATION_POC_URL` 在那里有设），
+  由 `business` 契约钉住，并补了一条负例用例（缺报告 / 出现跳过即红）。
+  G0 那条发现因此是**闭合**的，不是被改名换掉。
+- **`issue24-evaluation` 改成消费产物**：它不再起 PostgreSQL 服务、不再建库、不再跑那 78 例；
+  它 `needs: [issue19-mysql, issue21-mysql]`，下载两个 job 导出的报告，
+  用 `check_surefire_artifacts.py assemble` 校验 commit + run + attempt + SHA-256 后导入，
+  再用同一套 `check_surefire_skips.py` 契约复检一遍。生产者红则消费者被跳过，
+  红色生产者不会被绿色消费者盖掉。
+- **PG 专属的敏感路径进了门禁**：`scripts/postgresql/`、`scripts/migration/`、
+  `src/main/resources/db/postgresql/`（bootstrap 角色与 schema、迁移脚本、迁移历史）
+  加进 `check_ci_integrity.py` 的敏感路径与 CODEOWNERS——它们决定每个 CI job 看到什么库。
+- **可重跑契约不变**：三个 `upload-artifact` 全部 `overwrite: true`，
+  由 `check_workflow_artifacts.py` 在 `docs-contract` 强制。
+- **文档同步重写**：`docs/testing/ci-coverage-map.md` 按 PG 工作流重写；
+  G0 审计保持为**带日期的历史记录**，并在开头标注其后发生的迁移。
+
+**PG 基线已实测（2026-11-30）**：对照基线取 **master 自己在 PostgreSQL 上的 run**
+（`acf3c23a` → run `46118597310`），不是 G0 那批 MySQL 线的数据——换了数据库引擎之后，
+拿 MySQL 的秒数比 PG 的秒数没有意义。
+
+| job | master `acf3c23a` | 端口后 | 差 |
+| --- | --- | --- | --- |
+| `issue24-evaluation` | 103s | **11s** | **−92s** |
+| `docs-contract` | 13s | 9s | −4s |
+| `issue19-mysql` | 92s | 92s | ±0 |
+| `issue21-mysql` | 122s | 120s | −2s |
+| `web` | 142s | 178s | +36s |
+| `backend-unit` | 180s | 215s | +35s |
+| `issue20-mysql` | 78s | 100s | +22s |
+| `flyway-postgres` | 85s | 106s | +21s |
+| **合计（24 个 job）** | **2380 job-s = 39.7 job-分钟** | **2396 job-s = 39.9 job-分钟** | +0.2 job-分钟 |
+
+**能说的**：`issue24-evaluation` 从 103s 降到 11s——它不再起 PostgreSQL 服务、不再建库、
+不再跑那 78 例 Java，只下载两个生产者的产物、校验来源、导入、复检。日志实录：
+`exported ...PatientDraftTest: 41 cases` → `assembled ... 41 cases from issue19-mysql` →
+`ok: ... (41 cases, 0 skipped)` → `SCRIPTED_REPLAY: 48 paired cells; reliability PASS`。
+
+**不能说的**：整轮只多 0.2 job-分钟，但**这不是结论**——没改动过的 `web` / `backend-unit` /
+`issue20-mysql` 在两次 run 之间就差 22~36s，接近省下的 92s 的四成，单次 run 不能对总量下结论
+（同一个陷阱在 G1 的 MySQL 线实测里已经出现过一次）。
+
+**可靠的口径是执行次数**：78 条重复 Java 用例 → **0**；`test_check_*.py` 4 处 → **1** 处；
+三个 `upload-artifact` 全部可重跑（`overwrite: true`，由 `check_workflow_artifacts.py` 强制）。
+
+仍然有效的老规矩：**现有必需检查一个也不提前删、不放宽**；聚合门禁（`merge-gate`）要到 G2/G3
+验证通过、G5 才提交正式切换方案。RAG 的两条评估（需要真实 embedding 密钥）仍不进 PR 门禁。
 
 ## 8. 验收实测（2026-11-19，本机 Windows + Git Bash）
 

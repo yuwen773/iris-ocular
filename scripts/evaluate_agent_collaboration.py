@@ -200,7 +200,7 @@ def reliability(folder):
     return {"status": "PASS" if all(case["status"] == "PASS" for case in cases) else "FAIL",
             "passed": sum(case["status"] == "PASS" for case in cases), "denominator": len(cases),
             "groups": groups, "cases": cases, "files": files,
-            "scope": "Actual Java coordinator and HTTP + isolated MySQL; synthetic model, identities and references. No real model service."}
+            "scope": "Actual Java coordinator and HTTP + isolated PostgreSQL; synthetic model, identities and references. No real model service."}
 
 
 def evaluate(corpus):
@@ -261,7 +261,7 @@ def markdown(report):
         if row["failures"]:
             lines.append(f"- `{row['condition']}/{row['case']}`: " + json.dumps(row["failures"], ensure_ascii=False))
     lines += ["", "## Current reliability evidence", ""]
-    observed = report["evidence"]["java_mysql_http"]
+    observed = report["evidence"]["java_pg_http"]
     lines.append(f"Status: **{observed['status']}**. " + observed.get("scope", observed.get("reason", "")))
     if "groups" in observed:
         lines += [f"Total: {observed['passed']}/{observed['denominator']} actual test cases (not patients).", "",
@@ -287,7 +287,7 @@ def main():
         evidence = {layer: {"status": "NOT_RUN"} for layer in
                     ("real_model_service", "real_python_inference", "browser", "domain_review", "clinical", "production")}
         evidence["offline_scripted_replay"] = {"status": "RUN"}
-        evidence["java_mysql_http"] = reliability(args.surefire_dir)
+        evidence["java_pg_http"] = reliability(args.surefire_dir)
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1], text=True).strip()
         report = {"kind": "SCRIPTED_REPLAY", "controls": corpus["controls"],
                   "provenance": {"source_commit": commit, "corpus_sha256": digest(args.corpus),
@@ -296,8 +296,8 @@ def main():
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / "results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         (args.output / "report.md").write_text(markdown(report), encoding="utf-8", newline="\n")
-        print(f"SCRIPTED_REPLAY: {len(rows)} paired cells; reliability {evidence['java_mysql_http']['status']}; {args.output}")
-        return int(evidence["java_mysql_http"]["status"] == "FAIL")
+        print(f"SCRIPTED_REPLAY: {len(rows)} paired cells; reliability {evidence['java_pg_http']['status']}; {args.output}")
+        return int(evidence["java_pg_http"]["status"] == "FAIL")
     except (OSError, ValueError, KeyError, TypeError, ElementTree.ParseError) as error:
         print(f"Evaluation rejected: {error}", file=sys.stderr)
         return 2

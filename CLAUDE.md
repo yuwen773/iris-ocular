@@ -38,6 +38,8 @@ PostgreSQL 18 + pgvector（:5432），Chroma 只在 `--profile legacy-chroma` �
 L0 的静态检查仍可用 `scripts/verify-fast.sh` 的非 `--db` 档；涉及数据库、迁移、权限、
 RAG 证据、Spring 装配时用 `scripts/verify-pg.sh`（L1 门禁）或 `--full`（全量）。
 
+**`scripts/` 自身自测**：`python -m unittest discover -s scripts/tests -p "test_check_*.py"`——**裸跑，勿加 `-I`**（隔离模式会剥离 sys.path，`from scripts.*` 导入直接 `ModuleNotFoundError`）。
+
 **后端全量验证走 `scripts/verify-pg.sh`**（`--full` 跑完整 `mvn test`）：它通过 docker-test-harness 起一次性
 `pgvector/pgvector:pg18`、bootstrap 最小权限角色、跑真正的 PG Flyway 线，注入 `SPRING_PROFILES_ACTIVE=ci`，
 结束自动清理容器。旧的 MySQL 版 `scripts/verify.sh` 只作为历史线保留。JDK 21 由脚本设为

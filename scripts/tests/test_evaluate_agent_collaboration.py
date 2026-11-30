@@ -118,7 +118,7 @@ class CollaborationEvaluationTest(unittest.TestCase):
             self.synthetic_reports(folder, skipped=True)
             result, report = self.run_corpus(corpus, "--surefire-dir", folder)
             self.assertEqual(1, result.returncode, result.stderr)
-            value = report["evidence"]["java_mysql_http"]
+            value = report["evidence"]["java_pg_http"]
             self.assertEqual("FAIL", value["status"])
             self.assertEqual(77, value["passed"])
             self.assertEqual(78, value["denominator"])
