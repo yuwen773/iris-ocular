@@ -19,6 +19,7 @@ G1 能做到的是让这类改动永远可见、且必须走一次显式的管�
 | **必需检查按名字匹配**：job 不存在则检查一直 Pending，挡住合并；但同名 job 被改成 `echo ok` 仍会报 success | GitHub 分支保护行为 |
 | **`upload-artifact@v4` 产物名在同一次 run 内不可变**：re-run 某 attempt 再次上传同名产物报 `409 Conflict: an artifact with this name already exists`；`download-artifact@v4` 只取本 run 的产物 | actions/upload-artifact#478、2026-11-27 复核 |
 | **跨 job 复用报告按 attempt 绑定**：`check_surefire_artifacts.py` 的 `assemble` 校验 `runAttempt`，只重跑 consumer（`re-run failed jobs`）会因 attempt 自增而被拒 | `scripts/check_surefire_artifacts.py` |
+| **re-run 重放的是原始事件载荷**：重跑失败作业**不会重新读取 PR 标签**。先打 `ci-change-approved` 再 re-run，`github.event.pull_request.labels` 仍是打标签之前的那份，作业照样红（2026-11-30 实测：#188 连续三次重跑全红，`CI_CHANGE_APPROVED: false`）。恢复要触发**新事件**：推一个提交、或关掉再打开 PR | `gh api .../jobs/<id>/logs`；`check_ci_integrity.py` 的提示已改掉「then re-run」这句错的 |
 
 **产物与重跑契约**（由上两行推出）：
 

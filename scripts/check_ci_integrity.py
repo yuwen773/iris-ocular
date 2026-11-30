@@ -132,7 +132,11 @@ def main(argv=None):
 
     print(
         "\nThis pull request changes the gate itself. Add the 'ci-change-approved' label "
-        "only after the owner has read the diff, then re-run this job.\n"
+        "only after the owner has read the diff, then trigger a NEW run: push a commit, "
+        "close and reopen the pull request, or push a new head.\n"
+        "Re-running the failed job does NOT help: a re-run replays the original event "
+        "payload, so it still sees the label list from before the label was added "
+        "(measured 2026-11-30, three re-runs stayed red for exactly this reason).\n"
         "The label needs triage or write access, so it is not self-service for contributors.",
         file=sys.stderr,
     )
