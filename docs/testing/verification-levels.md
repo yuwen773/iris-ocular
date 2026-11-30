@@ -149,6 +149,11 @@ G1 做了与没做的事：
   `graph-execution` 的契约从 1 个套件扩到 4 个（37/12/4/14）。
 - 保护自身：`ci-change-approved` 标签闸门 + CODEOWNERS 覆盖 CI 路径；
   信任模型与残余风险见 `docs/testing/ci-trust-model.md`。
+  **2026-11-30 更新**：所有者把 `required_approving_review_count` 从 1 降为 0（单维护者仓库里，
+  作者批准自己的 PR 平台不允许，count=1 物理上无法满足）。因此 CODEOWNERS 的
+  `require_code_owner_reviews` **不再生效**，改门禁的 PR 不再强制一次人工批准——
+  剩下的显式信号是 `ci-change-approved` 标签（署名改门禁，而不是静默改）。
+  详见 `docs/testing/ci-trust-model.md` §2。
 - 覆盖映射见 `docs/testing/ci-coverage-map.md`。
 
 **实测（两次全绿 run，基线是迁移前的 MySQL 线）**：`issue24-evaluation` 92s→**12s / 10s**（稳定 −82s，不再起 Maven/MySQL）；

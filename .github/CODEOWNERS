@@ -5,7 +5,17 @@
 #
 # 生效方式是仓库分支保护（GitHub 仓库设置，不在本文件、也不在 workflow 里）：
 #   gh api repos/<owner>/<repo>/branches/master/protection
-# 需 require_code_owner_reviews = true 且 pull_request = true；本文件只声明「谁拥有什么」。
+#
+# **2026-11-30 起本文件整体不再强制**：分支保护的 required_approving_review_count
+# 已从 1 降为 0（单维护者仓库里 GitHub 不允许作者批准自己的 PR，count=1 物理上无法满足），
+# 而 require_code_owner_reviews 只在 count > 0 时生效。**下面每一行现在都只是归属声明**，
+# 包括迁移 / 安全 / 医疗证据这三条——它们此前是被分支保护强制的。
+# 改这些路径的 PR 现在只受两道显式信号约束：
+#   1) 23 个必需状态检查 + strict（不能靠少跑 job 合入）；
+#   2) CI 路径的 ci-change-approved 标签闸门（改门禁必须署名）。
+# 迁移「只增不改」这类约定因此从**平台强制**退回到**评审约定**，靠人和评审纪律守住。
+# 若日后引入第二位有审查能力的协作者，把 count 调回 1，本文件立即整体重新生效。
+# 限制与信任模型见 docs/testing/ci-trust-model.md。
 
 # 数据库迁移（只增不改：已应用脚本不得修改，只能追加更高版本）
 /src/main/resources/db/migration/ @yuwen773
@@ -41,9 +51,16 @@
 /algorithm/mcp_server/ @yuwen773
 
 # CI 与测试执行配置（R3）：改动等于改门禁本身。
-# 分支保护的 require_code_owner_reviews 读的是**基线分支**的 CODEOWNERS，
-# PR 无法通过修改本文件免除自己的评审要求；这一条约束的是「改门禁必须被看见」，
-# 不是「自动判断改动是否安全」。限制与信任模型见 docs/testing/ci-trust-model.md。
+#
+# 2026-11-30 起：分支保护的 required_approving_review_count 已降为 0
+# （单维护者仓库里，GitHub 不允许作者批准自己的 PR，count=1 物理上无法满足），
+# 因此 require_code_owner_reviews **不再生效**——下面这段是**归属声明**，不是强制点。
+# 改门禁的 PR 现在靠两道显式信号挡住「静默」：
+#   1) docs-contract 的 ci-change-approved 标签闸门（scripts/check_ci_integrity.py）
+#      —— 需要 triage/write 权限才能打标签，改门禁必须署名；
+#   2) 23 个必需状态检查 + strict —— 不能靠少跑 job 合入。
+# 若日后引入第二位有审查能力的协作者，把 count 调回 1，本文件立即重新生效。
+# 限制与信任模型见 docs/testing/ci-trust-model.md。
 /.github/ @yuwen773
 /scripts/check_*.py @yuwen773
 /scripts/tests/ @yuwen773
