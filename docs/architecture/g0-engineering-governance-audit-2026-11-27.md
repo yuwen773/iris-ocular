@@ -6,6 +6,16 @@
 **基线**：`git fetch` 后的 `origin/master` = `74eee927`（WP-08B.2 合并后）。仓库 `yuwen773/iris-ocular`，
 public、379 MB。审计数据来自 GitHub API（2026-11-27 读取）与本机仓库实测。
 
+> **这是一份带日期的历史记录，不是当前状态。** 读它的时候注意三件事：
+> 1. 文中所有「MySQL」字样与 `flyway-mysql` 之类的门禁标识都已被 **#176（迁移到 PostgreSQL 18 + pgvector，
+>    `acf3c23a`）** 替换；#176 之后必需上下文由 22 个变为 23 个。
+> 2. 文中 G0 认定的「协调套件在每个 CI job 里都被跳过」这条缺陷，在 PostgreSQL 线上**已闭合**：
+>    `CoordinationPostgresTest` 在 `postgres-integration` 里真正执行并被 `business` 契约钉住。
+> 3. G1 的实施与这次端口的记录见 `docs/testing/verification-levels.md` §7 / §7.1；
+>    当前覆盖映射见 `docs/testing/ci-coverage-map.md`。
+>
+> 保留原文不改写，是为了让「当时测到了什么」可追溯；**不要把本文的数字当作现值引用**。
+
 ---
 
 ## 1. 事实清单

@@ -4,13 +4,13 @@
 结论先说：**在单维护者 + 现行分支保护下，没有任何自动机制能阻止所有者本人或管理员改门禁；
 G1 能做到的是让这类改动永远可见、且必须走一次显式的管理员合并。**
 
-## 1. 平台事实（2026-11-27 核验）
+## 1. 平台事实（2026-11-27 核验，2026-11-30 复核）
 
 | 事实 | 来源 |
 | --- | --- |
 | 仓库 public，协作者只有 `yuwen773`（admin），无其他写权限账号 | `GET /repos/.../collaborators` |
 | Actions 允许全部 action；工作流默认令牌权限**未显式设置**（API 返回 null） | `GET /repos/.../actions/permissions` |
-| 分支保护：22 个必需上下文、`strict=true`、`required_approving_review_count=1`、`require_code_owner_reviews=true`、`dismiss_stale_reviews=true`、`enforce_admins=false`、无 ruleset | `GET /branches/master/protection`、`GET /rulesets` |
+| 分支保护：**23** 个必需上下文（2026-11-27 核验时为 22，#176 迁 PostgreSQL 后重新点过数）、`strict=true`、`required_approving_review_count=1`、`require_code_owner_reviews=true`、`dismiss_stale_reviews=true`、`enforce_admins=false`、无 ruleset | `GET /branches/master/protection`、`GET /rulesets` |
 | **`pull_request` 跑的是 PR 合并结果**：`GITHUB_SHA` 是 PR 的最后一个合并提交，检出的是 `refs/pull/N/merge` | GitHub 文档 *Events that trigger workflows → pull_request* |
 | fork 的 PR：密钥不注入，`GITHUB_TOKEN` **只读** | 同上 |
 | **必需检查按名字匹配**：job 不存在则检查一直 Pending，挡住合并；但同名 job 被改成 `echo ok` 仍会报 success | GitHub 分支保护行为 |
@@ -41,6 +41,12 @@ G1 能做到的是让这类改动永远可见、且必须走一次显式的管�
 | 显式最小权限 | `verify.yml` / `news-worker.yml` 顶层 `permissions: contents: read` | 不再依赖仓库默认令牌权限；fork PR 的只读语义对同仓分支同样成立 | 不影响已有写权限的人 |
 | PR 运行自动取消 | `verify.yml` 顶层 `concurrency` | 同一 PR 的新 push 取消旧 run；master push 不取消，保证每个合并提交都有完整证据 | — |
 | 失败信号更可靠 | `docs-contract` 的完整性步骤、`issue24` 的来源校验 | 见 `scripts/check_surefire_artifacts.py`：跨 job 复用报告必须绑定 commit/run/attempt/SHA-256 | 不能证明测试本身正确 |
+
+**PostgreSQL 端口不改变本模型**（2026-11-30）：#176 换掉了门禁跑在哪套数据库上，
+但「谁在保护门禁本身」的答案不变——CODEOWNERS 读基线分支、`ci-change-approved` 需要显式标签、
+工作流不能给自己当信任根。端口只多覆盖了三个 PG 专属敏感路径
+（`scripts/postgresql/`、`scripts/migration/`、`src/main/resources/db/postgresql/`），
+它们决定每个 CI job 连的是哪个库、改了会怎样，敏感度不低于原来的 `.github/` 与 `pom.xml`。
 
 ## 4. 残余风险（不作「已解决」声明）
 

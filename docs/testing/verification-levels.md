@@ -29,7 +29,7 @@ scripts/verify-fast.sh --level L0
 scripts/verify-fast.sh --java SessionMessageQueueTest
 scripts/verify-fast.sh --java 'SessionMessageQueueTest#anEvictedWriteNeverReportsSuccess'
 scripts/verify-fast.sh --web src/lib/agentStream.test.ts
-scripts/verify-fast.sh --java FlywayMySqlIntegrationTest --db
+scripts/verify-fast.sh --java PgPersistenceIntegrationTest --db
 scripts/verify-fast.sh --level L3
 ```
 
@@ -151,7 +151,7 @@ G1 做了与没做的事：
   信任模型与残余风险见 `docs/testing/ci-trust-model.md`。
 - 覆盖映射见 `docs/testing/ci-coverage-map.md`。
 
-**实测（两次全绿 run）**：`issue24-evaluation` 92s→**12s / 10s**（稳定 −82s，不再起 Maven/MySQL）；
+**实测（两次全绿 run，基线是迁移前的 MySQL 线）**：`issue24-evaluation` 92s→**12s / 10s**（稳定 −82s，不再起 Maven/MySQL）；
 `graph-execution-mysql` 106s→134s / 143s（稳定 +30~37s，新增的 `CoordinationMySqlTest` 14 例本体 19.0s）；
 `issue19` 68→88s / 71s、`issue21` 76→98s / 85s、`docs-contract` 8→8s / 9s、`frontend` 62→54s / 70s
 全部落在 run 间波动里，不作为结论。单次 run 合计 38.0 与 **33.9 job-分钟**（最终 HEAD `0bcd9739`），
@@ -159,6 +159,36 @@ G1 做了与没做的事：
 两次之间就差 121s，比去重省下的约 80s 还多，单次 run 不能对中位数下结论。去重看的是**执行次数**：
 78 条重复 Java 用例 → 0；`test_check_*.py` 4 处 → 1 处（`issue19` 那处第一轮漏删，由 `cd031e03` 补上，
 最终 HEAD 日志里只出现 1 次）。覆盖不退化：`backend-unit` 仍 1388 例 / 384 跳 / 0 失败。
+
+> **基线声明**：上面这组数字测于 **MySQL 线**（#176 迁移 PostgreSQL 之前），只描述当时那次改动的
+> 效果，**不要当作当前 PostgreSQL 线的耗时**。迁移后的基线要重新测，测完再写回本节。
+
+### 7.1 PostgreSQL 端口（2026-11-30）
+
+#176 把 CI 的数据库从 MySQL 8 换成 PostgreSQL 18 + pgvector（工作流、迁移脚本、
+`CoordinationMySqlTest` → `CoordinationPostgresTest` 全部换掉），G1 的门禁必须跟着换，
+否则门禁钉的是已经不存在的东西。本节记录这次端口**改变了什么**：
+
+- **契约跟着换库换套件**：上面 G1 扩到的 4 个套件里，`CoordinationMySqlTest`（14）在 PG 线里
+  已改名为 `CoordinationPostgresTest`，它需要 `COORDINATION_POC_URL`，而 `graph-execution` job
+  不设这个变量——把它留在该契约里只会让 14 例全部跳过、门禁红。
+  **它在 `postgres-integration` 里真正执行**（`COORDINATION_POC_URL` 在那里有设），
+  由 `business` 契约钉住，并补了一条负例用例（缺报告 / 出现跳过即红）。
+  G0 那条发现因此是**闭合**的，不是被改名换掉。
+- **`issue24-evaluation` 改成消费产物**：它不再起 PostgreSQL 服务、不再建库、不再跑那 78 例；
+  它 `needs: [issue19-mysql, issue21-mysql]`，下载两个 job 导出的报告，
+  用 `check_surefire_artifacts.py assemble` 校验 commit + run + attempt + SHA-256 后导入，
+  再用同一套 `check_surefire_skips.py` 契约复检一遍。生产者红则消费者被跳过，
+  红色生产者不会被绿色消费者盖掉。
+- **PG 专属的敏感路径进了门禁**：`scripts/postgresql/`、`scripts/migration/`、
+  `src/main/resources/db/postgresql/`（bootstrap 角色与 schema、迁移脚本、迁移历史）
+  加进 `check_ci_integrity.py` 的敏感路径与 CODEOWNERS——它们决定每个 CI job 看到什么库。
+- **可重跑契约不变**：三个 `upload-artifact` 全部 `overwrite: true`，
+  由 `check_workflow_artifacts.py` 在 `docs-contract` 强制。
+- **文档同步重写**：`docs/testing/ci-coverage-map.md` 按 PG 工作流重写；
+  G0 审计保持为**带日期的历史记录**，并在开头标注其后发生的迁移。
+
+**尚未完成**：PG 线的 job-分钟基线没有重测，因此本节不给「变快了多少」的结论；等一次全绿 run 之后再补。
 
 仍然有效的老规矩：**现有必需检查一个也不提前删、不放宽**；聚合门禁（`merge-gate`）要到 G2/G3
 验证通过、G5 才提交正式切换方案。RAG 的两条评估（需要真实 embedding 密钥）仍不进 PR 门禁。
