@@ -172,10 +172,6 @@ eye-diagnosis:
     # 没有开关：通知是主流程的旁路，写失败只记日志，不需要单独关停。
     retention-days: 90
   agent:
-    # Chat history uses the ordinary single-write persistence path. Do not
-    # enable the legacy dispatcher or it can replay pre-existing Outbox rows.
-    outbox:
-      enabled: false
     # 短期图片引用：Java 侧签发、算法侧 MCP 校验，两侧密钥必须一致。
     # 两个变量名都认（MCP_IMAGE_REF_SECRET 优先，其次 IMAGE_REFERENCE_SECRET），
     # 算法侧同样两个都认——名字写错不会变成「验不过」这种难查的故障。
@@ -230,8 +226,8 @@ eye-diagnosis:
       final-top-k: 5
       similarity-threshold: 0.5
     rerank:
+      # 模型名由 spring.ai.dashscope.rerank.options.model 绑定；这里不要再写 model（无读取者，会静默失效）。
       enabled: true
-      model: gte-rerank-v2
     hybrid-search:
       # 词法通道已重建为「按 owner 元数据直取该用户可见的全部分块」，不再是
       # 「语义近邻前 1000 条」那种语义偏置的子集；词法命中仍需回向量库核对

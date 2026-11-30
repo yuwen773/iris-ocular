@@ -1226,8 +1226,7 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
-.admin-viz__toggle-btn:focus-visible,
-.admin-viz__mini:focus-visible {
+.admin-viz__toggle-btn:focus-visible {
   outline: 2px solid var(--admin-accent);
   outline-offset: 2px;
 }
@@ -1394,34 +1393,10 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
   color: var(--admin-text-muted);
 }
 
-.admin-viz__legend--rows {
-  display: grid;
-  gap: 6px;
-}
-
 .admin-viz__legend-item {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-}
-
-.admin-viz__legend--rows .admin-viz__legend-item {
-  display: grid;
-  grid-template-columns: 12px 1fr auto auto;
-  gap: 10px;
-}
-
-.admin-viz__legend-name {
-  color: var(--admin-text-muted);
-}
-
-.admin-viz__legend-value {
-  color: var(--admin-text);
-  font-weight: 600;
-}
-
-.admin-viz__legend-share {
-  color: var(--admin-text-faint);
 }
 
 .admin-viz__swatch {
@@ -1439,89 +1414,6 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
 
 .admin-viz__swatch--mute {
   background: var(--viz-mute);
-}
-
-/* ── 小倍数单元格（统一尺度的病种趋势）────────────────────
-   头行 = 短码 + 中文名（折两行）+ 窗口内合计读数；下方是形状；脚注是峰值/日均。
-   合计而不是「末值」：窗口最后一天常常没有判读，末值读出来是 0，
-   会被读成「这批病种清零了」。 */
-
-.admin-viz__mini {
-  display: grid;
-  grid-template-rows: auto auto auto;
-  gap: 10px;
-  align-content: start;
-  padding: 13px 14px 12px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-line);
-  border-radius: var(--radius-md);
-  transition: border-color var(--fast), box-shadow var(--fast);
-}
-
-.admin-viz__mini:hover {
-  border-color: var(--admin-line-strong);
-  box-shadow: var(--admin-shadow-card);
-}
-
-/* 头行：短码 + 中文名 + 合计读数。短码与记录纸同源，扫读时先认短码再看名字。 */
-.admin-viz__mini-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.admin-viz__mini-code {
-  padding: 2px 5px;
-  border-radius: var(--radius-sm);
-  background: var(--admin-primary-soft);
-  color: var(--admin-primary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  line-height: 1.5;
-}
-
-.admin-viz__mini-title {
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.25;
-  color: var(--admin-text);
-  /* 病种名最长 9 个字（「年龄相关性黄斑变性」），窄格放不下就折两行，
-     不截字——截掉的「病变」「变性」正好是判断依据。 */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* 合计读数：这一格的主读数，等宽 + tabular。 */
-.admin-viz__mini-total {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--admin-text);
-}
-
-.admin-viz__mini-svg {
-  display: block;
-  width: 100%;
-  height: 64px;
-}
-
-/* 脚注：峰值 / 日均，等宽小字，辅助通道。 */
-.admin-viz__mini-foot {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--admin-text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ==========================================================================
