@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Move Surefire reports between jobs without trusting the sender.
 
-`issue24-evaluation` used to re-run `PatientDraftTest` (41 cases) and
-`PatientExplanationApiTest` (37 cases) only to obtain their Surefire XML.
-Those suites already run in `issue19-mysql` / `issue21-mysql`; re-running them
-duplicated 78 executions.  This script replaces that duplication with an
-explicit artifact contract:
+`agent-evaluation` (formerly `issue24-evaluation`) used to re-run
+`PatientDraftTest` (41 cases) and `PatientExplanationApiTest` (37 cases) only to
+obtain their Surefire XML.  Those suites already run in `db-suites` (formerly
+`issue19-mysql` / `issue21-mysql`); re-running them duplicated 78 executions.
+This script replaces that duplication with an explicit artifact contract:
 
   export   (producer job) copies one report, records the commit, run, attempt,
            suite, counts and the XML SHA-256, and refuses to export a report
