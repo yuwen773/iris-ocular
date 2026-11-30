@@ -21,7 +21,7 @@ Agent 多了「工具无回执显示未确认」一条。
 | --- | --- |
 | 前端 | `npm run dev`（默认 :5173；换端口用 `E2E_BASE_URL`） |
 | 后端 | `mvn spring-boot:run`，:8081，`/api` 前缀 |
-| MySQL / Redis | 后端会话与数据（本机两套 MySQL，见仓库 `CLAUDE.local.md`） |
+| PostgreSQL / Redis | 后端数据与会话，CI 使用独立容器 |
 | 算法 / 外网模型 | 这九条不触发推理或外网模型；完整推理链需另行验收 |
 
 几何断言那条**只要前端**（后端请求全被拦截）。
@@ -32,9 +32,8 @@ Agent 多了「工具无回执显示未确认」一条。
 E2E_USER=<账号> E2E_PASSWORD=<密码> npm run test:smoke
 ```
 
-- `npm run test:e2e` 会跑整个 `e2e/` 目录（含协作专项与需要 `PRODUCT_ACCEPTANCE_LIVE`
-  的真实提供方用例），**不是**这四条冒烟的入口；只跑冒烟用 `npm run test:smoke`。
-- 两个变量缺任意一个：九条用例全部 **skipped**（不红），用于 CI / 无账号机器。
+- 只跑九条冒烟用 `npm run test:smoke`。`npm run test:e2e` 还会选择协作专项与真实提供方用例。
+- 手动运行时，两个变量缺任意一个，九条用例都报告 **skipped**。
 - `E2E_BASE_URL`：默认 `http://localhost:5173`。
 
 首次运行需要浏览器：
@@ -86,7 +85,7 @@ npx playwright install chromium
   缺少原因、测试修好后没删掉的条目、以及 `test.only`（它会让其余用例静默不跑）；
 - 所以新增一条 fixme = 一次需要人审批的动作，PR diff 里看得见。
 
-## 专用库种子（真实 API 验收）
+## 专用库种子（历史 MySQL 验收）
 
 只在新建、可清理的 `diagnosis_ci` 测试库运行，不能对开发/临床已有库执行。
 先经正常注册接口建立 `irisSmokeFixture` 前缀的合成用户，凭证通过上述环境变量传入。
@@ -106,11 +105,14 @@ npx playwright install chromium
 - 截图：`test-results/**/test-failed-*.png`
 - trace：`test-results/**/trace.zip`，用 `npx playwright show-trace <file>` 打开
 
-## 为什么不进 CI
+## CI 验收
 
-CI 不提供这九条 smoke 的登录账号与运行中的应用栈；发布前手动跑一次（见仓库根
-`README.md` 的验证段）。CI 的 web job 跑 `npm run check:e2e-fixme` 与
-`npm run check:gate-tests`，不以静态门禁冒充浏览器验收。
+独立的 `Web smoke` workflow 调用 `bash scripts/verify-web-smoke.sh`。它启动临时 PostgreSQL、
+Redis 和 Spring Boot，走真实注册接口创建仅本次运行使用的合成账号，然后执行
+`fixtures/smoke-postgresql.sql` 生成一条归属该账号的记录及一条已发布资讯，
+最后用 Vite 预览生产构建并代理 API，运行 `smoke.spec.ts`。九条执行且零跳过才算通过，
+运行日志和报告随 CI 产物保存。
+本地安装 Web 依赖与 Chromium 后，也可从仓库根用相同脚本运行。
 
 ## TASK-08B 协作专项（显式选择，证据分开）
 

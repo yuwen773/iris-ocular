@@ -1,0 +1,48 @@
+name: Web smoke
+
+on:
+  pull_request:
+    paths: ['web/**', 'src/**', 'pom.xml', 'scripts/**', '.github/workflows/web-smoke.yml']
+  push:
+    branches: [master]
+    paths: ['web/**', 'src/**', 'pom.xml', 'scripts/**', '.github/workflows/web-smoke.yml']
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_ARGS: -Dmaven.wagon.http.retryHandler.count=3
+
+jobs:
+  web-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the nine browser smoke tests against an isolated application
+        run: bash scripts/verify-web-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-smoke-evidence
+          path: |
+            target/web-smoke/*/*.log
+            target/web-smoke/*/playwright.json
+            target/web-smoke/*/artifacts/
+          retention-days: 7
+          overwrite: true
