@@ -1,5 +1,8 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react"
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom"
+import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react"
+import {
+  BrowserRouter, createRoutesFromElements, matchRoutes, Navigate,
+  Route, useLocation, useNavigate, useRoutes,
+} from "react-router-dom"
 import { ThemeProvider } from "@/components/theme-provider"
 import { FaultProvider, FaultToaster } from "@/components/fault"
 import { SessionProvider, useSession } from "@/lib/session"
@@ -161,6 +164,95 @@ function RouteBoundary({ children }: { children: ReactNode }) {
   )
 }
 
+const appRoutes = createRoutesFromElements(
+  <>
+    <Route path="/" handle={{ title: "Iris · 眼底影像判读" }} element={<LandingPage />} />
+    <Route path="/diagnosis" handle={{ title: "眼底影像判读 · Iris" }} element={<DiagnosisPage />} />
+    <Route path="/agent" handle={{ title: "诊断 Agent · Iris" }} element={<AgentPage />} />
+    <Route path="/agent/collaboration" handle={{ title: "多智能体协作 · Iris" }} element={<CollaborationPage />} />
+    <Route path="/doctor-reviews" handle={{ title: "医生复核 · Iris" }} element={<DoctorReviewsPage />} />
+    <Route path="/news" handle={{ title: "健康资讯 · Iris" }} element={<NewsPage />} />
+    <Route path="/news/:id" handle={{ title: "资讯详情 · Iris" }} element={<NewsDetailPage />} />
+    <Route path="/profile" handle={{ title: "个人中心 · Iris" }} element={<ProfilePage />} />
+    <Route path="/records" handle={{ title: "判读记录 · Iris" }} element={<RecordsPage />} />
+    <Route path="/records/:id" handle={{ title: "判读详情 · Iris" }} element={<RecordDetailPage />} />
+    <Route path="/feedback" handle={{ title: "使用反馈 · Iris" }} element={<FeedbackPage />} />
+    <Route path="/notifications" handle={{ title: "通知 · Iris" }} element={<NotificationsPage />} />
+    <Route path="/login" handle={{ title: "登录 · Iris" }} element={<LoginPage />} />
+    <Route path="/register" handle={{ title: "注册 · Iris" }} element={<RegisterPage />} />
+
+    <Route
+      path="/admin" handle={{ title: "管理后台 · Iris" }}
+      element={
+        <AdminGate>
+          <AdminLayout />
+        </AdminGate>
+      }
+    >
+      <Route index element={<Navigate to="/admin/dashboard" replace />} />
+      <Route
+        path="dashboard" handle={{ title: "管理仪表盘 · Iris" }}
+        element={<AdminDashboardPage />}
+      />
+      <Route
+        path="users" handle={{ title: "用户管理 · Iris" }}
+        element={<AdminUsersPage />}
+      />
+      <Route
+        path="news" handle={{ title: "资讯管理 · Iris" }}
+        element={<AdminNewsPage />}
+      />
+      <Route
+        path="diagnosis" handle={{ title: "判读管理 · Iris" }}
+        element={<AdminDiagnosisPage />}
+      />
+      <Route
+        path="knowledge" handle={{ title: "知识库 · Iris" }}
+        element={<AdminKnowledgePage />}
+      />
+      <Route
+        path="data-analysis" handle={{ title: "数据分析 · Iris" }}
+        element={<AdminDataAnalysisPage />}
+      />
+      <Route
+        path="feedback" handle={{ title: "反馈管理 · Iris" }}
+        element={<AdminFeedbackPage />}
+      />
+      <Route
+        path="news/:id/edit" handle={{ title: "资讯编辑 · Iris" }}
+        element={<AdminNewsEditPage />}
+      />
+      <Route
+        path="news-workbench" handle={{ title: "资讯引擎工作台 · Iris" }}
+        element={<AdminNewsWorkbenchPage />}
+      />
+    </Route>
+
+    <Route path="*" handle={{ title: "页面未找到 · Iris" }} element={<NotFoundPage />} />
+    {DesignHeroComparePage ? (
+      <Route path="/design/hero-compare" handle={{ title: "首页设计对照 · Iris" }} element={<DesignHeroComparePage />} />
+    ) : null}
+  </>,
+)
+
+function AppRoutes() {
+  const location = useLocation()
+  const title = matchRoutes(appRoutes, location)?.at(-1)?.route.handle?.title
+    ?? "Iris · 眼底影像判读"
+  const content = useRoutes(appRoutes)
+
+  // 标题跟随匹配结果，页面懒加载或渲染失败时也能更新。
+  useLayoutEffect(() => {
+    document.title = title
+  }, [title])
+
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <RouteBoundary>{content}</RouteBoundary>
+    </Suspense>
+  )
+}
+
 export function App() {
   return (
     <BrowserRouter>
@@ -172,78 +264,7 @@ export function App() {
         <SkipLink />
         <ScrollToTop />
         <AuthRedirect />
-        <Suspense fallback={<PageSkeleton />}>
-        <RouteBoundary>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/diagnosis" element={<DiagnosisPage />} />
-          <Route path="/agent" element={<AgentPage />} />
-          <Route path="/agent/collaboration" element={<CollaborationPage />} />
-          <Route path="/doctor-reviews" element={<DoctorReviewsPage />} />
-          <Route path="/news" element={<NewsPage />} />
-          <Route path="/news/:id" element={<NewsDetailPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/records" element={<RecordsPage />} />
-          <Route path="/records/:id" element={<RecordDetailPage />} />
-          <Route path="/feedback" element={<FeedbackPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-
-          <Route
-            path="/admin"
-            element={
-              <AdminGate>
-                <AdminLayout />
-              </AdminGate>
-            }
-          >
-            <Route index element={<Navigate to="/admin/dashboard" replace />} />
-            <Route
-              path="dashboard"
-              element={<AdminDashboardPage />}
-            />
-            <Route
-              path="users"
-              element={<AdminUsersPage />}
-            />
-            <Route
-              path="news"
-              element={<AdminNewsPage />}
-            />
-            <Route
-              path="diagnosis"
-              element={<AdminDiagnosisPage />}
-            />
-            <Route
-              path="knowledge"
-              element={<AdminKnowledgePage />}
-            />
-            <Route
-              path="data-analysis"
-              element={<AdminDataAnalysisPage />}
-            />
-            <Route
-              path="feedback"
-              element={<AdminFeedbackPage />}
-            />
-            <Route
-              path="news/:id/edit"
-              element={<AdminNewsEditPage />}
-            />
-            <Route
-              path="news-workbench"
-              element={<AdminNewsWorkbenchPage />}
-            />
-          </Route>
-
-          <Route path="*" element={<NotFoundPage />} />
-          {DesignHeroComparePage ? (
-            <Route path="/design/hero-compare" element={<DesignHeroComparePage />} />
-          ) : null}
-        </Routes>
-        </RouteBoundary>
-        </Suspense>
+        <AppRoutes />
         <FaultToaster />
         </FaultProvider>
         </SessionProvider>

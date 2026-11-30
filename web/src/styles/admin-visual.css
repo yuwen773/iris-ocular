@@ -916,12 +916,20 @@ html.dark .admin-shell .feature-card__stats {
   animation: admin-rise 560ms cubic-bezier(0.22, 0.68, 0.2, 1) both;
 }
 
-.admin-shell .admin-bento > *:nth-child(1) { animation-delay: 40ms; }
-.admin-shell .admin-bento > *:nth-child(2) { animation-delay: 90ms; }
-.admin-shell .admin-bento > *:nth-child(3) { animation-delay: 140ms; }
-.admin-shell .admin-bento > *:nth-child(4) { animation-delay: 190ms; }
-.admin-shell .admin-bento > *:nth-child(5) { animation-delay: 240ms; }
-.admin-shell .admin-bento > *:nth-child(6) { animation-delay: 290ms; }
+@supports (animation-delay: calc(sibling-index() * 1ms)) {
+  .admin-shell .admin-bento > *:nth-child(-n + 6) {
+    animation-delay: calc(40ms + (sibling-index() - 1) * 50ms);
+  }
+}
+
+@supports not (animation-delay: calc(sibling-index() * 1ms)) {
+  .admin-shell .admin-bento > *:nth-child(1) { animation-delay: 40ms; }
+  .admin-shell .admin-bento > *:nth-child(2) { animation-delay: 90ms; }
+  .admin-shell .admin-bento > *:nth-child(3) { animation-delay: 140ms; }
+  .admin-shell .admin-bento > *:nth-child(4) { animation-delay: 190ms; }
+  .admin-shell .admin-bento > *:nth-child(5) { animation-delay: 240ms; }
+  .admin-shell .admin-bento > *:nth-child(6) { animation-delay: 290ms; }
+}
 
 .admin-shell .admin-btn,
 .admin-shell .admin-range__btn,

@@ -16,6 +16,7 @@ import { PromptBar } from "./PromptBar"
 
 /** 自适应高度上限。 */
 const MAX_TEXTAREA_HEIGHT = 160
+const nativeTextareaSizing = globalThis.CSS?.supports?.("field-sizing", "content")
 
 type ChatInputProps = {
   disabled: boolean
@@ -115,10 +116,10 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     [updateText],
   )
 
-  // 自适应高度
+  // 不支持原生自适应的浏览器，仍按内容测高。
   useEffect(() => {
     const el = textareaRef.current
-    if (!el) return
+    if (!el || nativeTextareaSizing) return
     el.style.height = "auto"
     el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
   }, [text])
@@ -195,8 +196,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter" || e.shiftKey) return
-    // 中文输入法组字确认的 Enter 不发送
-    if (e.nativeEvent.isComposing) return
+    // Safari 可能在确认键到达前结束组字，此时用 229 识别输入法按键。
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
     e.preventDefault()
     void submit()
   }

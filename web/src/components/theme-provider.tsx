@@ -76,13 +76,11 @@ function writeStoredTheme(storageKey: string, theme: Theme): void {
  * 不能只靠 index.html 的静态值或 `prefers-color-scheme`。
  * 色值与 tokens.css 的品牌画布保持一致：浅色 #f2f6fc / 暗色 #0b1425。
  */
-function syncThemeColorMeta(resolved: ResolvedTheme) {
-  const meta = document.querySelector('meta[name="theme-color"]')
-  if (!meta) {
-    return
-  }
-
-  meta.setAttribute("content", resolved === "dark" ? "#0b1425" : "#f2f6fc")
+function syncThemeMeta(theme: Theme, resolved: ResolvedTheme) {
+  document.querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", resolved === "dark" ? "#0b1425" : "#f2f6fc")
+  document.querySelector('meta[name="color-scheme"]')
+    ?.setAttribute("content", theme === "system" ? "light dark" : theme)
 }
 
 function disableTransitionsTemporarily() {
@@ -102,25 +100,6 @@ function disableTransitionsTemporarily() {
       })
     })
   }
-}
-
-function isEditableTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
-
-  if (target.isContentEditable) {
-    return true
-  }
-
-  const editableParent = target.closest(
-    "input, textarea, select, [contenteditable='true']"
-  )
-  if (editableParent) {
-    return true
-  }
-
-  return false
 }
 
 export function ThemeProvider({
@@ -153,37 +132,22 @@ export function ThemeProvider({
     [storageKey]
   )
 
-  const applyTheme = React.useCallback(
-    (nextTheme: Theme) => {
-      const root = document.documentElement
-      const resolvedTheme =
-        nextTheme === "system" ? getSystemTheme() : nextTheme
-      const restoreTransitions = disableTransitionOnChange
-        ? disableTransitionsTemporarily()
-        : null
+  React.useEffect(() => {
+    const root = document.documentElement
+    const restoreTransitions = disableTransitionOnChange
+      ? disableTransitionsTemporarily()
+      : null
 
-      root.classList.remove("light", "dark")
-      root.classList.add(resolvedTheme)
-      syncThemeColorMeta(resolvedTheme)
-
-      if (restoreTransitions) {
-        restoreTransitions()
-      }
-    },
-    [disableTransitionOnChange]
-  )
+    root.classList.remove("light", "dark")
+    root.classList.add(resolvedTheme)
+    syncThemeMeta(theme, resolvedTheme)
+    restoreTransitions?.()
+  }, [theme, resolvedTheme, disableTransitionOnChange])
 
   React.useEffect(() => {
-    applyTheme(theme)
-
-    if (theme !== "system") {
-      return undefined
-    }
-
     const mediaQuery = window.matchMedia(COLOR_SCHEME_QUERY)
     const handleChange = () => {
-      setSystemTheme(getSystemTheme())
-      applyTheme("system")
+      setSystemTheme(mediaQuery.matches ? "dark" : "light")
     }
 
     mediaQuery.addEventListener("change", handleChange)
@@ -191,47 +155,7 @@ export function ThemeProvider({
     return () => {
       mediaQuery.removeEventListener("change", handleChange)
     }
-  }, [theme, applyTheme])
-
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) {
-        return
-      }
-
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return
-      }
-
-      if (isEditableTarget(event.target)) {
-        return
-      }
-
-      if (event.key.toLowerCase() !== "d") {
-        return
-      }
-
-      setThemeState((currentTheme) => {
-        const nextTheme =
-          currentTheme === "dark"
-            ? "light"
-            : currentTheme === "light"
-              ? "dark"
-              : getSystemTheme() === "dark"
-                ? "light"
-                : "dark"
-
-        writeStoredTheme(storageKey, nextTheme)
-        return nextTheme
-      })
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [storageKey])
+  }, [])
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
