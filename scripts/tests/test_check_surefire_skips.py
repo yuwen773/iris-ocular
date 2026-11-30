@@ -225,24 +225,19 @@ class SurefireSkipGateTest(unittest.TestCase):
         # nothing set its database variable, so it skipped everywhere. On
         # PostgreSQL it runs in postgres-integration. A missing or skipped report
         # there must be red, not green — otherwise the finding is only renamed.
-        suites = {
-            P + "upload.state.UploadTaskMapperPostgresIntegrationTest": 3,
-            P + "agent.service.ToolAuditPostgresIntegrationTest": 1,
-            P + "agent.service.ToolTerminalPersistencePostgresIntegrationTest": 1,
-            P + "service.DiagnosisRunPostgresIntegrationTest": 8,
-            P + "integration.AdminAnalyticsPostgresIntegrationTest": 1,
-            P + "newsingestion.NewsIngestionPostgresTest": 13,
-            P + "newsingestion.NewsCollectionSchedulePostgresTest": 6,
-            P + "newscuration.NewsCurationPostgresTest": 18,
-            P + "service.NewsEditorialPublishPostgresTest": 8,
-            P + "newsworkbench.NewsWorkbenchPostgresTest": 13,
-            P + "poc.CoordinationPostgresTest": 14,
-        }
-        for name, cases in suites.items():
+        #
+        # Write every suite the contract expects, with the count it expects, so a
+        # green verdict is reachable and the only thing that can turn it red below
+        # is the coordination suite. The list is derived from the contract rather
+        # than copied into a second hand-kept one: a copy goes stale every time a
+        # business suite is added, and then this test fails for the wrong reason
+        # (which is exactly what happened when NewsCurationRuntimePostgresTest
+        # landed).
+        coordination = P + "poc.CoordinationPostgresTest"
+        for name, cases in CONTRACTS["business"]["expected"].items():
             self.write(name, cases=cases)
         self.assertEqual(0, self.verdict(CONTRACTS["business"]))
 
-        coordination = P + "poc.CoordinationPostgresTest"
         (self.directory / f"TEST-{coordination}.xml").unlink()
         self.assertEqual(1, self.verdict(CONTRACTS["business"]))
         self.write(coordination, cases=14, skipped=14)
