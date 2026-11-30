@@ -10,6 +10,7 @@ from scripts.check_ci_scope import FACES, classify, main, suppression
 ALL_SKIPPED = {
     "skip_java": "true",
     "skip_db": "true",
+    "skip_engine": "true",
     "skip_web": "true",
     "skip_miniapp": "true",
     "skip_frontend": "true",
@@ -61,6 +62,18 @@ class ClassifyTest(unittest.TestCase):
     def test_pom_is_java(self):
         self.assertTrue(classify(["pom.xml"])["java"])
 
+    def test_pom_also_opens_the_migration_engine(self):
+        # The Flyway version and the PostgreSQL driver live in pom.xml; the
+        # migration chain must be re-verified when they change.
+        faces = classify(["pom.xml"])
+        self.assertTrue(faces["engine"])
+        self.assertFalse(faces["schema"])
+
+    def test_plain_java_does_not_open_the_migration_engine(self):
+        faces = classify(["src/main/java/com/csust/eyediagnosis/Agent.java"])
+        self.assertFalse(faces["engine"])
+        self.assertFalse(faces["schema"])
+
     def test_frontend_directory_is_its_own_face(self):
         faces = classify(["frontend/src/App.vue"])
         self.assertEqual([name for name, on in faces.items() if on], ["frontend"])
@@ -110,10 +123,14 @@ class OutputTest(unittest.TestCase):
         self.assertEqual(code, 0)
         return buffer.getvalue()
 
-    def test_push_events_emit_no_flags(self):
-        # Nothing to suppress: a master push is the evidence for the merged
-        # commit, so it runs the whole suite.
-        self.assertEqual(self.run_main(["--event", "push", "--base", "abc"]), "")
+    def test_unsupported_event_emits_no_flags(self):
+        # A schedule or a manual dispatch is how you ask for a full run.
+        self.assertEqual(self.run_main(["--event", "schedule", "--base", "abc"]), "")
+        self.assertEqual(self.run_main(["--event", "workflow_dispatch", "--base", "abc"]), "")
+
+    def test_push_without_base_emits_no_flags(self):
+        # A new branch or a first push has no usable `before`; run everything.
+        self.assertEqual(self.run_main(["--event", "push"]), "")
 
     def test_missing_base_emits_no_flags(self):
         self.assertEqual(self.run_main(["--event", "pull_request"]), "")
@@ -131,6 +148,19 @@ class OutputTest(unittest.TestCase):
         )
         with patch("scripts.check_ci_scope.subprocess.run", return_value=completed):
             out = self.run_main(["--event", "pull_request", "--base", "abc"])
+        lines = dict(line.split("=", 1) for line in out.splitlines())
+        self.assertEqual(lines, ALL_SKIPPED)
+
+    def test_master_push_shrinks_like_a_pull_request(self):
+        # Every merge already ran the same content as a pull request; the master
+        # push must not spend another full suite proving it again.
+        completed = subprocess.CompletedProcess(
+            args=None, returncode=0, stdout="docs/a.md\n", stderr=""
+        )
+        with patch("scripts.check_ci_scope.subprocess.run", return_value=completed) as git:
+            out = self.run_main(["--event", "push", "--base", "before", "--head", "HEAD"])
+        diff_args = git.call_args.args[0]
+        self.assertEqual(diff_args, ["git", "diff", "--name-only", "before", "HEAD"])
         lines = dict(line.split("=", 1) for line in out.splitlines())
         self.assertEqual(lines, ALL_SKIPPED)
 

@@ -17,7 +17,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-JOB = "  issue17-mysql:"
+JOB = "  db-suites:"
 
 
 class Issue17PostgresHealthTest(unittest.TestCase):

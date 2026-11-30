@@ -22,6 +22,19 @@ Job-level `if:` is deliberate: GitHub treats a skipped required check as
 passing, but a workflow that never runs leaves every required check stuck at
 `Expected` and blocks the merge forever. Filtering at the workflow's `paths:`
 would do exactly that.
+
+Both change events shrink, with different bases:
+
+* `pull_request` — base is the pull request's base tip, head is the merge
+  commit GitHub checked out, so the diff is exactly the pull request.
+* `push` to master — base is `github.event.before`, head is the pushed commit.
+  Every merge already ran the same content as a pull request, so re-running the
+  full suite on the resulting master push proves nothing new and costs another
+  35 runner-minutes. That is why the two bases are the only difference.
+
+Anything else (schedule, dispatch, an unknown event) deliberately emits no
+flags, which means "run everything": a manual dispatch is how you ask for a
+full run.
 """
 
 from __future__ import annotations
@@ -33,7 +46,7 @@ import sys
 
 # Everything a job can depend on. `docs` is absent on purpose: docs-contract
 # always runs, and it is the job that runs this script's own self-tests.
-FACES = ("java", "schema", "web", "frontend", "miniapp", "algorithm", "docker", "ci")
+FACES = ("java", "schema", "engine", "web", "frontend", "miniapp", "algorithm", "docker", "ci")
 
 # Path prefixes that touch a face. Order matters: the first entry that matches
 # wins, so narrower prefixes must come before the broader ones they live under.
@@ -97,6 +110,11 @@ def classify(paths: list[str]) -> dict[str, bool]:
     # A gate change re-earns everything.
     if "ci" in faces:
         return {name: True for name in FACES}
+    # `pom.xml` carries the Flyway version and the PostgreSQL driver, so the
+    # migration chain's behaviour depends on it even when no source file changed.
+    # That is why the migration gate follows `engine` as well as `schema`.
+    if any(path.strip() == "pom.xml" for path in paths):
+        faces.add("engine")
     for face in list(faces):
         faces.update(IMPLIES.get(face, ()))
     return {name: name in faces for name in FACES}
@@ -106,11 +124,15 @@ def suppression(faces: dict[str, bool]) -> dict[str, str]:
     """Turn touched faces into the `skip_*` flags the workflow consumes."""
     web_or_miniapp = faces["web"] or faces["miniapp"]
     flags = {
-        # Java, the DB-backed Java suites, and issue24-evaluation (which reads
-        # the Surefire reports of issue19/issue21) all move together.
+        # Java, the DB-backed Java suites (`db-suites`), and `agent-evaluation`
+        # (which consumes their Surefire artifacts) all move together.
         "skip_java": not faces["java"],
         # Migrations and vector drills follow the schema, not Java code.
         "skip_db": not faces["schema"],
+        # The migration engine (`pom.xml`): a Flyway or driver bump changes how
+        # the chain behaves, so the migration gate must not stay closed on a
+        # pom-only change.
+        "skip_engine": not faces["engine"],
         "skip_web": not faces["web"],
         # The miniapp token file is generated from web/src/styles/tokens.css,
         # so a web token change must re-run the miniapp job.
@@ -154,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--event",
         default="pull_request",
-        help="github.event_name; anything but pull_request runs everything",
+        help="github.event_name; pull_request and push shrink, anything else runs everything",
     )
     parser.add_argument(
         "--github-output",
@@ -168,11 +190,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    # Master pushes, missing commits and anything unexpected must not suppress a
-    # gate. Emit no flags at all: every job then runs.
-    if args.event != "pull_request" or not args.base:
+    # An unknown event, a missing base (a new branch, a first push) or a failed
+    # diff must not suppress a gate. Emit no flags at all: every job then runs.
+    if args.event not in ("pull_request", "push") or not args.base:
         pairs: dict[str, str] = {}
-        reason = "not a pull request" if args.event != "pull_request" else "no base commit"
+        reason = "unsupported event" if args.event not in ("pull_request", "push") else "no base commit"
         if args.explain:
             print(json.dumps({"reason": reason, "suppressed": {}}, ensure_ascii=False))
         write_outputs(pairs, args.github_output)
