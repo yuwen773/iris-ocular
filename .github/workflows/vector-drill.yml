@@ -59,7 +59,7 @@ jobs:
           distribution: corretto
           java-version: '21'
           cache: maven
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Bootstrap roles and the vector schema
