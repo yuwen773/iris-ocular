@@ -12,3 +12,4 @@ algorithm/eye_diagnosis_p1/tests/fixtures/** -text
 # Shell scripts must stay LF in the working copy on Windows too, otherwise the
 # shebang and every line break carry a stray CR and bash fails on them.
 *.sh text eol=lf
+scripts/lib/docker-images.env text eol=lf

@@ -2,9 +2,10 @@ name: verify
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [master]
-  # 手动全量：dispatch 事件不产生任何 skip 标志，于是 16 个 job 全跑。
+  # 手动全量：dispatch 事件不产生 skip 标志。在 master 通过后生成发布候选产物。
   # 这是「我要一份完整的 master 证据」的入口（按面收缩之后，master push
   # 只重跑受影响的面）。
   workflow_dispatch:
@@ -20,7 +21,7 @@ permissions:
 # evidence for a merged commit — but they only re-run the faces the merge
 # touched, so they are cheap.
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
+  group: verify-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -51,6 +52,8 @@ jobs:
       skip_frontend: ${{ steps.scope.outputs.skip_frontend }}
       skip_algorithm: ${{ steps.scope.outputs.skip_algorithm }}
       skip_docker: ${{ steps.scope.outputs.skip_docker }}
+      skip_news_worker: ${{ steps.scope.outputs.skip_news_worker }}
+      skip_dependency_audit: ${{ steps.scope.outputs.skip_dependency_audit }}
     steps:
       - uses: actions/checkout@v4
       # pull_request: the checkout is the merge commit, so diffing it against the
@@ -93,8 +96,8 @@ jobs:
         run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
       # The workflow that runs here is the pull request's own copy, so this step
       # cannot protect itself. What it can do: never let a gate change be silent.
-      # The durable control is CODEOWNERS on the base branch plus branch
-      # protection; see docs/testing/ci-trust-model.md.
+      # The repository's required checks enforce the result. CODEOWNERS takes
+      # effect when independent reviews are required.
       - name: Require owner acknowledgement for CI-sensitive changes
         if: github.event_name == 'pull_request'
         env:
@@ -775,7 +778,7 @@ jobs:
   frontend:
     # 已弃用（deprecated，2026-11-10 起）的 Vue 线，仅保留可运行以作回溯。
     # 2026-11-30 起它不再是必需上下文：每个 PR 白烧约 54 秒去买一条谁都不再改的线。
-    # master 的 push 事件不做收缩，所以每次合入仍然会完整跑一遍——不挡 PR，但不让它悄悄烂掉。
+    # 只在相关改动或手动全量时运行。
     needs: [changes]
     if: ${{ !cancelled() && needs.changes.outputs.skip_frontend != 'true' }}
     runs-on: ubuntu-latest
@@ -887,6 +890,200 @@ jobs:
         env:
           CI: "true"
           E2E_BASE_URL: http://127.0.0.1:5173
+
+  news-worker:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_news_worker != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: news-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.13.0'
+          python-version: '3.12'
+          enable-cache: true
+          cache-dependency-glob: news-worker/uv.lock
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest -q
+      - run: |
+          docker build --tag iris-news-worker:ci .
+          docker run --rm --network none iris-news-worker:ci --help
+
+  web-smoke:
+    needs: [changes]
+    if: >-
+      ${{ !cancelled() && (needs.changes.outputs.skip_web != 'true' ||
+      needs.changes.outputs.skip_java != 'true' || needs.changes.outputs.skip_docker != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Test the packaged app with disposable PostgreSQL and Redis
+        env:
+          IRIS_PREPARE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') && '1' || '0' }}
+        run: bash scripts/verify-web-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-smoke-evidence
+          path: |
+            target/web-smoke/*/*.log
+            target/web-smoke/*/playwright.json
+            target/web-smoke/*/artifacts/
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        with:
+          name: staged-binaries-${{ github.run_attempt }}
+          path: target/release-candidate/
+          if-no-files-found: error
+          retention-days: 2
+
+  dependency-audit:
+    needs: [changes]
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.skip_dependency_audit != 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OSV_MANIFESTS: |-
+        --lockfile=pom.xml
+        --lockfile=web/package-lock.json
+        --lockfile=miniapp/package-lock.json
+        --lockfile=algorithm/requirements.txt
+        --lockfile=algorithm/requirements-p1.txt
+        --lockfile=news-worker/uv.lock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Reserve a directory for the scanner reports
+        id: reports
+        run: echo "directory=$(mktemp -d osv-reports.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Check out the exact PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git switch --detach "$BASE"
+      - name: Scan the PR base
+        if: github.event_name == 'pull_request'
+        # Findings and tool errors both yield a non-zero status. Require a
+        # completed report from each scan before the reporter can compare them.
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --format=json
+            --output-file=${{ steps.reports.outputs.directory }}/base.json
+            ${{ env.OSV_MANIFESTS }}
+      - name: Restore the tested merge commit
+        if: github.event_name == 'pull_request'
+        run: git switch --detach "$GITHUB_SHA"
+      - name: Scan the tested commit
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --format=json
+            --output-file=${{ steps.reports.outputs.directory }}/candidate.json
+            ${{ env.OSV_MANIFESTS }}
+      - name: Require completed scans for every manifest
+        env:
+          OSV_REPORTS: ${{ steps.reports.outputs.directory }}
+        run: python3 scripts/check_osv_reports.py
+      - name: Reject newly introduced vulnerabilities
+        if: github.event_name == 'pull_request'
+        uses: google/osv-scanner-action/osv-reporter-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --old=${{ steps.reports.outputs.directory }}/base.json
+            --new=${{ steps.reports.outputs.directory }}/candidate.json
+            --output=${{ steps.reports.outputs.directory }}/results.sarif
+            --gh-annotations=true
+            --fail-on-vuln=true
+      - name: Reject known vulnerabilities in a release candidate
+        if: github.event_name == 'workflow_dispatch'
+        uses: google/osv-scanner-action/osv-reporter-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --new=${{ steps.reports.outputs.directory }}/candidate.json
+            --output=${{ steps.reports.outputs.directory }}/results.sarif
+            --gh-annotations=true
+            --fail-on-vuln=true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.reports.outputs.directory != '' }}
+        with:
+          name: dependency-audit-evidence
+          path: ${{ steps.reports.outputs.directory }}
+          retention-days: 14
+          overwrite: true
+
+  release-candidate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs:
+      - changes
+      - docs-contract
+      - python
+      - watchdog
+      - backend-compile
+      - backend-unit
+      - postgres-integration
+      - db-suites
+      - agent-evaluation
+      - flyway-postgres
+      - product-contract
+      - frontend
+      - web
+      - miniapp
+      - web-e2e-system-states
+      - docker-lifecycle
+      - news-worker
+      - web-smoke
+      - dependency-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: staged-binaries-${{ github.run_attempt }}
+          path: release
+      - name: Verify the exact commit and artifact checksums
+        working-directory: release
+        run: |
+          test "$(head -n 1 source.txt)" = "$GITHUB_SHA"
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iris-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
 
   docker-lifecycle:
     needs: [changes]

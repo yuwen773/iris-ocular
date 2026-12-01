@@ -2,6 +2,19 @@
 
 本手册供 owner 批准后执行。本轮未部署、切流或变更生产开关。任何未关闭 P0/P1 均为 NO_GO。
 
+## 当前 PostgreSQL 线的发布候选
+
+在 GitHub Actions 手动运行 `master` 的 `verify`。这次运行会执行完整工程门禁和
+依赖漏洞检查。浏览器冒烟用临时 PostgreSQL、Redis 和合成数据，直接启动本次打包的
+JAR，并运行 Web 的生产构建。完整检查通过后才生成
+`iris-release-candidate-<commit>-<attempt>`，包含 JAR、Web 压缩包、提交与树
+SHA 以及 `SHA256SUMS`。发布前核对运行结论、源提交和产物校验和。
+
+将通过环境验收并获准使用的当前与上一版产物保存到发布环境的持久存储。GitHub
+Actions 候选产物保留 30 天。临时运行环境只验证应用包，实际环境的代理、备份恢复、
+迁移历史与切流需要按 [PostgreSQL 迁移报告](../architecture/postgresql-pgvector-migration-report-2026-11-28.md)
+执行。以下历史 RC #119 的 MySQL 版本准入仅用于该候选。
+
 ## 1. 四项分别验收
 
 | 结论 | 所需证据 | 不能据此推导 |
