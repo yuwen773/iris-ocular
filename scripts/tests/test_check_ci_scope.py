@@ -16,6 +16,8 @@ ALL_SKIPPED = {
     "skip_frontend": "true",
     "skip_algorithm": "true",
     "skip_docker": "true",
+    "skip_news_worker": "true",
+    "skip_dependency_audit": "true",
 }
 
 
@@ -73,6 +75,34 @@ class ClassifyTest(unittest.TestCase):
         faces = classify(["src/main/java/com/csust/eyediagnosis/Agent.java"])
         self.assertFalse(faces["engine"])
         self.assertFalse(faces["schema"])
+
+    def test_proto_change_verifies_java_and_python(self):
+        flags = suppression(classify(["src/main/proto/diagnosis.proto"]))
+        self.assertEqual(flags["skip_java"], "false")
+        self.assertEqual(flags["skip_algorithm"], "false")
+        self.assertEqual(flags["skip_web"], "true")
+
+    def test_collaboration_contract_checks_both_consumers(self):
+        directory = "src/main/java/com/csust/eyediagnosis/collaboration/"
+        for name in ("CollaborationEvents.java", "CollaborationRunService.java"):
+            with self.subTest(name=name):
+                flags = suppression(classify([directory + name]))
+                self.assertEqual(flags["skip_java"], "false")
+                self.assertEqual(flags["skip_web"], "false")
+                self.assertEqual(flags["skip_miniapp"], "true")
+
+    def test_worker_and_contract_changes_keep_worker_ci(self):
+        worker_flags = suppression(classify(["news-worker/Dockerfile"]))
+        self.assertEqual(worker_flags, ALL_SKIPPED | {"skip_news_worker": "false"})
+        contract_flags = suppression(classify(["contracts/news/openapi.json"]))
+        self.assertEqual(contract_flags["skip_news_worker"], "false")
+        self.assertEqual(contract_flags["skip_java"], "false")
+
+    def test_dependency_input_changes_enable_audit(self):
+        for path in ("pom.xml", "miniapp/package-lock.json", "algorithm/requirements-p1.txt",
+                     "news-worker/pyproject.toml"):
+            with self.subTest(path=path):
+                self.assertEqual(suppression(classify([path]))["skip_dependency_audit"], "false")
 
     def test_frontend_directory_is_its_own_face(self):
         faces = classify(["frontend/src/App.vue"])
@@ -160,7 +190,7 @@ class OutputTest(unittest.TestCase):
         with patch("scripts.check_ci_scope.subprocess.run", return_value=completed) as git:
             out = self.run_main(["--event", "push", "--base", "before", "--head", "HEAD"])
         diff_args = git.call_args.args[0]
-        self.assertEqual(diff_args, ["git", "diff", "--name-only", "before", "HEAD"])
+        self.assertEqual(diff_args, ["git", "diff", "--no-renames", "--name-only", "before", "HEAD"])
         lines = dict(line.split("=", 1) for line in out.splitlines())
         self.assertEqual(lines, ALL_SKIPPED)
 

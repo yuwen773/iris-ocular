@@ -7,11 +7,9 @@ For `pull_request`, GitHub runs the workflow **from the pull request**, so no jo
 inside that workflow can be its own root of trust: the PR can edit the job, its
 steps, or the required check name.  Two controls actually hold:
 
-1. Branch protection with `require_code_owner_reviews` reads CODEOWNERS from the
-   **base** branch.  A PR that edits `.github/CODEOWNERS` cannot remove the review
-   requirement from itself.  Listing the gate files there turns "silently rewrite
-   the gate" into "the owner must consciously merge with an admin override",
-   which the GitHub audit log records.
+1. Branch protection requires the published checks. When independent reviews
+   are enabled, GitHub also reads CODEOWNERS from the base branch. The current
+   single-maintainer setup records ownership without requiring a second review.
 2. This script.  It is the cheap, visible line: it prints every sensitive path
    and requires the `ci-change-approved` label, which needs triage/write access
    (a fork author cannot set it).  It is deliberately **not** sufficient alone —
@@ -132,11 +130,8 @@ def main(argv=None):
 
     print(
         "\nThis pull request changes the gate itself. Add the 'ci-change-approved' label "
-        "only after the owner has read the diff, then trigger a NEW run: push a commit, "
-        "close and reopen the pull request, or push a new head.\n"
-        "Re-running the failed job does NOT help: a re-run replays the original event "
-        "payload, so it still sees the label list from before the label was added "
-        "(measured 2026-11-30, three re-runs stayed red for exactly this reason).\n"
+        "only after the owner has read the diff. Adding the label starts a new verify run.\n"
+        "A re-run replays the original event payload, including its old label list.\n"
         "The label needs triage or write access, so it is not self-service for contributors.",
         file=sys.stderr,
     )

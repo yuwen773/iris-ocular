@@ -46,7 +46,22 @@ import sys
 
 # Everything a job can depend on. `docs` is absent on purpose: docs-contract
 # always runs, and it is the job that runs this script's own self-tests.
-FACES = ("java", "schema", "engine", "web", "frontend", "miniapp", "algorithm", "docker", "ci")
+FACES = (
+    "java", "schema", "engine", "web", "frontend", "miniapp", "algorithm", "docker",
+    "proto", "collaboration", "news_contract", "news_worker", "dependencies", "ci",
+)
+
+DEPENDENCY_INPUTS = {
+    "pom.xml",
+    "web/package.json",
+    "web/package-lock.json",
+    "miniapp/package.json",
+    "miniapp/package-lock.json",
+    "algorithm/requirements.txt",
+    "algorithm/requirements-p1.txt",
+    "news-worker/pyproject.toml",
+    "news-worker/uv.lock",
+}
 
 # Path prefixes that touch a face. Order matters: the first entry that matches
 # wins, so narrower prefixes must come before the broader ones they live under.
@@ -71,18 +86,29 @@ RULES = (
     ("Dockerfile", "docker"),
     # Everything else under scripts/ is a CI helper (the default case).
     ("scripts/", "ci"),
+    ("src/main/proto/", "proto"),
+    ("src/main/java/com/csust/eyediagnosis/collaboration/CollaborationEvents.java", "collaboration"),
+    ("src/main/java/com/csust/eyediagnosis/collaboration/CollaborationRunService.java", "collaboration"),
+    ("src/main/java/com/csust/eyediagnosis/config/JsonConfig.java", "collaboration"),
+    ("src/main/java/com/csust/eyediagnosis/controller/CollaborationRunController.java", "collaboration"),
     ("src/", "java"),
     ("pom.xml", "java"),
     ("web/", "web"),
     ("frontend/", "frontend"),
     ("miniapp/", "miniapp"),
     ("algorithm/", "algorithm"),
+    ("contracts/news/", "news_contract"),
+    ("news-worker/", "news_worker"),
     ("docs/", "docs"),
 )
 
-# Faces whose jobs also own another face. A schema change is exercised through
-# Java tests, so it must turn Java back on rather than rely on `src/` matching.
-IMPLIES = {"schema": ("java",)}
+# Shared files can have consumers outside their own directory.
+IMPLIES = {
+    "schema": ("java",),
+    "proto": ("java", "algorithm"),
+    "collaboration": ("java",),
+    "news_contract": ("java", "news_worker"),
+}
 
 
 def face_of(path: str) -> str | None:
@@ -107,6 +133,8 @@ def classify(paths: list[str]) -> dict[str, bool]:
             # Fail-safe: an unrecognised path is the same as a gate change.
             return {name: True for name in FACES}
         faces.add(face)
+        if path in DEPENDENCY_INPUTS:
+            faces.add("dependencies")
     # A gate change re-earns everything.
     if "ci" in faces:
         return {name: True for name in FACES}
@@ -133,13 +161,15 @@ def suppression(faces: dict[str, bool]) -> dict[str, str]:
         # the chain behaves, so the migration gate must not stay closed on a
         # pom-only change.
         "skip_engine": not faces["engine"],
-        "skip_web": not faces["web"],
+        "skip_web": not (faces["web"] or faces["collaboration"]),
         # The miniapp token file is generated from web/src/styles/tokens.css,
         # so a web token change must re-run the miniapp job.
         "skip_miniapp": not web_or_miniapp,
         "skip_frontend": not faces["frontend"],
         "skip_algorithm": not faces["algorithm"],
         "skip_docker": not faces["docker"],
+        "skip_news_worker": not faces["news_worker"],
+        "skip_dependency_audit": not faces["dependencies"],
     }
     return {name: "true" if skipped else "false" for name, skipped in flags.items()}
 
@@ -149,7 +179,7 @@ def changed_paths(base: str, head: str) -> list[str]:
     # so a plain tree diff against the base tip is exactly this change. The
     # three-dot form needs a merge base, which a shallow clone does not have.
     out = subprocess.run(
-        ["git", "diff", "--name-only", base, head],
+        ["git", "diff", "--no-renames", "--name-only", base, head],
         check=True,
         capture_output=True,
         text=True,

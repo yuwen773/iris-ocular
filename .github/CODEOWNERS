@@ -11,7 +11,7 @@
 # 而 require_code_owner_reviews 只在 count > 0 时生效。**下面每一行现在都只是归属声明**，
 # 包括迁移 / 安全 / 医疗证据这三条——它们此前是被分支保护强制的。
 # 改这些路径的 PR 现在只受两道显式信号约束：
-#   1) 12 个必需状态检查 + strict（不能靠少跑 job 合入）；
+#   1) 分支保护的必需状态检查与 strict；
 #   2) CI 路径的 ci-change-approved 标签闸门（改门禁必须署名）。
 # 迁移「只增不改」这类约定因此从**平台强制**退回到**评审约定**，靠人和评审纪律守住。
 # 若日后引入第二位有审查能力的协作者，把 count 调回 1，本文件立即整体重新生效。
@@ -58,7 +58,7 @@
 # 改门禁的 PR 现在靠两道显式信号挡住「静默」：
 #   1) docs-contract 的 ci-change-approved 标签闸门（scripts/check_ci_integrity.py）
 #      —— 需要 triage/write 权限才能打标签，改门禁必须署名；
-#   2) 12 个必需状态检查 + strict —— 不能靠少跑 job 合入。
+#   2) 分支保护的必需状态检查与 strict。
 # 若日后引入第二位有审查能力的协作者，把 count 调回 1，本文件立即重新生效。
 # 限制与信任模型见 docs/testing/ci-trust-model.md。
 /.github/ @yuwen773
@@ -68,4 +68,5 @@
 /scripts/verify.sh @yuwen773
 /scripts/verify-fast.sh @yuwen773
 /scripts/verify-pg.sh @yuwen773
+/scripts/verify-web-smoke.sh @yuwen773
 /pom.xml @yuwen773
