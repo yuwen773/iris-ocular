@@ -2,8 +2,13 @@ name: verify
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [master]
+  # 手动全量：dispatch 事件不产生 skip 标志。在 master 通过后生成发布候选产物。
+  # 这是「我要一份完整的 master 证据」的入口（按面收缩之后，master push
+  # 只重跑受影响的面）。
+  workflow_dispatch:
 
 # Least privilege: every job here only reads the repository. Fork pull requests
 # already get a read-only token; this makes it explicit for same-repository
@@ -12,10 +17,11 @@ permissions:
   contents: read
 
 # Superseded pull-request runs are useless: a new push makes the old one
-# irrelevant. Master pushes are left alone so every merged commit keeps a
-# complete run as its evidence.
+# irrelevant. Master pushes are left alone (not cancelled) because they are the
+# evidence for a merged commit — but they only re-run the faces the merge
+# touched, so they are cheap.
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
+  group: verify-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -25,6 +31,62 @@ env:
   MAVEN_ARGS: -Dmaven.wagon.http.retryHandler.count=3
 
 jobs:
+  # Decide which faces this change touches, so the rest of the workflow can
+  # shrink to them. Rules and the fail-safe reasoning live in
+  # scripts/check_ci_scope.py; the short version is that the outputs are
+  # `skip_<face>` flags, so a crash or an unclassified path makes every job run
+  # instead of silently dropping one.
+  #
+  # Job-level `if:` is deliberate. GitHub counts a skipped required check as
+  # passing, but a workflow filtered by `paths:` reports nothing at all and
+  # leaves every required check stuck at `Expected`, blocking the merge forever.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip_java: ${{ steps.scope.outputs.skip_java }}
+      skip_db: ${{ steps.scope.outputs.skip_db }}
+      skip_engine: ${{ steps.scope.outputs.skip_engine }}
+      skip_web: ${{ steps.scope.outputs.skip_web }}
+      skip_miniapp: ${{ steps.scope.outputs.skip_miniapp }}
+      skip_frontend: ${{ steps.scope.outputs.skip_frontend }}
+      skip_algorithm: ${{ steps.scope.outputs.skip_algorithm }}
+      skip_docker: ${{ steps.scope.outputs.skip_docker }}
+      skip_news_worker: ${{ steps.scope.outputs.skip_news_worker }}
+      skip_dependency_audit: ${{ steps.scope.outputs.skip_dependency_audit }}
+    steps:
+      - uses: actions/checkout@v4
+      # pull_request: the checkout is the merge commit, so diffing it against the
+      # base tip is exactly this change. push: the checkout is the pushed commit
+      # and the base is the previous tip, so the diff is the merge itself.
+      - name: Resolve the diff base
+        id: base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          base="$PR_BASE"
+          if [ "${{ github.event_name }}" = "push" ]; then base="$PUSH_BASE"; fi
+          case "$base" in
+            ""|0000000000000000000000000000000000000000)
+              echo "no usable base; every job will run"
+              base=""
+              ;;
+            *)
+              git fetch --no-tags --depth=1 origin "$base" || echo "fetch failed; every job will run"
+              ;;
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Classify the change
+        id: scope
+        # Never fails: a missing base, a failed diff or an unknown event writes
+        # no flags, and no flags means "run everything".
+        run: >-
+          python3 scripts/check_ci_scope.py
+          --event "${{ github.event_name }}"
+          --base "${{ steps.base.outputs.base }}"
+          --github-output "$GITHUB_OUTPUT"
+
   docs-contract:
     runs-on: ubuntu-latest
     steps:
@@ -34,8 +96,8 @@ jobs:
         run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
       # The workflow that runs here is the pull request's own copy, so this step
       # cannot protect itself. What it can do: never let a gate change be silent.
-      # The durable control is CODEOWNERS on the base branch plus branch
-      # protection; see docs/testing/ci-trust-model.md.
+      # The repository's required checks enforce the result. CODEOWNERS takes
+      # effect when independent reviews are required.
       - name: Require owner acknowledgement for CI-sensitive changes
         if: github.event_name == 'pull_request'
         env:
@@ -59,6 +121,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -p "test_check_*.py"
 
   python:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_algorithm != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -83,6 +147,8 @@ jobs:
       - run: python -m pytest eye_diagnosis/tests tests mcp_server/tests eye_diagnosis_p1/tests -m "not slow" -q
 
   watchdog:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_algorithm != 'true' }}
     # Dedicated job for the P2-02A T2 subprocess watchdog suite. These
     # tests spawn real subprocesses and exercise POSIX process-group
     # isolation + kill/reap, so they must run on Linux (they skip on
@@ -119,6 +185,8 @@ jobs:
           -q
 
   backend-compile:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -127,9 +195,12 @@ jobs:
           distribution: corretto
           java-version: '21'
           cache: maven
-      - run: mvn clean package -DskipTests
+      # 全新 checkout 没有 target/，clean 只是多删一次。
+      - run: mvn package -DskipTests
 
   backend-unit:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     runs-on: ubuntu-latest
     services:
       # PostgreSQL 18 + pgvector 是唯一数据服务：业务关系数据在 diagnosis schema，
@@ -195,6 +266,8 @@ jobs:
         run: test "$(cat /tmp/mvn-exit-code)" -eq 0
 
   postgres-integration:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # Real PostgreSQL gates for the persistence/vector contracts: camelCase mapping,
     # timestamptz instants, ON UPDATE triggers, constraints, transaction rollback,
     # least-privilege role boundaries, pgvector retrieval/filters/delete, and the
@@ -294,61 +367,24 @@ jobs:
       - name: Require every business case to have actually run
         run: python3 scripts/check_surefire_skips.py target/surefire-reports business
 
-  vector-migration-drill:
-    # Chroma -> pgvector rehearsal: import fidelity, id/metadata/embedding preserve,
-    # exact+HNSW retrieval comparison, owner isolation. Synthetic corpus only.
+  db-suites:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
+    # 九个带库套件：一个容器、九个独立库、一次编译、一个检查名。
+    #
+    # 旧结构是九个 job（issue17…issue23、collaboration、graph-execution），形状
+    # 完全一样：各自起一次 pgvector 容器、各自编译一次、各跑一个套件、各带一个
+    # 必需检查名。合并的是环境，不是覆盖：
+    #   * 每个套件仍跑在自己的独立数据库上，互不污染；
+    #   * 每个套件仍过自己的 opt-in 契约（check_surefire_skips.py <key>）；
+    #   * issue19 / issue21 仍导出报告给 agent-evaluation 消费。
+    # 省掉的是八次容器启动、八次冷编译，以及 PR 页面上的八个 check。
+    #
+    # 一个套件失败不掩盖其余套件：每段先记退出码，最后一步统一判定，所以一次
+    # 运行就能看到九个套件各自的结论。名字里不再带 issue 编号——编号是工单号，
+    # 不是这个门禁保证的东西。
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_vec_drill
-          POSTGRES_PASSWORD: ci-superuser-password
-          IRIS_MIGRATOR_PASSWORD: ci-migrator-password
-          IRIS_APP_PASSWORD: ci-app-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres -d iris_vec_drill"
-          --health-interval=5s
-          --health-timeout=3s
-          --health-retries=20
-      chroma:
-        image: ghcr.io/chroma-core/chroma:1.0.0
-        ports:
-          - 8000:8000
-    env:
-      PGPASSWORD: ci-superuser-password
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Bootstrap roles and the vector schema
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          pip install --quiet "psycopg[binary]"
-          psql -h 127.0.0.1 -U postgres -d iris_vec_drill -v ON_ERROR_STOP=1             -v migrator_password=ci-migrator-password -v app_password=ci-app-password             -f scripts/postgresql/bootstrap-roles.sql
-          mvn -B -q compile resources:resources dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt
-          IRIS_FLYWAY_PASSWORD=ci-migrator-password java -cp "target/classes:$(cat /tmp/cp.txt)"             scripts/postgresql/FlywayMigrate.java             "jdbc:postgresql://127.0.0.1:5432/iris_vec_drill?currentSchema=diagnosis"
-      - name: Wait for Chroma
-        run: timeout 120 bash -c 'until curl -fsS http://localhost:8000/api/v2/heartbeat; do sleep 2; done'
-      - name: Run the vector drill
-        run: |
-          python scripts/migration/chroma_vector_drill.py             --chroma-url http://127.0.0.1:8000             --target-dsn "host=127.0.0.1 port=5432 dbname=iris_vec_drill user=iris_migrator password=ci-migrator-password"             --chunks 120 --queries 20 --state-file /tmp/vector-drill.json
-
-  issue17-mysql:
-    # Gate identity kept for branch protection (the required check name); the suite
-    # now runs on PostgreSQL. The isolated database and its schema are created per
-    # run, and the application code under test is unchanged.
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
@@ -367,188 +403,13 @@ jobs:
       PG_TEST_USER: postgres
       PG_TEST_PASSWORD: ci-superuser-password
       ISSUE17_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue17_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue17_test"
-      # Gate self-tests run once in docs-contract; running the same discovery
-      # here only duplicated work (G1 deduplication).
-      - name: Verify PostgreSQL health check
-        env:
-          ISSUE17_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: python3 -m unittest discover -s scripts/tests -p test_issue17_pg_health.py
-      - name: Run patient task and recovery tests
-        run: mvn -B -Dtest=DiagnosisTaskApiTest,DiagnosisTaskRecoveryTest,CosDiagnosisTaskStorageTest test
-      - name: Require all patient task tests to run
-        run: python3 scripts/check_issue17_reports.py target/surefire-reports
-
-  issue18-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
       ISSUE18_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue18_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue18_test"
-      - name: Run controlled reference lifecycle and eligibility tests
-        run: mvn -B -Dtest=ControlledReferenceApiTest test
-      - name: Require every controlled reference case to run
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports issue18
-
-  issue19-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
       ISSUE19_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue19_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue19_test"
-      # The gate self-tests run once, in docs-contract. Re-running the same
-      # tests here proved nothing new about this job's suite.
-      - name: Run four-agent draft, timeout and process recovery tests
-        run: mvn -B -Dtest=PatientDraftTest test
-      - name: Require every draft case to run
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports issue19
-      # issue24-evaluation used to re-run this suite only to obtain its XML.
-      # Export it instead; the consumer verifies commit, run and SHA-256.
-      - name: Publish the draft reports consumed by issue24-evaluation
-        if: always()
-        env:
-          REPORT_SUITE: com.csust.eyediagnosis.patientdraft.PatientDraftTest
-        run: >-
-          python3 scripts/check_surefire_artifacts.py export
-          --source target/surefire-reports
-          --dest target/surefire-artifact
-          --suite "$REPORT_SUITE"
-          --job issue19-mysql
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: issue19-surefire
-          path: target/surefire-artifact/
-          if-no-files-found: error
-          # Re-run safety: upload-artifact names are immutable per run.
-          overwrite: true
-
-  collaboration-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
+      ISSUE20_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue20_test
+      ISSUE21_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue21_test
+      ISSUE22_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue22_test
+      ISSUE23_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue23_test
       COLLABORATION_TEST_URL: jdbc:postgresql://127.0.0.1:5432/collaboration_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE collaboration_test"
-      - name: Run durable events, authorization, cancellation and HTTP SSE tests
-        run: mvn -B -Dtest=CollaborationRunTest test
-      - name: Require every collaboration case to run
-        if: always()
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports collaboration
-
-  graph-execution-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    # The disposable database is created by this job, so the failure-injection
-    # trigger the suite installs runs under its own superuser, never production.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
       GRAPH_EXECUTION_TEST_URL: jdbc:postgresql://127.0.0.1:5432/graph_execution_test
     steps:
       - uses: actions/checkout@v4
@@ -557,28 +418,169 @@ jobs:
           distribution: corretto
           java-version: '21'
           cache: maven
-      - name: Create the isolated gate database
+      - name: Create the nine isolated gate databases
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE graph_execution_test"
-      - name: Run Graph equivalence, process-death recovery and fencing
-        run: mvn -B -Dtest=GraphExecutionTest,RealtimeGraphSpikeTest,CoordinationPocTest test
-      - name: Require every Graph case to run
+          for db in issue17_test issue18_test issue19_test issue20_test issue21_test issue22_test issue23_test collaboration_test graph_execution_test; do
+            psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db"
+          done
+      # Gate self-tests run once in docs-contract; running the same discovery
+      # here only duplicated work (G1 deduplication). The health check is the one
+      # exception: it needs the live container.
+      - name: Verify PostgreSQL health check
+        env:
+          ISSUE17_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 -m unittest discover -s scripts/tests -p test_issue17_pg_health.py
+      - name: Patient task and recovery (issue17 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=DiagnosisTaskApiTest,DiagnosisTaskRecoveryTest,CosDiagnosisTaskStorageTest test
+          mvn_code=$?
+          python3 scripts/check_issue17_reports.py target/surefire-reports
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue17
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      - name: Controlled references (issue18 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=ControlledReferenceApiTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports issue18
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue18
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      - name: Doctor review (issue20 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=DoctorReviewApiTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports issue20
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue20
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      - name: Patient authorization (issue22 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=PatientAuthorizationApiTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports issue22
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue22
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      - name: Patient follow-up (issue23 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=PatientFollowUpApiTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports issue23
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue23
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      - name: Four-agent collaboration (collaboration suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=CollaborationRunTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports collaboration
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-collaboration
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      - name: Graph execution (graph suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=GraphExecutionTest,RealtimeGraphSpikeTest,CoordinationPocTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports graph-execution
+          contract_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-graph-execution
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0
+      # The two artifact producers run last: if an earlier suite fails, the
+      # reports agent-evaluation needs are still produced.
+      - name: Four-agent draft, timeout and process recovery (issue19 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=PatientDraftTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports issue19
+          contract_code=$?
+          python3 scripts/check_surefire_artifacts.py export \
+            --source target/surefire-reports \
+            --dest target/surefire-artifact \
+            --suite com.csust.eyediagnosis.patientdraft.PatientDraftTest \
+            --job db-suites
+          export_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue19
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0 -a "$export_code" -eq 0
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports graph-execution
+        with:
+          name: issue19-surefire
+          path: target/surefire-artifact/
+          if-no-files-found: error
+          # Re-run safety: upload-artifact names are immutable per run.
+          overwrite: true
+      - name: Patient explanation (issue21 suite)
+        continue-on-error: true
+        run: |
+          set +e
+          mvn -B -Dtest=PatientExplanationApiTest test
+          mvn_code=$?
+          python3 scripts/check_surefire_skips.py target/surefire-reports issue21
+          contract_code=$?
+          python3 scripts/check_surefire_artifacts.py export \
+            --source target/surefire-reports \
+            --dest target/surefire-artifact-21 \
+            --suite com.csust.eyediagnosis.patientexplanation.PatientExplanationApiTest \
+            --job db-suites
+          export_code=$?
+          echo "$mvn_code $contract_code" > /tmp/exit-issue21
+          test "$mvn_code" -eq 0 -a "$contract_code" -eq 0 -a "$export_code" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: issue21-surefire
+          path: target/surefire-artifact-21/
+          if-no-files-found: error
+          # Re-run safety: upload-artifact names are immutable per run.
+          overwrite: true
+      - name: Require every suite to have passed
+        run: |
+          failed=""
+          for key in issue17 issue18 issue20 issue22 issue23 collaboration graph-execution issue19 issue21; do
+            if [ ! -f "/tmp/exit-$key" ]; then
+              failed="$failed $key(missing)"
+              continue
+            fi
+            read -r mvn_code contract_code < "/tmp/exit-$key"
+            if [ "$mvn_code" != "0" ] || [ "$contract_code" != "0" ]; then
+              failed="$failed $key(mvn=$mvn_code contract=$contract_code)"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "failing suites:$failed"
+            exit 1
+          fi
+          echo "all nine suites passed"
 
-  issue24-evaluation:
-    # Gate identity kept for branch protection; both reliability suites run on
-    # PostgreSQL in the issue19-mysql / issue21-mysql jobs, and this job reads
-    # their exported reports instead of re-running them.
+  agent-evaluation:
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
+    # 多 Agent 协作与检索扩展的评估门禁（原 issue24-evaluation）。
+    # 消费者不重跑生产者的套件：db-suites 导出 issue19 / issue21 的报告，
+    # 这里校验来源（commit / run / attempt / SHA-256）后直接消费。两个 CLI 自己
+    # 会因为 FAIL 返回非零，所以它不是纯报告。
+    #
+    # 名字不再带 issue 编号：issue #24 是工单，不是这个门禁保证的东西。
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The evaluation needs the Surefire reports of two suites that already gate
-    # this repository. It used to re-run both (78 duplicate cases) only to get
-    # them. Now it consumes their artifacts, and refuses anything that is not
-    # from this commit and this run. `needs` makes that dependency explicit and
-    # keeps a red producer from being papered over by a green consumer.
-    needs: [issue19-mysql, issue21-mysql]
+    needs: [changes, db-suites]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -598,10 +600,8 @@ jobs:
           --source artifacts/issue19
           --source artifacts/issue21
           --dest target/surefire-reports
-      - name: Re-check the imported reports against the same contracts
-        run: |
-          python3 scripts/check_surefire_skips.py target/surefire-reports issue19
-          python3 scripts/check_surefire_skips.py target/surefire-reports issue21
+      # 契约复检不在这里重复：db-suites 在导出之前已经对同一批 XML 跑过
+      # check_surefire_skips.py issue19 / issue21（G1 去重，2026-11-30 收尾）。
       - name: Verify the public evaluation CLIs
         run: |
           python3 -m unittest discover -s scripts/tests -p 'test_evaluate_agent_collaboration.py'
@@ -622,7 +622,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: issue24-evaluation
+          name: agent-evaluation
           path: |
             target/agent-collaboration/
             target/rag-query-expansion/
@@ -632,177 +632,15 @@ jobs:
           # Re-run safety: upload-artifact names are immutable per run.
           overwrite: true
 
-  issue20-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
-      ISSUE20_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue20_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue20_test"
-      - name: Run doctor authorization, frozen review and concurrent decision tests
-        run: mvn -B -Dtest=DoctorReviewApiTest test
-      - name: Require every review case to run
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports issue20
-
-  issue21-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
-      ISSUE21_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue21_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue21_test"
-      - name: Run patient visibility, citation authorization and live release gate tests
-        run: mvn -B -Dtest=PatientExplanationApiTest test
-      - name: Require every patient explanation case to run
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports issue21
-      # Same contract as issue19: one report, bound to this commit and run.
-      - name: Publish the explanation reports consumed by issue24-evaluation
-        if: always()
-        env:
-          REPORT_SUITE: com.csust.eyediagnosis.patientexplanation.PatientExplanationApiTest
-        run: >-
-          python3 scripts/check_surefire_artifacts.py export
-          --source target/surefire-reports
-          --dest target/surefire-artifact
-          --suite "$REPORT_SUITE"
-          --job issue21-mysql
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: issue21-surefire
-          path: target/surefire-artifact/
-          if-no-files-found: error
-          # Re-run safety: upload-artifact names are immutable per run.
-          overwrite: true
-
-  issue22-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
-      ISSUE22_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue22_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue22_test"
-      - name: Run patient consent, rollback, frozen save and concurrent receipt tests
-        run: mvn -B -Dtest=PatientAuthorizationApiTest test
-      - name: Require every patient authorization case to run
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports issue22
-
-  issue23-mysql:
-    # Gate identity kept for branch protection; the suite runs on PostgreSQL.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
-        env:
-          POSTGRES_DB: iris_gate
-          POSTGRES_PASSWORD: ci-superuser-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="PGPASSWORD=ci-superuser-password psql -h 127.0.0.1 -U postgres -d iris_gate -tAc 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-    env:
-      PGPASSWORD: ci-superuser-password
-      PG_TEST_USER: postgres
-      PG_TEST_PASSWORD: ci-superuser-password
-      ISSUE23_TEST_URL: jdbc:postgresql://127.0.0.1:5432/issue23_test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: corretto
-          java-version: '21'
-          cache: maven
-      - name: Create the isolated gate database
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
-          psql -h 127.0.0.1 -U postgres -d iris_gate -v ON_ERROR_STOP=1 -c "CREATE DATABASE issue23_test"
-      - name: Run patient follow-up scope, live evidence and read-only invariant tests
-        run: mvn -B -Dtest=PatientFollowUpApiTest test
-      - name: Require every patient follow-up case to run
-        run: python3 scripts/check_surefire_skips.py target/surefire-reports issue23
-
   flyway-postgres:
+    needs: [changes]
+    # 前提是「迁移文件、bootstrap 角色或迁移引擎变了」，不是「Java 代码变了」。这里
+    # 六条断言（从零迁移、重复迁移是 no-op、schema 契约、篡改 checksum 被拒、未知版本
+    # 被拒、升级不丢行）都不依赖应用代码，所以只挂 schema 面与 pom.xml（Flyway 版本与
+    # PG 驱动决定链的行为）：改普通 Java 不再重跑整条链。
+    # 「应用代码与 schema 对得上」由 product-contract 负责，
+    # 「非 PostgreSQL 目标被拒」由 backend-unit 的 PostgreSqlRequirementTest 负责。
+    if: ${{ !cancelled() && (needs.changes.outputs.skip_db != 'true' || needs.changes.outputs.skip_engine != 'true') }}
     # The PostgreSQL line is the authoritative migration history now. This job
     # migrates an EMPTY database from scratch and then asserts the schema the
     # application depends on, so a broken or missing migration cannot hide behind
@@ -857,8 +695,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d iris_flyway -Atc             "SELECT indexname FROM pg_indexes WHERE schemaname='rag'" | grep -q hnsw
           psql -h 127.0.0.1 -U postgres -d iris_flyway -Atc             "SELECT success FROM diagnosis.flyway_schema_history" | grep -qv f
           echo "tables=$tables schema_contract=ok"
-      - name: Application gate keeps refusing non-PostgreSQL targets
-        run: mvn -B -Dtest=PostgreSqlRequirementTest test
+      # PostgreSqlRequirementTest 是纯 mock 单测（不连库），backend-unit 的
+      # `mvn test` 已经跑过它，这里不再重复。
       # A tampered applied migration must be rejected, not silently re-run. This is
       # the "checksum enforcement" half of the retired MySQL history suite.
       - name: Drifted migration history is rejected
@@ -905,6 +743,8 @@ jobs:
           echo "upgrade_preserved_rows=ok"
 
   product-contract:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     # 产品验收 schema 门禁。迁移后产品库是 PostgreSQL：这里用一次性 pgvector
     # 容器跑 PG 线的 Flyway 历史，断言登录与空会话依赖的表/列真的存在。
     runs-on: ubuntu-latest
@@ -936,6 +776,11 @@ jobs:
       - run: python3 scripts/check_surefire_skips.py target/surefire-reports product
 
   frontend:
+    # 已弃用（deprecated，2026-11-10 起）的 Vue 线，仅保留可运行以作回溯。
+    # 2026-11-30 起它不再是必需上下文：每个 PR 白烧约 54 秒去买一条谁都不再改的线。
+    # 只在相关改动或手动全量时运行。
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_frontend != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -953,6 +798,8 @@ jobs:
       - run: npm run build
 
   web:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_web != 'true' }}
     # 产品前端（React）。`web/` 从 2026-11-10 起由 git subtree 纳入本仓库，
     # 原来的独立仓库 eyes-diagnosis-web 已归档；CI 只看仓库根的 .github/workflows，
     # 所以 web/.github/ 下的工作流不会生效——门禁统一由这里承担。
@@ -980,6 +827,8 @@ jobs:
       - run: npm run check:gate-tests
 
   miniapp:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_miniapp != 'true' }}
     # 微信小程序（Taro 4 + React）。微信开发者工具只有桌面版，CI 里能做的只有
     # 类型检查、单测与 weapp 构建；真机验证与上传体验版都在本机手工完成。
     # 令牌样式由 web/src/styles/tokens.css 生成，故先跑 gen:tokens 再检查。
@@ -1009,6 +858,8 @@ jobs:
       - run: npm run build:weapp
 
   web-e2e-system-states:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_web != 'true' }}
     # R2 核心浏览器契约门禁：认证表单与资讯错误恢复的 14 条 Playwright。
     # 全部用 page.route 注入合成故障，不需要 Java / MySQL / Redis；playwright.config.ts
     # 刻意不配 webServer，所以这里显式起 Vite 再等端口就绪。
@@ -1040,7 +891,205 @@ jobs:
           CI: "true"
           E2E_BASE_URL: http://127.0.0.1:5173
 
+  news-worker:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_news_worker != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: news-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.13.0'
+          python-version: '3.12'
+          enable-cache: true
+          cache-dependency-glob: news-worker/uv.lock
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest -q
+      - run: |
+          docker build --tag iris-news-worker:ci .
+          docker run --rm --network none iris-news-worker:ci --help
+
+  web-smoke:
+    needs: [changes]
+    if: >-
+      ${{ !cancelled() && (needs.changes.outputs.skip_web != 'true' ||
+      needs.changes.outputs.skip_java != 'true' || needs.changes.outputs.skip_docker != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Test the packaged app with disposable PostgreSQL and Redis
+        env:
+          IRIS_PREPARE_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') && '1' || '0' }}
+        run: bash scripts/verify-web-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-smoke-evidence
+          path: |
+            target/web-smoke/*/*.log
+            target/web-smoke/*/playwright.json
+            target/web-smoke/*/artifacts/
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+        with:
+          name: staged-binaries-${{ github.run_attempt }}
+          path: target/release-candidate/
+          if-no-files-found: error
+          retention-days: 2
+
+  dependency-audit:
+    needs: [changes]
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.skip_dependency_audit != 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OSV_MANIFESTS: |-
+        --lockfile=pom.xml
+        --lockfile=web/package-lock.json
+        --lockfile=miniapp/package-lock.json
+        --lockfile=algorithm/requirements.txt
+        --lockfile=algorithm/requirements-p1.txt
+        --lockfile=news-worker/uv.lock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Reserve a directory for the scanner reports
+        id: reports
+        run: echo "directory=$(mktemp -d osv-reports.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Check out the exact PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git switch --detach "$BASE"
+      - name: Scan the PR base
+        if: github.event_name == 'pull_request'
+        # Findings and tool errors both yield a non-zero status. Require a
+        # completed report from each scan before the reporter can compare them.
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --format=json
+            --all-packages
+            --output-file=${{ steps.reports.outputs.directory }}/base.json
+            ${{ env.OSV_MANIFESTS }}
+      - name: Restore the tested merge commit
+        if: github.event_name == 'pull_request'
+        run: git switch --detach "$GITHUB_SHA"
+      - name: Scan the tested commit
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --format=json
+            --all-packages
+            --output-file=${{ steps.reports.outputs.directory }}/candidate.json
+            ${{ env.OSV_MANIFESTS }}
+      - name: Require completed scans for every manifest
+        env:
+          OSV_REPORTS: ${{ steps.reports.outputs.directory }}
+        run: python3 scripts/check_osv_reports.py
+      - name: Reject newly introduced vulnerabilities
+        if: github.event_name == 'pull_request'
+        uses: google/osv-scanner-action/osv-reporter-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --old=${{ steps.reports.outputs.directory }}/base.json
+            --new=${{ steps.reports.outputs.directory }}/candidate.json
+            --output=${{ steps.reports.outputs.directory }}/results.sarif
+            --gh-annotations=true
+            --fail-on-vuln=true
+      - name: Reject known vulnerabilities in a release candidate
+        if: github.event_name == 'workflow_dispatch'
+        uses: google/osv-scanner-action/osv-reporter-action@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+        with:
+          scan-args: |-
+            --new=${{ steps.reports.outputs.directory }}/candidate.json
+            --output=${{ steps.reports.outputs.directory }}/results.sarif
+            --gh-annotations=true
+            --fail-on-vuln=true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.reports.outputs.directory != '' }}
+        with:
+          name: dependency-audit-evidence
+          path: ${{ steps.reports.outputs.directory }}
+          retention-days: 14
+          overwrite: true
+
+  release-candidate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    needs:
+      - changes
+      - docs-contract
+      - python
+      - watchdog
+      - backend-compile
+      - backend-unit
+      - postgres-integration
+      - db-suites
+      - agent-evaluation
+      - flyway-postgres
+      - product-contract
+      - frontend
+      - web
+      - miniapp
+      - web-e2e-system-states
+      - docker-lifecycle
+      - news-worker
+      - web-smoke
+      - dependency-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: staged-binaries-${{ github.run_attempt }}
+          path: release
+      - name: Verify the exact commit and artifact checksums
+        working-directory: release
+        run: |
+          test "$(head -n 1 source.txt)" = "$GITHUB_SHA"
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iris-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
   docker-lifecycle:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.skip_docker != 'true' }}
     # 资源回收门禁：证明测试容器在成功 / 失败 / 超时 / 中断 / 并发后都不留
     # 容器、卷、网络残留；同时守住镜像版本与「禁止全局 prune」的静态契约。
     runs-on: ubuntu-latest

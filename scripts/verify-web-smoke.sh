@@ -8,16 +8,15 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 eye_docker_init
 eye_docker_trap_teardown
 
-platform="$(uname -s)"
-case "$platform" in
-  MINGW*|MSYS*|CYGWIN*) classpath_separator=';' ;;
-  *) classpath_separator=':' ;;
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) windows=true ;;
+  *) windows=false ;;
 esac
 
 stop_process() {
   local pid="$1" winpid
   [ -n "$pid" ] || return 0
-  if [ "$classpath_separator" = ';' ]; then
+  if [ "$windows" = true ]; then
     winpid="$(ps -p "$pid" | awk 'NR == 2 {print $4}')"
     if [[ "$winpid" =~ ^[0-9]+$ ]]; then
       MSYS_NO_PATHCONV=1 taskkill.exe /PID "$winpid" /T /F >/dev/null 2>&1 || true
@@ -49,6 +48,10 @@ python_bin=python3
 if ! "$python_bin" -c 'pass' >/dev/null 2>&1; then
   python_bin=python
 fi
+java_bin=java
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+  java_bin="$JAVA_HOME/bin/java"
+fi
 
 # Every credential belongs to this disposable stack. Avoid developer profiles and live providers.
 db_name=iris_smoke_test
@@ -75,14 +78,21 @@ docker exec -i -e PGPASSWORD="$db_password" "$pg_name" \
   -v migrator_password="$migrator_password" -v app_password="$app_password" \
   -f - < scripts/postgresql/bootstrap-roles.sql >/dev/null
 
-mvn -B -DskipTests compile dependency:build-classpath -Dmdep.outputFile="$output_dir/classpath.txt"
-classpath="target/classes${classpath_separator}src/test/resources${classpath_separator}$(< "$output_dir/classpath.txt")"
+mvn -B -Dmaven.test.skip=true package
+shopt -s nullglob
+jars=(target/eye-diagnosis-*.jar)
+if [ "${#jars[@]}" -ne 1 ]; then
+  echo "Expected one executable eye-diagnosis JAR in target" >&2
+  exit 1
+fi
+backend_jar="${jars[0]}"
 SPRING_PROFILES_ACTIVE=ci \
+SPRING_CONFIG_ADDITIONAL_LOCATION=file:src/test/resources/application-ci.yml \
 SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:$pg_port/$db_name?currentSchema=diagnosis,rag,public&stringtype=unspecified" \
 SPRING_DATASOURCE_USERNAME=iris_app SPRING_DATASOURCE_PASSWORD="$app_password" \
 IRIS_FLYWAY_USER=iris_migrator IRIS_FLYWAY_PASSWORD="$migrator_password" \
 SPRING_DATA_REDIS_HOST=127.0.0.1 SPRING_DATA_REDIS_PORT="$redis_port" \
-  java -cp "$classpath" com.csust.eyediagnosis.EyeDiagnosisApplication \
+  "$java_bin" -jar "$backend_jar" \
   --server.address=127.0.0.1 --server.port=0 > "$output_dir/backend.log" 2>&1 &
 backend_pid=$!
 api=''
@@ -125,14 +135,14 @@ frontend_pid=$!
 frontend_ready=false
 for ((attempt = 0; attempt < 45; attempt++)); do
   kill -0 "$frontend_pid" 2>/dev/null || break
-  if grep -q 'Local:' "$output_dir/frontend.log" &&
-    curl --silent --fail --max-time 2 "$E2E_BASE_URL/" >/dev/null; then
+  if curl --silent --fail --max-time 2 "$E2E_BASE_URL/" >/dev/null; then
     frontend_ready=true
     break
   fi
   sleep 1
 done
 if [ "$frontend_ready" != true ]; then
+  echo "Built Web app did not return a successful HTTP response at $E2E_BASE_URL/" >&2
   tail -60 "$output_dir/frontend.log" >&2
   exit 1
 fi
@@ -152,3 +162,16 @@ if stats["expected"] != 9 or any(stats[name] for name in ("unexpected", "flaky",
     sys.exit(f"Expected 9 successful smoke tests with zero skips/retries: {stats}")
 print("Smoke gate: 9 passed, 0 skipped")
 PY
+
+if [ "${IRIS_PREPARE_RELEASE:-0}" = 1 ]; then
+  release_dir="$(pwd)/target/release-candidate"
+  mkdir -p "$release_dir"
+  cp "$backend_jar" "$release_dir/iris-backend.jar"
+  tar -czf "$release_dir/iris-web.tar.gz" -C "$output_dir/web" .
+  git rev-parse HEAD HEAD^{tree} > "$release_dir/source.txt"
+  (
+    cd "$release_dir"
+    sha256sum iris-backend.jar iris-web.tar.gz source.txt > SHA256SUMS
+    sha256sum --check SHA256SUMS
+  )
+fi

@@ -33,8 +33,10 @@ HARNESS="$ROOT/scripts/lib/docker-test-harness.sh"
 
 ci_images() {
   local svc="$1"
+  # Every workflow file, not just verify.yml: a job may move to its own workflow
+  # (the vector drill did, 2026-11-30) and the pin must follow it.
   # `grep || true`: "no such service" is a valid answer (see the MySQL assertion).
-  { grep -E "^[[:space:]]+image: ${svc}" "$CI" || true; } | sed -E 's/.*image:[[:space:]]*//' | tr -d '\r' | sort -u
+  { grep -hE "^[[:space:]]+image: ${svc}" "$ROOT"/.github/workflows/*.yml || true; } | sed -E 's/.*image:[[:space:]]*//' | tr -d '\r' | sort -u
 }
 
 # ---- image pins -----------------------------------------------------------

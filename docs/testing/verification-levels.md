@@ -36,6 +36,18 @@ scripts/verify-fast.sh --level L3
 **L1/L2 必须显式给出目标。** 不给 `--java` / `--web` 会直接报用法错误退出（exit 2），
 不会「猜着跑一个大概相关的」——猜出来的绿比红灯更危险。
 
+### 1.1 CI 端的同一套分层（2026-11-30）
+
+本地是你自己点名，CI 是**按改动面自动收缩**，两者是同一件事的两个执行口：
+
+- 判定由 `scripts/check_ci_scope.py` 完成，规则表与收益边界见
+  `docs/testing/ci-coverage-map.md` §5。
+- **只改文档**的 PR 现在只跑 `docs-contract` 一个 job，约 16 秒——对应本地的 L0。
+- **Java / schema** 改动跑全部 Java 与 DB job——对应 L2 的「数据库状态参与断言」一组。
+- **改门禁**（`.github/**`、`scripts/check_*`、`scripts/tests/**`）强制全量——对应 L3。
+- 反过来仍成立：**CI 绿不能代替本地 L1/L2 的快速反馈**，本地 L0→L3 的升级路径不会因为
+  CI 变便宜就取消。
+
 ---
 
 ## 2. 升级到 L2 的判据（命中任一条就升）
@@ -223,6 +235,32 @@ G1 做了与没做的事：
 
 仍然有效的老规矩：**现有必需检查一个也不提前删、不放宽**；聚合门禁（`merge-gate`）要到 G2/G3
 验证通过、G5 才提交正式切换方案。RAG 的两条评估（需要真实 embedding 密钥）仍不进 PR 门禁。
+（唯一一次例外是紧接着的 §7.2 收敛，由所有者一次性批准，登记在
+`docs/testing/ci-trust-model.md` 的「例外三」，不构成常规授权。）
+
+### 7.2 门禁收敛（2026-11-30）
+
+PG 端口之后紧接一轮收敛：**必需上下文 22 → 12**，工作流 job 数 25 → 16。原则只有一条——
+**门禁 = 一个断言 + 一个前提；触发挂在前提上**。下面逐条记「删了什么、它证明过什么、谁接替」，
+这是本文件 §6 维护规则要求的记录，不是事后补的说明。
+
+| 处置 | 原来证明什么 | 接替者 |
+| --- | --- | --- |
+| `issue17-mysql` … `issue23-mysql`、`collaboration-mysql`、`graph-execution-mysql` → 合成 `db-suites` | 九个套件的落库行为（290 例，含各自跳过契约） | 仍是同九个套件、同一批契约，串行跑在一个 job 里的九个 step；**一个套件失败不掩盖其余八个**，最后一步统一判定并列出失败清单。省掉的是八次 Maven 冷启动与八份 service 容器，不是断言。 |
+| `issue24-evaluation` → 改名 `agent-evaluation`，删掉「复检导入报告」那一步 | 评测脚本能跑 + 导入的报告合格 | 上游 `db-suites` 的 issue19/issue21 step 已经跑过同一套 `check_surefire_skips.py` 契约；重复复检是第二遍同样的断言。`check_surefire_artifacts.py assemble` 的 commit/run/attempt/SHA-256 校验保留。 |
+| `vector-migration-drill` → 移出 `verify.yml`，改成仅手动触发的 `vector-drill.yml` | ① 迁移工具 `chroma_to_pgvector.py` 还能跑；② pgvector 检索质量、HNSW 与精确检索一致、owner 隔离 | ②由 `PgVectorStoreIntegrationTest`（`postgres-integration`）覆盖，而且走**生产真正使用的 `PgVectorStore`**，比演练里的裸 SQL 更接近产品；①只剩「一次性迁移工具还能用」，回滚到 Chroma 时才需要，改为按需手跑。 |
+| `flyway-postgres` 里的 `-Dtest=PostgreSqlRequirementTest` | 启动闸门会拒绝缺少 `stringtype=unspecified` 的连接串 | `backend-unit` 本来就跑同一个纯 mock 用例；`flyway-postgres` 保留的是它独有的四条：空库 migrate、重跑幂等、漂移拒绝、升级保数据。 |
+| `watchdog`、`frontend` 移出必需上下文（job 仍在） | P1 研究线回归、已弃用 Vue 前端可构建 | 不挡产品合并；各自改动面命中时照常运行。真正的产品前端门禁是 `web`。 |
+
+**触发面同时修正**：`flyway-postgres` 不再随普通 `java` 面跑（迁移链是常量断言，只跟迁移文件
+和迁移引擎走：新增 `engine` 面，由 `pom.xml` 打开，因为 Flyway 版本与 PG 驱动会改变链的行为）；
+`db-suites` 跟随 `db` 面；master push 从「每次合并重跑全量」改成与前一个 commit 做同样的
+按面判定——实测每次合并白烧 **35.3 runner-分钟**，而那些内容在对应 PR 上刚证明过。
+需要一份完整 master 证据时手动 dispatch `verify`。
+
+**代价记账（诚实说）**：九个套件串进一个 job 后，`db-suites` 的墙钟约等于九段相加，单 job 超时
+上限被提到覆盖总和；一个套件挂掉时看日志要在同一个 job 里往下翻，而不是点九个不同 check。
+换来的是合并前检查列表从 22 项降到 12 项、以及九份 Maven/容器冷启动变成一份。
 
 ## 8. 验收实测（2026-11-19，本机 Windows + Git Bash）
 

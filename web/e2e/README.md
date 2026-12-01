@@ -107,8 +107,8 @@ npx playwright install chromium
 
 ## CI 验收
 
-独立的 `Web smoke` workflow 调用 `bash scripts/verify-web-smoke.sh`。它启动临时 PostgreSQL、
-Redis 和 Spring Boot，走真实注册接口创建仅本次运行使用的合成账号，然后执行
+`verify` 的 `web-smoke` 作业调用 `bash scripts/verify-web-smoke.sh`。它启动临时 PostgreSQL、
+Redis 和可执行 Spring Boot JAR，走真实注册接口创建仅本次运行使用的合成账号，然后执行
 `fixtures/smoke-postgresql.sql` 生成一条归属该账号的记录及一条已发布资讯，
 最后用 Vite 预览生产构建并代理 API，运行 `smoke.spec.ts`。九条执行且零跳过才算通过，
 运行日志和报告随 CI 产物保存。
