@@ -1000,6 +1000,7 @@ jobs:
         with:
           scan-args: |-
             --format=json
+            --all-packages
             --output-file=${{ steps.reports.outputs.directory }}/base.json
             ${{ env.OSV_MANIFESTS }}
       - name: Restore the tested merge commit
@@ -1011,6 +1012,7 @@ jobs:
         with:
           scan-args: |-
             --format=json
+            --all-packages
             --output-file=${{ steps.reports.outputs.directory }}/candidate.json
             ${{ env.OSV_MANIFESTS }}
       - name: Require completed scans for every manifest
