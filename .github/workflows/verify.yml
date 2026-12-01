@@ -55,7 +55,7 @@ jobs:
       skip_news_worker: ${{ steps.scope.outputs.skip_news_worker }}
       skip_dependency_audit: ${{ steps.scope.outputs.skip_dependency_audit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # pull_request: the checkout is the merge commit, so diffing it against the
       # base tip is exactly this change. push: the checkout is the pushed commit
       # and the base is the previous tip, so the diff is the merge itself.
@@ -90,7 +90,7 @@ jobs:
   docs-contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch the pull request base for the CI integrity gate
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
@@ -128,7 +128,7 @@ jobs:
       run:
         working-directory: algorithm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -162,7 +162,7 @@ jobs:
       run:
         working-directory: algorithm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -189,7 +189,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.skip_java != 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
@@ -241,7 +241,7 @@ jobs:
       PG_IT_MIGRATOR_USER: iris_migrator
       PG_IT_MIGRATOR_PASSWORD: ci-migrator-password
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
@@ -322,7 +322,7 @@ jobs:
       SPRING_DATA_REDIS_HOST: 127.0.0.1
       SPRING_DATA_REDIS_PORT: '6379'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
@@ -412,7 +412,7 @@ jobs:
       COLLABORATION_TEST_URL: jdbc:postgresql://127.0.0.1:5432/collaboration_test
       GRAPH_EXECUTION_TEST_URL: jdbc:postgresql://127.0.0.1:5432/graph_execution_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
@@ -582,7 +582,7 @@ jobs:
     timeout-minutes: 10
     needs: [changes, db-suites]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -664,7 +664,7 @@ jobs:
     env:
       PGPASSWORD: ci-superuser-password
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
@@ -766,7 +766,7 @@ jobs:
       PRODUCT_ACCEPTANCE_TEST_USER: postgres
       PRODUCT_ACCEPTANCE_TEST_PASSWORD: product-acceptance-password
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: corretto
@@ -786,7 +786,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -809,7 +809,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check collaboration wire contract
         working-directory: .
         run: python3 scripts/check_collaboration_fixture.py --backend-root . --output target/collaboration-contract.json
@@ -837,7 +837,7 @@ jobs:
       run:
         working-directory: miniapp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -869,7 +869,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -900,7 +900,7 @@ jobs:
       run:
         working-directory: news-worker
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: '0.13.0'
@@ -923,7 +923,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -979,7 +979,7 @@ jobs:
         --lockfile=algorithm/requirements-p1.txt
         --lockfile=news-worker/uv.lock
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -1095,7 +1095,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Static Docker contract (image pins, no global prune)
         run: bash scripts/tests/test-docker-image-pins.sh
       - name: Docker test resource lifecycle
