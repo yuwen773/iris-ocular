@@ -6,9 +6,9 @@ import com.alibaba.cloud.ai.graph.agent.interceptor.ToolCallResponse;
 import com.alibaba.cloud.ai.graph.agent.interceptor.ToolInterceptor;
 import com.csust.eyediagnosis.agent.observability.ToolResourceContext;
 import com.csust.eyediagnosis.model.dto.agent.ResourceRef;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.csust.eyediagnosis.utils.SensitiveDataRedactor;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -53,7 +53,6 @@ public final class ToolExecutionInterceptor extends ToolInterceptor {
     static final int MAX_TOOL_RESULT_BYTES = 48_000;
 
     private final ToolStepSink sink;
-    private final ObjectMapper json = new ObjectMapper();
     private final byte[] hmacKey;
 
     public ToolExecutionInterceptor(ToolStepSink sink, byte[] hmacKey) {
@@ -169,7 +168,7 @@ public final class ToolExecutionInterceptor extends ToolInterceptor {
     private String keyNamesOf(String arguments) {
         if (arguments == null || arguments.isBlank()) return "";
         try {
-            JsonNode node = json.readTree(arguments);
+            JsonNode node = JsonUtils.readTree(arguments);
             if (!node.isObject()) return "[non-object]";
             TreeSet<String> keys = new TreeSet<>();
             node.fieldNames().forEachRemaining(keys::add);

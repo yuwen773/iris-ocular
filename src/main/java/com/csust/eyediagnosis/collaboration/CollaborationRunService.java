@@ -2,8 +2,8 @@ package com.csust.eyediagnosis.collaboration;
 
 import com.csust.eyediagnosis.diagnosistask.InferenceSnapshot;
 import com.csust.eyediagnosis.patientdraft.PatientDraftCoordinator;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -26,7 +26,6 @@ public class CollaborationRunService implements AutoCloseable {
     private final CollaborationCursor cursors;
     private final PatientDraftCoordinator coordinator;
     private final TransactionTemplate transactions;
-    private final ObjectMapper json = new ObjectMapper();
     private volatile boolean graphEnabled;
     private volatile boolean admissionEnabled;
     private volatile boolean patientProgressEnabled;
@@ -284,7 +283,7 @@ public class CollaborationRunService implements AutoCloseable {
     }
 
     private JsonNode tree(String value) {
-        try { return json.readTree(value); } catch (Exception e) { throw new IllegalStateException(e); }
+        try { return JsonUtils.readTree(value); } catch (Exception e) { throw new IllegalStateException(e); }
     }
     private static boolean id(String value, int max) { return value != null && value.matches("[a-zA-Z0-9_-]{1," + max + "}"); }
     private static long number(Map<String, Object> row, String key) { return ((Number) row.get(key)).longValue(); }

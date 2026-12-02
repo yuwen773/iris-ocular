@@ -2,8 +2,8 @@ package com.csust.eyediagnosis.diagnosistask;
 
 import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -34,8 +34,6 @@ public final class InferenceSnapshot {
             "taskId", "userId", "objectKey", "objectVersion", "imageDigest", "imageFormat");
 
     private static final String RESPONSE_FIELD = "responseProtobufBase64";
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     /**
      * 写入快照所需的身份信息。
      *
@@ -95,7 +93,7 @@ public final class InferenceSnapshot {
         envelope.put("imageFormat", identity.imageFormat());
         envelope.put(RESPONSE_FIELD, Base64.getEncoder().encodeToString(response.toByteArray()));
         try {
-            return JSON.writeValueAsString(envelope);
+            return JsonUtils.writeValueAsString(envelope);
         } catch (Exception impossible) {
             throw new IllegalStateException("Unable to encode inference snapshot", impossible);
         }
@@ -114,7 +112,7 @@ public final class InferenceSnapshot {
         }
         JsonNode root;
         try {
-            root = JSON.readTree(raw);
+            root = JsonUtils.readTree(raw);
         } catch (Exception e) {
             throw new InvalidSnapshotException("Inference snapshot is not valid JSON", e);
         }

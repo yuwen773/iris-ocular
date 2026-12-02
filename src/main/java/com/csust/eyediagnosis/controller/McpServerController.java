@@ -9,9 +9,9 @@ import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.model.dto.mcp.McpServerDetail;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.service.UserService;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,8 +26,6 @@ import java.util.Map.Entry;
 @RestController
 @RequestMapping("/mcp-server")
 public class McpServerController {
-
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Resource
     private McpServerService mcpServerService;
@@ -88,7 +86,7 @@ public class McpServerController {
         }
         ObjectNode configNode;
         try {
-            configNode = (ObjectNode) objectMapper.readTree(detail.getDeployConfig());
+            configNode = (ObjectNode) JsonUtils.readTree(detail.getDeployConfig());
         } catch (JsonProcessingException e) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "deployConfig is not valid JSON");
         }

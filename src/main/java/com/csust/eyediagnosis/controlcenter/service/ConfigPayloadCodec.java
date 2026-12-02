@@ -1,8 +1,8 @@
 package com.csust.eyediagnosis.controlcenter.service;
 
 import com.csust.eyediagnosis.common.Sha256;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -24,8 +24,6 @@ import java.util.TreeMap;
 @Component
 public class ConfigPayloadCodec {
 
-    private final ObjectMapper mapper = new ObjectMapper();
-
     /** 解析数据库里的载荷；空白或 null 视为空载荷。 */
     @SuppressWarnings("unchecked")
     public Map<String, Object> parse(String json) {
@@ -33,7 +31,7 @@ public class ConfigPayloadCodec {
             return Map.of();
         }
         try {
-            Object parsed = mapper.readValue(json, Object.class);
+            Object parsed = JsonUtils.readValue(json, Object.class);
             if (parsed == null) {
                 return Map.of();
             }
@@ -56,7 +54,7 @@ public class ConfigPayloadCodec {
         Map<String, Object> ordered = new TreeMap<>();
         values.forEach((key, value) -> ordered.put(key, value));
         try {
-            return mapper.writeValueAsString(ordered);
+            return JsonUtils.writeValueAsString(ordered);
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("配置载荷无法序列化", e);
         }
