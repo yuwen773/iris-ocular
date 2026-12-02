@@ -31,10 +31,14 @@ class ContractGateTest(unittest.TestCase):
                       paths=("/api/user",)):
         (self.root / "src/main/resources/db/migration").mkdir(parents=True)
         self.write("src/main/resources/db/migration/V20__patient_draft.sql", "SELECT 1;")
+        self.write("src/main/resources/db/postgresql/V7__fixture.sql", "SELECT 1;")
+        self.write("src/main/resources/application.yml",
+                   "spring:\n  flyway:\n    locations: classpath:db/postgresql\n")
         self.write("src/main/java/com/csust/eyediagnosis/controller/UserController.java",
                    '@RequestMapping("/user")')
         for doc, head in (("CLAUDE.md", claude), ("AGENTS.md", agents)):
-            self.write(doc, head + "\n" + "\n".join(f"| {p} |" for p in paths))
+            schema = "Schema: `src/main/resources/db/postgresql/V*.sql`\n" if doc == "CLAUDE.md" else ""
+            self.write(doc, head + "\n" + schema + "\n".join(f"| {p} |" for p in paths))
 
 
 class ProbabilityScaleTest(ContractGateTest):
