@@ -10,6 +10,8 @@ import {
   type SortingState,
 } from "@tanstack/react-table"
 
+import type { SortState } from "@/lib/listSorting"
+
 /**
  * 管理后台表格的列定义。
  *
@@ -32,9 +34,6 @@ export type Column<T> = {
   sortable?: boolean
   render?: (row: T) => ReactNode
 }
-
-/** 服务端排序状态；字段名与后端白名单一致。 */
-export type SortState = { field: string; order: "ascend" | "descend" } | null
 
 /** 行模型要求 data 引用稳定；空表用同一个空数组，别每次渲染新建。 */
 const EMPTY_ROWS: never[] = []
