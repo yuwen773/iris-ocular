@@ -6,19 +6,17 @@ import com.csust.eyediagnosis.doctorreview.DoctorReviewService;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.patientexplanation.PatientExplanationService;
+import com.csust.eyediagnosis.common.Sha256;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -57,7 +55,7 @@ public class PatientAuthorizationService {
             String content = encode(content(approved));
             jdbc.update("INSERT INTO t_patient_authorization (taskId,authorizationId,userId,taskVersion,draftVersion,evidenceVersion,materialDigest,contentDigest,content,expiresAt) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(6) + interval '30 minutes')",
                     id, UUID.randomUUID().toString(), owner, review.taskVersion() + 1, review.draftVersion(), review.evidenceVersion(),
-                    review.materialDigest(), digest(content), content);
+                    review.materialDigest(), Sha256.hexUtf8(content), content);
             return find(id, true).view;
         });
         if (result != null) return result;
@@ -102,8 +100,8 @@ public class PatientAuthorizationService {
         boolean expired = Boolean.TRUE.equals(jdbc.queryForObject("SELECT expiresAt<=UTC_TIMESTAMP(6) FROM t_patient_authorization WHERE taskId=?", Boolean.class, view.taskId()));
         if (expired || view.taskVersion() != review.taskVersion() + 1 || view.draftVersion() != review.draftVersion()
                 || view.evidenceVersion() != review.evidenceVersion() || !stored.materialDigest.equals(review.materialDigest())
-                || !view.contentDigest().equals(digest(encode(view.content())))
-                || !view.contentDigest().equals(digest(encode(content(approved))))) {
+                || !view.contentDigest().equals(Sha256.hexUtf8(encode(view.content())))
+                || !view.contentDigest().equals(Sha256.hexUtf8(encode(content(approved))))) {
             restrictLocked(view.taskId());
             return find(view.taskId(), true).view;
         }
@@ -169,10 +167,6 @@ public class PatientAuthorizationService {
         return new Content(PatientExplanationService.result(approved),
                 com.csust.eyediagnosis.constant.DiagnosisCategoryEnum.getChineseLabelByEnglishLabel(approved.inference().getPredictedLabel()),
                 approved.inference().getProbability());
-    }
-    private static String digest(String value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
-        catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
     public static class SaveConflict extends RuntimeException { public SaveConflict(String message) { super(message); } }
 }

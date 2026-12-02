@@ -1,0 +1,84 @@
+# Iris 架构治理
+
+基线为 `b16f21456883fb51ae29d3a91089eb7b6819db41`（#205）。本文记录基线证据、治理决策和批次状态。工程指引、领域词汇和产品规范分别归 [CLAUDE.md](../../CLAUDE.md)、[GLOSSARY.md](../../GLOSSARY.md) 和 [DESIGN.md](../../DESIGN.md)。
+
+## 系统与依赖
+
+```mermaid
+flowchart LR
+    Web["web · React"] -->|"REST / SSE · Cookie"| Java["Java · Spring Boot"]
+    Mini["miniapp · Taro"] -->|"REST / SSE · Bearer"| Java
+    Vue["frontend · 历史 Vue 客户端"] -->|"旧 API 客户端"| Java
+    Worker["news-worker · Python"] -->|"租约 / 回执 · News v1"| Java
+    Java -->|"Flyway / MyBatis / JDBC · diagnosis"| PG["PostgreSQL 18"]
+    Java -->|"向量索引 · rag"| PG
+    Java -->|"会话 / 缓存"| Redis
+    Java -->|"版本化影像及附件"| COS
+    Java -->|"diagnosis.proto · gRPC"| Algorithm["algorithm · Python"]
+    Java -->|"对话 / 视觉 / 嵌入"| Models["模型服务"]
+    Java -->|"工具"| MCP["外部 MCP 服务"]
+    Worker --> Sources["资讯信源"]
+```
+
+- 产品 Web 的路由入口在 `web/src/App.tsx`，请求基础设施在 `web/src/lib/http.ts`。业务请求横跨 `api.ts` 和领域文件。小程序请求从 `miniapp/src/lib/raw.ts` 发出，流式传输另由 `agentStream.ts` 处理。
+- Java 同时使用 `controller/service/mapper/model` 分层和按领域聚集的患者、协作、配置、资讯包。外部边界以 Controller、[News v1](../../contracts/news/README.md) 和 [diagnosis.proto](../../src/main/proto/diagnosis.proto) 为定位入口。
+- 算法产品入口为 `algorithm/grpc_server.py`，模型注册入口为 `algorithm/eye_diagnosis/registry.py`。同目录还有 MCP 服务、训练与评测、P1 实验。Python 后端分支的协作约束见 [双线说明](../backend-split.md)。
+- 构建与验证入口为 Maven、各客户端的 npm 脚本、Python 测试及 [verify.yml](../../.github/workflows/verify.yml)。运行时默认拓扑从 [docker-compose.yml](../../docker-compose.yml) 和各模块配置查找。两个历史运行面为 Vue 客户端和 Chroma 迁移对照，退役条件分别核实。
+
+### Java 直接依赖基线
+
+以基线生产 Java 文件中的显式同仓 `import` 提取顶层包边。强连通分量有三个，共覆盖 15 个包。
+
+| 强连通分量 | 可追踪的治理切口 |
+|---|---|
+| `agent, config, controlcenter, grpc, manager, mapper, miniapp, model, newscuration, service, upload` | 先核查 `model → service`、`grpc ↔ config`、通用分层对领域实现的反向引用 |
+| `collaboration, patientdraft` | 沿协调器、事件、运行服务和持久化钩子追踪所有调用方，保留实时事件顺序与事务边界 |
+| `common, exception` | 检查响应构造、错误码和全局异常映射能否形成单向依赖 |
+
+包图用于定位源码依赖。全限定类名、同包引用、注入、XML Mapper、持久化与反射路径另沿调用点检查。包图结论不能外推到 Bean 装配。
+
+## 状态所有权
+
+| 概念 | 权威写入或定义入口 | 派生、投影或消费 |
+|---|---|---|
+| 登录身份 | Web 使用 Spring Session，MiniAppTokenService 管理小程序 Redis 令牌，微信绑定持久化于 PostgreSQL | Controller、AOP、过滤器从当前请求取得身份，客户端存消费所需状态 |
+| 即时判读与推理复用 | DiagnosisServiceImpl 执行并写诊断记录，推理缓存独立保存可复用结果 | Web / 小程序结果，缓存按部署指纹绑定 |
+| 患者影像任务 | DiagnosisTaskService / DiagnosisTaskRunner 联合管理数据库任务与锁定的 COS 对象版本 | 草稿、协作及医生投影读取任务快照 |
+| 患者草稿、医生复核、保存授权 | PatientDraftCoordinator、DoctorReviewService、PatientAuthorizationService 分别管理自己的状态 | PatientExplanationService 构造对外解释，随访由 patientfollowup 管理 |
+| 对话与协作 | ChatMessageWriter 管理对话消息事务。协作运行、持久事件和恢复契约见 [多 Agent ADR](multi-agent-adr.md) | SSE 和客户端投影承接各自授权范围内的事件 |
+| 知识、受控证据 | KnowledgeBaseServiceImpl 管文档生命周期和索引代切换，DocumentProcessingService 管索引处理。ControlledReferenceService 管理需资格治理的引用来源 | DocumentSearchTool 读取当前索引代，ControlledEvidenceRetriever 校验受控引用 |
+| 资讯 | NewsIngestionService 管窗口、租约与游标，NewsCurationService 管候选与付费回执，NewsLifecycleService 管出版与修订 | Worker 按租约执行，管理工作台追踪流水线，列表缓存消费数据库纪元 |
+| 动态配置 | controlcenter 中的草稿、发布、活动指针与审计组件 | 运行时读取活动版本，环境配置与启动约束见 application 配置和 StartupSafetyGuard |
+| 反馈、通知 | UserFeedbackLifecycleService 管反馈流转，NotificationService 管收件箱 | 业务触发与前端未读计数，通知创建为旁路 |
+| 两端设计令牌 | Web 的 tokens.css 提供实现值，DESIGN.md 描述设计语义 | 小程序生成 SCSS 与 theme.json，CI 校验生成物 |
+| 迁移与验证证据 | 当前 schema 为 `src/main/resources/db/postgresql`。verify.yml 和门禁脚本定义验证要求 | 运行报告提供执行证据，历史文档保留当时的结果 |
+
+## 任务池
+
+| 批次 | 状态 | 基线证据与完成条件 |
+|---|---|---|
+| 01 · Java SHA-256 | 已迁移，隔离套件待补验 | 14 处 JDK SHA-256 构造收敛到 `common.Sha256`。保留原始材料、十六进制/截短 Base64 表示、常量时间比较。 |
+| 02 · 技术指引 | 待处理 | CLAUDE.md 的 Navigation 指向 MySQL，RAG 快速说明仍写 Chroma，检查器只读 MySQL 文件。核对活动调用方，修正入口，保留现有门禁证据。 |
+| 03 · 响应层依赖 | 待核查 | `common ↔ exception`。沿出站响应和异常映射验证 API 字段、状态码、日志边界与注入结果。 |
+| 04 · Jackson 职责 | 待核查 | `CODING_STANDARDS.md` 的数量已漂移。先清点 MVC、SSE、规范化 JSON、持久快照与小程序过滤器各自的字节和解析规则。 |
+| 05 · 客户端契约 | 待核查 | Web 和小程序分别声明响应封装与 Agent 事件形状。先用共享固定夹具验证重叠部分，再判断能否共享定义。浏览器与微信的认证、流传输各有调用方。 |
+| 06 · UI 设计 | 待核查 | 对照 DESIGN.md 路由归属、组件实现与小程序令牌生成；重用既有设计审计的当前有效证据。 |
+| 07 · 数据边界 | 待核查 | 诊断、协作与受控引用之间存在跨包读写，资讯采用 JDBC/MyBatis 混合。先追踪事务与并发不变量，再决定归并位置。 |
+| 08 · 历史部署面 | 待产品／运维确认 | Vue 的退役、旧库与向量迁移工具的保留期需要实际消费者和数据归属证据。 |
+| 09 · 算法及服务部署 | 待核查 | 产品 gRPC、MCP 和 P1 的入口、模型注册、部署快照与评测须逐条核对，独立保留各验收口径。 |
+| 10 · 重试与可观测性 | 待核查 | 诊断任务、协作、上传补偿、资讯租约和付费回执分别冻结状态语义，再核查失败分类与日志上下文重复。 |
+| 11 · 配置与工具链 | 待核查 | 逐项比对 application、Compose、CI、本地验证脚本对同一开关及环境变量的定义，保留生产默认值、门禁计数和失败传播。 |
+| 12 · 资讯完成时间 | 进行中 | 基线的首次／最近发现时间顺序断言失败。在 PG 中已复现无时区的 UTC 字符串被上海时区会话写回后提前 8 小时，待用事务级回归固定该问题。 |
+
+## 批次进度
+
+| 批次 | 已取得的证据 |
+|---|---|
+| 基线 | 工作树初始干净，已扫描顶层交付件及 Java 包依赖。原版 steering 检查和 107 个门禁自测通过。PG 全量报告 1434 例，1 失败、290 跳过。失败为 `NewsIngestionPostgresTest.revisionUniquenessDeduplicatesIdenticalContentAndPreservesDistinctRevisions` 的时间顺序断言。4 个 PG 基础套件共 27 例，零跳过。 |
+| 01 | 通过已知字节向量的 2 条 Java 测试及 4 条门禁自测。双轴独立复审无 P0–P2 行为回归，修正了降级捕获范围与无职责转发。候选 PG 全量 1436 例，1 失败、290 跳过。资讯修订测试通过，另有采集日历用例在本地日期早于 UTC 翻日时失败，归 12 批。两个全量运行的临时容器、卷和网络均已清理。 |
+
+## 决策
+
+### 01 · SHA-256 归公共基础设施
+
+候选为继续由业务模块自行处理、借用资讯规范化类，或复用公共算法入口。公共入口使资讯、患者影像、配置和登录模块只依赖摘要计算，业务模块继续负责输入构造与匹配策略。对照 Deletion Test，删除公共入口会把相同的算法查找、字符编码和十六进制格式散回多个业务包。选择 JDK 实现，沿用现有运行时提供者，避免新增库或把可变 MessageDigest 交给调用方。

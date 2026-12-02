@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.agent.rag;
 
+import com.csust.eyediagnosis.common.Sha256;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
 import org.apache.tika.exception.TikaException;
@@ -11,7 +12,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,10 +56,12 @@ public class DocumentParser {
 
     public String computeContentHash(String content) {
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(content.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = Sha256.digest(content.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(hash).substring(0, 16);
-        } catch (NoSuchAlgorithmException e) {
+        } catch (IllegalStateException e) {
+            if (!(e.getCause() instanceof NoSuchAlgorithmException)) {
+                throw e;
+            }
             return UUID.randomUUID().toString().substring(0, 8);
         }
     }

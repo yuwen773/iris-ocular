@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.doctorreview;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.controlledreference.ControlledEvidenceRetriever;
 import com.csust.eyediagnosis.controlledreference.ControlledEvidenceRetriever.Citation;
 import com.csust.eyediagnosis.constant.NotificationType;
@@ -72,7 +73,7 @@ public class DoctorReviewService {
             }
             String id = UUID.randomUUID().toString();
             jdbc.update("INSERT INTO t_doctor_review (reviewId,taskId,doctorId,assignedBy,taskVersion,draftVersion,evidenceVersion,materialDigest,materials) VALUES (?,?,?,?,?,?,?,?,?)",
-                    id, current.taskId(), doctorId, admin.getId(), current.version(), current.draftVersion(), current.evidenceVersion(), digest(encode(current.materials())), encode(current.materials()));
+                    id, current.taskId(), doctorId, admin.getId(), current.version(), current.draftVersion(), current.evidenceVersion(), Sha256.hexUtf8(encode(current.materials())), encode(current.materials()));
             return find(id);
         }));
     }
@@ -124,7 +125,7 @@ public class DoctorReviewService {
         try { current = freeze(review.taskId()); }
         catch (ReviewConflict conflict) { return invalidate(review, "TASK_CHANGED"); }
         if (current.version() != review.taskVersion() || current.draftVersion() != review.draftVersion()
-                || current.evidenceVersion() != review.evidenceVersion() || !digest(encode(current.materials())).equals(review.materialDigest()))
+                || current.evidenceVersion() != review.evidenceVersion() || !Sha256.hexUtf8(encode(current.materials())).equals(review.materialDigest()))
             return invalidate(review, "MATERIALS_CHANGED");
         jdbc.update("UPDATE t_doctor_review SET status=?,note=?,decidedBy=?,decidedAt=CURRENT_TIMESTAMP(6) WHERE reviewId=? AND status='PENDING'",
                 decision.decision(), decision.note().trim(), doctor.getId(), id);
@@ -171,7 +172,7 @@ public class DoctorReviewService {
                         || !Objects.equals(current.decidedBy(), current.doctorId()) || current.decidedAt() == null
                         || frozen.version() != current.taskVersion() + 1 || frozen.draftVersion() != current.draftVersion()
                         || frozen.evidenceVersion() != current.evidenceVersion()
-                        || !digest(encode(frozen.materials())).equals(current.materialDigest())
+                        || !Sha256.hexUtf8(encode(frozen.materials())).equals(current.materialDigest())
                         || !current.equals(original)) throw new ReviewConflict("批准材料已变化");
                 var task = jdbc.queryForList("SELECT * FROM t_diagnosis_task WHERE taskId=? FOR UPDATE", canonicalId).getFirst();
                 InferenceSnapshot snapshot = parseSnapshot(task);
@@ -237,7 +238,7 @@ public class DoctorReviewService {
         if (!"WAITING_REVIEW".equals(task.get("status")) || runs.size() != 1 || !"REVIEW_READY".equals(runs.getFirst().get("status")))
             throw new ReviewConflict("草稿尚不可复核");
         String snapshot = Objects.toString(task.get("inferenceSnapshot"), "");
-        String inferenceDigest = digest(snapshot);
+        String inferenceDigest = InferenceSnapshot.digest(snapshot);
         if (!inferenceDigest.equals(runs.getFirst().get("inferenceDigest"))) throw new ReviewConflict("推理快照已变化");
         var drafts = jdbc.queryForList("SELECT version,evidenceVersion,draft FROM t_patient_draft_version WHERE taskId=? ORDER BY version DESC LIMIT 1 FOR UPDATE", id);
         if (drafts.isEmpty()) throw new ReviewConflict("缺少冻结草稿");
@@ -256,7 +257,7 @@ public class DoctorReviewService {
         } catch (Exception e) { throw new ReviewConflict("推理快照无效"); }
         return new Frozen(id, ((Number) task.get("userId")).longValue(), ((Number) task.get("version")).longValue(),
                 ((Number) draft.get("version")).intValue(), evidenceVersion,
-                new Materials(inferenceDigest, digest(encode(input)), disease, tree(Objects.toString(draft.get("draft"))), citations.getFirst(), messages));
+                new Materials(inferenceDigest, Sha256.hexUtf8(encode(input)), disease, tree(Objects.toString(draft.get("draft"))), citations.getFirst(), messages));
     }
 
     private void authorize(User doctor, Detail review) {
@@ -285,11 +286,6 @@ public class DoctorReviewService {
     private String encode(Object value) { try { return json.writeValueAsString(value); } catch (Exception e) { throw new IllegalStateException(e); } }
     private <T> T decode(String value, TypeReference<T> type) { try { return json.readValue(value, type); } catch (Exception e) { throw new IllegalStateException(e); } }
     private JsonNode tree(String value) { try { return json.readTree(value); } catch (Exception e) { throw new IllegalStateException(e); } }
-    /** 与快照模块共用同一个摘要实现；草稿 / 协作绑定的就是这一串值。 */
-    private static String digest(String value) {
-        return InferenceSnapshot.digest(value);
-    }
-
     /** 快照不可读是数据冲突，不是服务故障：复核动作返回 409 语义而不是 500。 */
     private static InferenceSnapshot parseSnapshot(Map<String, Object> task) {
         try {

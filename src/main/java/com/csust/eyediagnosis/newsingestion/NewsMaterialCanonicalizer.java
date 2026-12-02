@@ -1,9 +1,7 @@
 package com.csust.eyediagnosis.newsingestion;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import com.csust.eyediagnosis.common.Sha256;
+
 import java.util.List;
 
 /**
@@ -57,16 +55,7 @@ public final class NewsMaterialCanonicalizer {
     }
 
     public static String contentDigest(NewsWireModels.Material material) {
-        return sha256Hex(canonicalMaterialJson(material).getBytes(StandardCharsets.UTF_8));
-    }
-
-    public static String sha256Hex(byte[] bytes) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return Sha256.hexUtf8(canonicalMaterialJson(material));
     }
 
     private static void appendTrialJson(StringBuilder sb, NewsWireModels.TrialDetails t) {

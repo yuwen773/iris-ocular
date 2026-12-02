@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.newsingestion;
 
+import com.csust.eyediagnosis.common.Sha256;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -284,7 +285,7 @@ public class NewsIngestionService {
         if (!expectedKey.equals(idempotencyKey)) {
             throw NewsControlException.invalidRequest();
         }
-        byte[] bodySha256Bytes = NewsMaterialCanonicalizer.sha256Hex(rawBody).getBytes(StandardCharsets.US_ASCII);
+        byte[] bodySha256Bytes = Sha256.hex(rawBody).getBytes(StandardCharsets.US_ASCII);
         String bodySha256 = new String(bodySha256Bytes, StandardCharsets.US_ASCII);
 
         return transactions.execute(status -> {
@@ -323,7 +324,7 @@ public class NewsIngestionService {
             for (int i = 0; i < batch.records().size(); i++) {
                 NewsWireModels.Material material = batch.records().get(i);
                 String canonicalJson = NewsMaterialCanonicalizer.canonicalMaterialJson(material);
-                String contentDigest = NewsMaterialCanonicalizer.sha256Hex(canonicalJson.getBytes(StandardCharsets.UTF_8));
+                String contentDigest = Sha256.hexUtf8(canonicalJson);
                 itemArgs.add(new Object[]{
                         taskId,
                         batch.generation(),
@@ -359,7 +360,7 @@ public class NewsIngestionService {
         if (!expectedKey.equals(idempotencyKey)) {
             throw NewsControlException.invalidRequest();
         }
-        byte[] bodySha256Bytes = NewsMaterialCanonicalizer.sha256Hex(rawBody).getBytes(StandardCharsets.US_ASCII);
+        byte[] bodySha256Bytes = Sha256.hex(rawBody).getBytes(StandardCharsets.US_ASCII);
         String bodySha256 = new String(bodySha256Bytes, StandardCharsets.US_ASCII);
 
         return transactions.execute(status -> {
@@ -467,7 +468,7 @@ public class NewsIngestionService {
         if (!expectedKey.equals(idempotencyKey)) {
             throw NewsControlException.invalidRequest();
         }
-        byte[] bodySha256Bytes = NewsMaterialCanonicalizer.sha256Hex(rawBody).getBytes(StandardCharsets.US_ASCII);
+        byte[] bodySha256Bytes = Sha256.hex(rawBody).getBytes(StandardCharsets.US_ASCII);
         String bodySha256 = new String(bodySha256Bytes, StandardCharsets.US_ASCII);
 
         return transactions.execute(status -> {
@@ -686,7 +687,7 @@ public class NewsIngestionService {
         TaskRow candidate = candidates.getFirst();
         long nextGeneration = candidate.generation + 1;
         String leaseToken = generateLeaseToken();
-        String leaseTokenHash = NewsMaterialCanonicalizer.sha256Hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
+        String leaseTokenHash = Sha256.hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
         long leaseMicros = Math.max(1_000L, properties.getLeaseDuration().toNanos() / 1_000L);
 
         jdbc.update("""
@@ -805,7 +806,7 @@ public class NewsIngestionService {
                 || task.leaseTokenHash == null) {
             throw NewsControlException.staleLease();
         }
-        String candidateHash = NewsMaterialCanonicalizer.sha256Hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
+        String candidateHash = Sha256.hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
         if (!MessageDigest.isEqual(
                 task.leaseTokenHash.getBytes(StandardCharsets.US_ASCII),
                 candidateHash.getBytes(StandardCharsets.US_ASCII))) {

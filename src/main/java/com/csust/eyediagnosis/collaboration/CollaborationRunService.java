@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.collaboration;
 
+import com.csust.eyediagnosis.diagnosistask.InferenceSnapshot;
 import com.csust.eyediagnosis.patientdraft.PatientDraftCoordinator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -86,7 +87,7 @@ public class CollaborationRunService implements AutoCloseable {
                 if (!keyed.isEmpty()) {
                     var old = keyed.getFirst();
                     if (!taskId.equals(old.get("taskId")) || !request.threadId().equals(old.get("threadId"))
-                            || !Objects.equals(old.get("inferenceDigest"), digest(Objects.toString(task.get("inferenceSnapshot"), "")))) throw new Fault(409, "IDEMPOTENCY_CONFLICT");
+                            || !Objects.equals(old.get("inferenceDigest"), InferenceSnapshot.digest(Objects.toString(task.get("inferenceSnapshot"), "")))) throw new Fault(409, "IDEMPOTENCY_CONFLICT");
                     return snapshot(old.get("runId").toString(), userId);
                 }
                 if (!admissionEnabled) throw new Fault(503, "ADMISSION_DISABLED");
@@ -97,7 +98,7 @@ public class CollaborationRunService implements AutoCloseable {
                 if (active >= 2) throw new Fault(429, "RUN_LIMIT");
                 String created = UUID.randomUUID().toString();
                 jdbc.update("INSERT INTO t_agent_collab_run (runId,taskId,threadId,ownerUserId,idempotencyKey,inferenceDigest,runtimeKind,workflowVersion,status,roleStates) VALUES (?,?,?,?,?,?,?,?,'ACCEPTED','{}')",
-                        created, taskId, request.threadId(), userId, request.idempotencyKey(), digest(task.get("inferenceSnapshot").toString()),
+                        created, taskId, request.threadId(), userId, request.idempotencyKey(), InferenceSnapshot.digest(task.get("inferenceSnapshot").toString()),
                         graphEnabled ? "GRAPH" : "COORDINATOR", graphEnabled ? "GRAPH_V1" : "AUTONOMOUS_V2");
                 events.append(taskId, "run.accepted", "COORDINATOR", "PATIENT", Map.of("status", "ACCEPTED"));
                 if ("RESTRICTED".equals(task.get("status"))) events.stopped(taskId, "INPUT_RESTRICTED");
@@ -282,10 +283,6 @@ public class CollaborationRunService implements AutoCloseable {
         }); } catch (RejectedExecutionException busy) { dispatched.remove(runId); }
     }
 
-    /** 与快照模块共用同一个摘要实现：协作绑定与草稿绑定必须是同一串值。 */
-    public static String digest(String value) {
-        return com.csust.eyediagnosis.diagnosistask.InferenceSnapshot.digest(value);
-    }
     private JsonNode tree(String value) {
         try { return json.readTree(value); } catch (Exception e) { throw new IllegalStateException(e); }
     }

@@ -2,6 +2,7 @@ package com.csust.eyediagnosis.controlledreference;
 
 import com.csust.eyediagnosis.agent.rag.DocumentParser;
 import com.csust.eyediagnosis.agent.rag.TextChunkerService;
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.model.entity.User;
@@ -14,14 +15,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,11 +66,11 @@ public class ControlledReferenceService {
             String id = UUID.randomUUID().toString();
             return transactions.execute(status -> {
                 jdbc.update("INSERT INTO t_controlled_reference (id,title,source,fileName,documentVersion,fileContent,isTest,diseaseCodes,topicCodes,uploadedBy) VALUES (?,?,?,?,?,?,?,'[]','[]',?)",
-                        id, title.trim(), source.trim(), name, digest(bytes), bytes, isTest, actor.getId());
+                        id, title.trim(), source.trim(), name, Sha256.hex(bytes), bytes, isTest, actor.getId());
                 for (int i = 0; i < chunks.size(); i++) {
                     String text = chunks.get(i).getText();
                     jdbc.update("INSERT INTO t_controlled_reference_chunk (documentId,chunkIndex,excerpt,excerptDigest) VALUES (?,?,?,?)",
-                            id, i, text, digest(text.getBytes(StandardCharsets.UTF_8)));
+                            id, i, text, Sha256.hexUtf8(text));
                 }
                 return reference(id);
             });
@@ -192,11 +190,6 @@ public class ControlledReferenceService {
 
     static void requireText(String text, int maxLength) {
         if (text == null || text.isBlank() || text.length() > maxLength) throw new BusinessException(ErrorCode.PARAMS_ERROR);
-    }
-
-    static String digest(byte[] bytes) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
-        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
     public record Reference(String id, String title, String source, String fileName, String documentVersion,

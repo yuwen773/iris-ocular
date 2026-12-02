@@ -1,15 +1,12 @@
 package com.csust.eyediagnosis.miniapp;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.constant.MiniAppConstant;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -93,16 +90,7 @@ public class MiniAppTokenService {
     }
 
     private String cacheKey(String token) {
-        return KEY_PREFIX + sha256Hex(token);
-    }
-
-    private static String sha256Hex(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
+        return KEY_PREFIX + Sha256.hexUtf8(token);
     }
 
     public record IssuedToken(String token, long expiresInSeconds) {

@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.diagnosistask;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,8 +9,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.multipart.MultipartFile;
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.UUID;
 
 @Service
@@ -46,9 +45,8 @@ public class DiagnosisTaskService {
                 } finally { reader.dispose(); }
             }
         } catch (Exception e) { throw new BusinessException(ErrorCode.PARAMS_ERROR, "图片无效"); }
-        String imageDigest = digest(bytes);
-        String requestDigest = digest(("diagnosis-task-v1\n" + format + "\n" + imageDigest)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String imageDigest = Sha256.hex(bytes);
+        String requestDigest = Sha256.hexUtf8("diagnosis-task-v1\n" + format + "\n" + imageDigest);
         var existing = findRequest(userId, key, requestDigest);
         if (existing != null) return existing;
         String id = UUID.randomUUID().toString();
@@ -81,11 +79,6 @@ public class DiagnosisTaskService {
         var row = rows.getFirst();
         if (!requestDigest.equals(row[1])) throw new RequestConflict();
         return new SafeStatus(row[0], safeStatus(row[2]), row[3]);
-    }
-
-    static String digest(byte[] bytes) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
-        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
     public static class RequestConflict extends RuntimeException { }
@@ -129,7 +122,7 @@ public class DiagnosisTaskService {
             byte[] bytes = storage.readVersion(row[0], row[1]);
             boolean validFormat = "png".equals(row[3]) || "jpeg".equals(row[3]);
             if (bytes == null || bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES || !validFormat
-                    || !digest(bytes).equals(row[2])) {
+                    || !Sha256.hex(bytes).equals(row[2])) {
                 throw new IllegalStateException("Image binding mismatch");
             }
             return new TaskImage(bytes, row[3]);

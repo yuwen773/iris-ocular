@@ -1,9 +1,5 @@
 package com.csust.eyediagnosis.common;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
-
 /**
  * 日志里的主体标识匿名单一入口。
  *
@@ -22,9 +18,7 @@ public final class LogAnonymizer {
             return "anonymous";
         }
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(String.valueOf(userId).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest).substring(0, 12);
+            return Sha256.hexUtf8(String.valueOf(userId)).substring(0, 12);
         } catch (Exception e) {
             return "unavailable";
         }

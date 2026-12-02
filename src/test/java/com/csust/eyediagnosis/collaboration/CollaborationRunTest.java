@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.collaboration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.diagnosistask.InferenceSnapshot;
 import com.csust.eyediagnosis.controlledreference.ControlledEvidenceRetriever;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
@@ -121,8 +122,8 @@ class CollaborationRunTest {
         taskId = seed("WAITING_REVIEW", false);
         String doc = UUID.randomUUID().toString();
         jdbc.update("INSERT INTO t_controlled_reference (id,title,source,fileName,documentVersion,fileContent,isTest,visibility,reviewStatus,diseaseCodes,topicCodes,reviewedBy,uploadedBy) VALUES (?,'Synthetic reference','synthetic.invalid','test.txt',?,?,0,'CURATED_PUBLIC','APPROVED'," + LegacyGateSupport.jsonArray(jdbc.getDataSource(), "GLAUCOMA") + "," + LegacyGateSupport.jsonArray(jdbc.getDataSource(), "PATIENT_EXPLANATION") + ",2,1)", doc, "c".repeat(64), new byte[]{1});
-        jdbc.update("INSERT INTO t_controlled_reference_chunk VALUES (?,0,?,?)", doc, EXCERPT, CollaborationRunService.digest(EXCERPT));
-        jdbc.update("INSERT INTO t_controlled_reference_chunk VALUES (?,1,?,?)", doc, EXTRA, CollaborationRunService.digest(EXTRA));
+        jdbc.update("INSERT INTO t_controlled_reference_chunk VALUES (?,0,?,?)", doc, EXCERPT, Sha256.hexUtf8(EXCERPT));
+        jdbc.update("INSERT INTO t_controlled_reference_chunk VALUES (?,1,?,?)", doc, EXTRA, Sha256.hexUtf8(EXTRA));
         ChatModel model = prompt -> { calls.incrementAndGet(); return new ChatResponse(List.of(new Generation(new AssistantMessage(answer.apply(prompt))))); };
         events = new CollaborationEvents(jdbc);
         coordinator = new PatientDraftCoordinator(jdbc, new ControlledEvidenceRetriever(jdbc), model);

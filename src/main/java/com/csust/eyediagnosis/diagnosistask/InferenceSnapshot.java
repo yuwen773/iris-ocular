@@ -1,13 +1,11 @@
 package com.csust.eyediagnosis.diagnosistask;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -172,8 +170,7 @@ public final class InferenceSnapshot {
      */
     public static String digest(String value) {
         try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+            return Sha256.hexUtf8(value);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

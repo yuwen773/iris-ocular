@@ -10,9 +10,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -189,7 +191,7 @@ class DiagnosisTaskRecoveryTest {
             assertEquals("RESTRICTED", service.getOwned(task.taskId(), 99).status());
             String snapshot = jdbc.queryForObject("SELECT inferenceSnapshot FROM t_diagnosis_task WHERE taskId=?", String.class, task.taskId());
             assertNotNull(snapshot);
-            assertTrue(snapshot.contains(DiagnosisTaskService.digest(bytes)));
+            assertTrue(snapshot.contains(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))));
         } finally { jdbc.update("DELETE FROM t_diagnosis_task WHERE taskId=?", task.taskId()); }
     }
     @Test
@@ -340,7 +342,8 @@ class DiagnosisTaskRecoveryTest {
             assertEquals(2, ((Number) row.get("attemptCount")).intValue());
             var snapshot = InferenceSnapshot.parse(row.get("inferenceSnapshot").toString());
             assertEquals("new", snapshot.response().getPredictedLabel());
-            assertEquals(DiagnosisTaskService.digest(bytes), snapshot.identity("imageDigest"));
+            assertEquals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),
+                    snapshot.identity("imageDigest"));
         } finally {
             release.countDown(); pool.shutdownNow();
             jdbc.update("DELETE FROM t_diagnosis_task WHERE taskId=?", created.taskId());

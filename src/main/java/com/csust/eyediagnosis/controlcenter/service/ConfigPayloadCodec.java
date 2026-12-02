@@ -1,12 +1,10 @@
 package com.csust.eyediagnosis.controlcenter.service;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -66,18 +64,7 @@ public class ConfigPayloadCodec {
 
     /** 规范化 JSON 的 SHA-256（十六进制）。 */
     public String digest(String canonicalJson) {
-        try {
-            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
-            byte[] hash = sha256.digest(canonicalJson.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
+        return Sha256.hexUtf8(canonicalJson);
     }
 
     /** 幂等请求摘要：method + path + 规范化 body。 */
