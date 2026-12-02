@@ -1,5 +1,6 @@
 import Taro from '@tarojs/taro'
 import { API_BASE } from './env'
+import { ERROR_CODE } from './errorCodes'
 
 /** 与后端 BaseResponse 同构：HTTP 200 + 业务码。 */
 export interface BaseResponse<T> {
@@ -7,23 +8,6 @@ export interface BaseResponse<T> {
   data: T
   msg: string
 }
-
-/**
- * 业务码与本地归一码。
- *
- * <p>`40100` / `40300` 与后端 `ErrorCode.NOT_LOGIN_ERROR` / `FORBIDDEN_ERROR` 同值；
- * `-1`…`-3` 是客户端自己的归一码（网络断开 / 非 200 / 信封异常），服务端不会产生负数。
- * 比较这些数字的地方一律用这里的名字，不再各写一遍魔数。
- */
-export const ERROR_CODE = {
-  NOT_LOGIN: 40100,
-  FORBIDDEN: 40300,
-  /** ErrorCode.DIAGNOSIS_CANCELLED：用户在判读进行中取消了本次运行。 */
-  CANCELLED: 40013,
-  NETWORK: -1,
-  HTTP: -2,
-  MALFORMED: -3,
-} as const
 
 export class ApiError extends Error {
   constructor(

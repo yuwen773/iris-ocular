@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { readStreamError, STREAM_ERROR_FALLBACK, STREAM_ERROR_NOT_LOGIN } from '@/lib/streamError'
+import { ERROR_CODE } from '@/lib/errorCodes'
+import { readStreamError, STREAM_ERROR_FALLBACK } from '@/lib/streamError'
 
 describe('readStreamError', () => {
   it('读后端的 {code, msg}', () => {
@@ -17,9 +18,10 @@ describe('readStreamError', () => {
   })
 
   it('登录失效的码能被调用方认出来', () => {
-    expect(readStreamError('{"code":40101,"msg":"登录状态已失效，请重新登录"}').code).toBe(
-      STREAM_ERROR_NOT_LOGIN,
+    expect(readStreamError('{"code":40100,"msg":"登录状态已失效，请重新登录"}').code).toBe(
+      ERROR_CODE.NOT_LOGIN,
     )
+    expect(readStreamError('{"code":40101,"msg":"无权限"}').code).not.toBe(ERROR_CODE.NOT_LOGIN)
   })
 
   it('缺 msg 时用兜底文案，不把 JSON 原文给患者看', () => {

@@ -1,3 +1,4 @@
+import { ERROR_CODE } from './errorCodes'
 import { Utf8StreamDecoder } from './utf8'
 
 /**
@@ -8,7 +9,7 @@ import { Utf8StreamDecoder } from './utf8'
  * 响应，通常整包落在 `success` 回调里）从响应体里认。漏掉任何一条，表现都是
  * 「过期令牌被报成连接中断」，客户端不会去静默重登。
  */
-const AUTH_ENVELOPE = /^\s*\{\s*"code"\s*:\s*40100\b/
+const AUTH_ENVELOPE = new RegExp(`^\\s*\\{\\s*"code"\\s*:\\s*${ERROR_CODE.NOT_LOGIN}\\b`)
 
 /** 这段文本是不是「令牌失效」业务信封。 */
 export function isAuthEnvelope(text: string): boolean {
