@@ -147,7 +147,7 @@ public class ProductAcceptanceServer {
             context.registerBean(DoctorReviewController.class, () -> reviewController);
             context.registerBean(PatientExplanationController.class, () -> new PatientExplanationController(new com.csust.eyediagnosis.patientexplanation.PatientExplanationService(jdbc, reviews), users));
             context.registerBean(PatientAuthorizationController.class, () -> new PatientAuthorizationController(new com.csust.eyediagnosis.patientauthorization.PatientAuthorizationService(jdbc, reviews), users));
-            context.registerBean(com.csust.eyediagnosis.exception.GlobalExceptionHandler.class);
+            context.registerBean(com.csust.eyediagnosis.controller.GlobalExceptionHandler.class);
             context.registerBean(Facade.class, Facade::new);
             context.refresh();
             String prefix = live ? "r5-server" : "product-server";

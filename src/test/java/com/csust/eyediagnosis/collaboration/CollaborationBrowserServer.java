@@ -124,7 +124,7 @@ public class CollaborationBrowserServer {
                     () -> new com.csust.eyediagnosis.controller.PatientExplanationController(new com.csust.eyediagnosis.patientexplanation.PatientExplanationService(jdbc, reviews), users));
             context.registerBean(com.csust.eyediagnosis.controller.PatientAuthorizationController.class,
                     () -> new com.csust.eyediagnosis.controller.PatientAuthorizationController(new com.csust.eyediagnosis.patientauthorization.PatientAuthorizationService(jdbc, reviews), users));
-            context.registerBean(com.csust.eyediagnosis.exception.GlobalExceptionHandler.class);
+            context.registerBean(com.csust.eyediagnosis.controller.GlobalExceptionHandler.class);
             context.registerBean(BrowserFacade.class, () -> new BrowserFacade());
             context.refresh();
             Path ready = Path.of("target/task05-browser-server.json");

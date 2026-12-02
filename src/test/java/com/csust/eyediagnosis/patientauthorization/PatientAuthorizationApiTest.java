@@ -7,7 +7,7 @@ import com.csust.eyediagnosis.controller.DoctorReviewController;
 import com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService;
 import com.csust.eyediagnosis.diagnosistask.DiagnosisTaskStorage;
 import com.csust.eyediagnosis.doctorreview.DoctorReviewService;
-import com.csust.eyediagnosis.exception.GlobalExceptionHandler;
+import com.csust.eyediagnosis.controller.GlobalExceptionHandler;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
 import com.csust.eyediagnosis.integration.LegacyGateSupport;
 import com.csust.eyediagnosis.model.entity.User;
