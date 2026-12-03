@@ -161,7 +161,7 @@
   cursor: pointer;
 }
 
-.notif__tab[aria-selected="true"] {
+.notif__tab[aria-pressed="true"] {
   background: var(--brand-soft);
   color: var(--fg);
 }

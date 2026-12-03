@@ -1,4 +1,5 @@
-import { useState, type ReactElement } from "react"
+import { useState, type ReactElement, type ReactNode } from "react"
+import { Tabs } from "@base-ui/react/tabs"
 import { useQuery } from "@tanstack/react-query"
 import { FileDown, FileText } from "lucide-react"
 
@@ -7,6 +8,7 @@ import { RiskTag } from "@/components/RiskTag"
 import { FaultNote } from "@/components/fault"
 import { ChunkInspector } from "@/components/admin/ChunkInspector"
 import { DocumentReader } from "@/components/admin/DocumentReader"
+import { useManualTabStops } from "@/components/ui/useManualTabStops"
 import { X } from "lucide-react"
 
 import {
@@ -75,6 +77,7 @@ export function KnowledgeWorkspace(props: {
 
   const narrow = useMediaQuery("(max-width: 900px)")
   const [pane, setPane] = useState<"reader" | "chunks">("reader")
+  const { listFocusProps, tabStopProps } = useManualTabStops(pane)
 
   const statusView = knowledgeStatusView(detail?.status ?? target?.status)
   const downloadUrl = target ? knowledgeContentUrl(target.id, true) : "#"
@@ -108,7 +111,7 @@ export function KnowledgeWorkspace(props: {
           }}
         />
       ) : detail ? (
-        <div className="admin-doc">
+        <Tabs.Root className="admin-doc" value={pane} onValueChange={setPane}>
           <header className="admin-doc__head">
             <div className="admin-doc__head-main">
               <span className="admin-doc__head-icon" aria-hidden="true">
@@ -142,31 +145,18 @@ export function KnowledgeWorkspace(props: {
           </header>
 
           {narrow ? (
-            <div className="admin-doc__tabs" role="tablist" aria-label="文档视图">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pane === "reader"}
-                className="admin-doc__tab num"
-                onClick={() => setPane("reader")}
-              >
+            <Tabs.List className="admin-doc__tabs" aria-label="文档视图" {...listFocusProps}>
+              <Tabs.Tab value="reader" className="admin-doc__tab num" {...tabStopProps("reader")}>
                 原文
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={pane === "chunks"}
-                className="admin-doc__tab num"
-                onClick={() => setPane("chunks")}
-              >
+              </Tabs.Tab>
+              <Tabs.Tab value="chunks" className="admin-doc__tab num" {...tabStopProps("chunks")}>
                 切片 · {detail.chunks?.length ?? 0}
-              </button>
-            </div>
+              </Tabs.Tab>
+            </Tabs.List>
           ) : null}
 
           <div className={`admin-doc__panes${narrow ? " is-narrow" : ""}`}>
-            {!narrow || pane === "reader" ? (
-              <section className="admin-doc__pane admin-doc__pane--reader" aria-label="原文阅读">
+            <DocumentPane narrow={narrow} value="reader" label="原文阅读">
                 <div className="admin-doc__pane-head">
                   <h4 className="admin-doc__pane-title">原文 · DOCUMENT</h4>
                   <span className="admin-doc__pane-note num">
@@ -176,11 +166,9 @@ export function KnowledgeWorkspace(props: {
                 <div className="admin-doc__pane-body">
                   <DocumentReader detail={detail} />
                 </div>
-              </section>
-            ) : null}
+            </DocumentPane>
 
-            {!narrow || pane === "chunks" ? (
-              <section className="admin-doc__pane admin-doc__pane--chunks" aria-label="RAG 切片">
+            <DocumentPane narrow={narrow} value="chunks" label="RAG 切片">
                 <div className="admin-doc__pane-head">
                   <h4 className="admin-doc__pane-title">RAG 切片 · CHUNKS</h4>
                   <span className="admin-doc__pane-note num">
@@ -199,13 +187,31 @@ export function KnowledgeWorkspace(props: {
                   {/* key 让换文档时分页 / 折叠 / 复制回执整体重挂，不必手写重置 effect。 */}
                   <ChunkInspector key={detail.id} detail={detail} />
                 </div>
-              </section>
-            ) : null}
+            </DocumentPane>
           </div>
-        </div>
+        </Tabs.Root>
       ) : (
         <p className="admin-doc__state">暂无详情</p>
       )}
     </Drawer>
   )
+}
+
+function DocumentPane({
+  narrow, value, label, children,
+}: {
+  narrow: boolean
+  value: "reader" | "chunks"
+  label: string
+  children: ReactNode
+}) {
+  const className = `admin-doc__pane admin-doc__pane--${value}`
+  if (narrow) {
+    return (
+      <Tabs.Panel value={value} className={className} render={<section />}>
+        {children}
+      </Tabs.Panel>
+    )
+  }
+  return <section className={className} aria-label={label}>{children}</section>
 }

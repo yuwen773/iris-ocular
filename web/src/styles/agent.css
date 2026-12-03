@@ -1089,7 +1089,7 @@
 .prompt__input {
   display: block;
   width: 100%;
-  max-height: 220px;
+  max-height: 160px;
   padding: 13px 16px 4px;
   border: 0;
   background: transparent;
@@ -1099,6 +1099,13 @@
   line-height: 1.65;
   resize: none;
   overflow-y: auto;
+}
+
+@supports (field-sizing: content) {
+  .prompt__input {
+    field-sizing: content;
+    min-height: calc(1lh + 17px);
+  }
 }
 
 .prompt__input:focus {
@@ -2484,16 +2491,28 @@ html:not(.dark) .welcome__mark-img--dark {
 
 /* ── 图片预览 ─────────────────────────────────────────── */
 
+.agent-preview__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--brand-scrim);
+  cursor: zoom-out;
+}
+
 .agent-preview {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 91;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: var(--brand-scrim);
-  cursor: zoom-out;
+  /* 全屏布局中的空白区域交给 Dialog.Backdrop 处理遮罩点击。 */
+  pointer-events: none;
+}
+
+.agent-preview > * {
+  pointer-events: auto;
 }
 
 .agent-preview img {

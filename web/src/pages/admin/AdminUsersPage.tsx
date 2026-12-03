@@ -736,6 +736,7 @@ export function AdminUsersPage(): ReactElement {
             <input
               className="admin-users__input"
               type="password"
+              autoComplete="new-password"
               value={form.userPassword}
               onChange={(event) => setForm({ ...form, userPassword: event.target.value })}
               aria-label="初始密码"
