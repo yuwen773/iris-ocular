@@ -16,8 +16,13 @@ export function Modal(props: {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  /**
+   * 弹层内的错误槽：写操作失败时把回执渲染在弹层**里面**。
+   * 放在页面体上会被遮罩挡住——弹层是模态的，背后的内容既看不见也读不到。
+   */
+  error?: ReactNode
 }): ReactElement {
-  const { open, title, onClose, children, footer } = props
+  const { open, title, onClose, children, footer, error } = props
 
   return (
     <Dialog
@@ -38,7 +43,10 @@ export function Modal(props: {
         </button>
       </header>
 
-      <div className="admin-modal__body">{children}</div>
+      <div className="admin-modal__body">
+        {error ? <div className="admin-dialog__error">{error}</div> : null}
+        {children}
+      </div>
 
       {footer ? <footer className="admin-modal__foot">{footer}</footer> : null}
     </Dialog>

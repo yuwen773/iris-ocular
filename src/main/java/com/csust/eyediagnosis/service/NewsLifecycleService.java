@@ -188,6 +188,9 @@ public class NewsLifecycleService {
         int effectiveFeatured = patch.getFeatured() != null
                 ? patch.getFeatured()
                 : (current.getFeatured() != null ? current.getFeatured() : 0);
+        // 列宽是硬约束：超长值在这里给出 400，而不是让 UPDATE 撞 varchar 抛 500
+        // （批量迁移的 Catch 只看 BusinessException，DataAccessException 会把整批打断）。
+        enforceColumnWidths(effectiveTitle, effectiveSummary, effectiveCategory, effectiveSource, note);
 
         CandidateRow boundCandidate = enforcePublishGateOnEdit(
                 current, from, to, effectiveStatus, effectiveTitle, effectiveSummary, effectiveContent,
@@ -231,6 +234,7 @@ public class NewsLifecycleService {
         Integer to = patch.getStatus();
         ThrowUtils.throwIf(to != null && !NewsStatus.isValid(to), ErrorCode.PARAMS_ERROR,
                 "非法初始状态: " + NewsStatus.label(to));
+        enforceColumnWidths(patch.getTitle(), patch.getSummary(), patch.getCategory(), patch.getSource(), note);
         int initialStatus = to == null ? NewsStatus.DRAFT : to;
 
         boolean hasCandidateId = patch.getCurationCandidateId() != null;
@@ -1049,8 +1053,28 @@ public class NewsLifecycleService {
     }
 
     /** 合法迁移表：DRAFT→PUBLISHED 是人工编辑兼容通道，受发布门禁约束。 */
-    private static boolean isAllowed(Integer from, Integer to) {
-        if (!NewsStatus.isValid(from) || !NewsStatus.isValid(to)) {
+    /**
+     * 正文表的列宽校验（与 {@code t_news} 的 DDL 对齐）。
+     *
+     * <p>不可变修订行本来就会按同样宽度截断（{@code insertRevisionRow}），但正文表是权威读侧：
+     * 一次超长分类或审核意见会在 {@code updateById} 上撞 {@code varchar} 约束抛 500，
+     * 批量迁移还会把整批连带打断。这里在写之前给出可读的 400。
+     */
+    private static void enforceColumnWidths(String title, String summary, String category,
+                                            String source, String note) {
+        ThrowUtils.throwIf(title != null && title.length() > 255,
+                ErrorCode.PARAMS_ERROR, "标题过长（上限 255 字符）");
+        ThrowUtils.throwIf(summary != null && summary.length() > 512,
+                ErrorCode.PARAMS_ERROR, "摘要过长（上限 512 字符）");
+        ThrowUtils.throwIf(category != null && category.length() > 32,
+                ErrorCode.PARAMS_ERROR, "分类过长（上限 32 字符）");
+        ThrowUtils.throwIf(source != null && source.length() > 255,
+                ErrorCode.PARAMS_ERROR, "来源过长（上限 255 字符）");
+        ThrowUtils.throwIf(note != null && note.length() > 512,
+                ErrorCode.PARAMS_ERROR, "审核意见 / 下架原因过长（上限 512 字符）");
+    }
+
+    private static boolean isAllowed(Integer from, Integer to) {        if (!NewsStatus.isValid(from) || !NewsStatus.isValid(to)) {
             return false;
         }
         if (from.equals(to)) {

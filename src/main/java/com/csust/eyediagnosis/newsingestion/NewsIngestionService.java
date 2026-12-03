@@ -422,11 +422,8 @@ public class NewsIngestionService {
                 }
             }
 
-            String visibleAtDb = jdbc.queryForObject(
-                    "SELECT DATE_FORMAT(UTC_TIMESTAMP(6), '%Y-%m-%d %H:%i:%s.%f')", String.class);
-
             if (complete.batchCount() > 0) {
-                promoteStagedItems(taskId, complete.generation(), task.source, visibleAtDb);
+                promoteStagedItems(taskId, complete.generation(), task.source);
             }
 
             if (shouldAdvanceCursor) {
@@ -443,11 +440,11 @@ public class NewsIngestionService {
                         committedBatchCount = ?,
                         committedRecordCount = ?,
                         committedCursor = ?,
-                        completedAt = ?
+                        completedAt = UTC_TIMESTAMP(6)
                     WHERE taskId = ?
                     """,
                     complete.batchCount(), complete.recordCount(),
-                    complete.nextCursor().toString(), visibleAtDb, taskId);
+                    complete.nextCursor().toString(), taskId);
 
             String responseJson = codec.writeCompleteReceipt(
                     new NewsWireModels.CompleteReceipt(complete.nextCursor()));
@@ -834,7 +831,7 @@ public class NewsIngestionService {
         return cursor;
     }
 
-    private void promoteStagedItems(String taskId, long generation, String source, String visibleAtDb) {
+    private void promoteStagedItems(String taskId, long generation, String source) {
         List<StagedItem> staged = jdbc.query("""
                 SELECT source, sourceRecordId, contentDigest, canonicalJson
                 FROM t_news_batch_item
@@ -869,13 +866,13 @@ public class NewsIngestionService {
             List<Object[]> upsertArgs = new ArrayList<>(chunk.size());
             for (StagedItem item : chunk) {
                 upsertArgs.add(new Object[]{
-                        item.source, item.sourceRecordId, item.contentDigest, visibleAtDb, visibleAtDb
+                        item.source, item.sourceRecordId, item.contentDigest
                 });
             }
             jdbc.batchUpdate("""
                     INSERT INTO t_news_material
                         (source, sourceRecordId, latestContentDigest, firstSeenAt, lastSeenAt)
-                    VALUES (?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
                     ON CONFLICT (source, sourceRecordId) DO UPDATE SET
                         latestContentDigest = EXCLUDED.latestContentDigest,
                         lastSeenAt = EXCLUDED.lastSeenAt
@@ -912,8 +909,7 @@ public class NewsIngestionService {
                         NewsMaterialCanonicalizer.canonicalTrialJson(m.trial()),
                         item.canonicalJson,
                         taskId,
-                        generation,
-                        visibleAtDb
+                        generation
                 });
             }
             jdbc.batchUpdate("""
@@ -921,7 +917,7 @@ public class NewsIngestionService {
                         (materialId, source, sourceRecordId, contentDigest, url, title, language,
                          publishedOn, updatedOn, pmid, doi, abstractText, abstractLicense,
                          trialJson, canonicalJson, firstTaskId, firstGeneration, visibleAt)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
                     ON CONFLICT (source, sourceRecordId, contentDigest) DO NOTHING
                     """, revArgs);
         }

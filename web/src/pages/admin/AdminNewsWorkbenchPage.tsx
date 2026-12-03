@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactElement } from "react"
 import { Tabs } from "@base-ui/react/tabs"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Layers, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react"
+import { Layers, Plus, RefreshCw, SearchX, ShieldCheck, Sparkles } from "lucide-react"
 
 import { AdminEmpty } from "@/components/admin/AdminEmpty"
 import { AdminPageHead } from "@/components/admin/AdminPageHead"
@@ -1082,6 +1082,31 @@ export function AdminNewsWorkbenchPage(): ReactElement {
   const selectedDetail = candidateDetailQuery.data
   const detailFault = candidateDetailQuery.error ? describeError(candidateDetailQuery.error) : null
 
+  // 写操作失败的同一个节点：没有弹层时画在页面体上，有弹层时画进弹层里。
+  // 两边都画会让同一个 role="alert" 出现两份，读屏会播报两遍。
+  const actionFault = actionError ? (
+    <FaultNote
+      fault={fault({
+        severity: "attention",
+        kind: "client",
+        title: actionError.text,
+        code: actionError.code,
+      })}
+    />
+  ) : null
+  const anyDialogOpen = Boolean(
+    evidenceMaterial ||
+      selectedCandidateId ||
+      selectedLeaseTaskId ||
+      retryTarget ||
+      enqueueOpen ||
+      toggleTarget ||
+      configTarget ||
+      budgetOpen ||
+      resetCircuitTarget ||
+      reconcileTarget,
+  )
+
   return (
     <Tabs.Root className="admin-workbench" value={activeTab} onValueChange={switchTab}>
       <AdminPageHead
@@ -1156,8 +1181,10 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           delta={
             overview
               ? overview.todayBudget
-                ? `未知回执 ${overview.receipts.unknownOutcomeCount} · 调用 ${overview.todayBudget.usedCalls}/${overview.todayBudget.maxCalls}`
-                : `未知回执 ${overview.receipts.unknownOutcomeCount} · 今日尚未配置额度`
+                // 「未知回执」是全部回执的累计值（overview.receipts 不带日期过滤），
+                // 和后面的「调用 x/y」不是同一个口径；不写「累计」会被读成今天发生的。
+                ? `累计未知回执 ${overview.receipts.unknownOutcomeCount} · 今日调用 ${overview.todayBudget.usedCalls}/${overview.todayBudget.maxCalls}`
+                : `累计未知回执 ${overview.receipts.unknownOutcomeCount} · 今日尚未配置额度`
               : undefined
           }
           tone={
@@ -1204,16 +1231,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         />
       </section>
 
-      {actionError ? (
-        <FaultNote
-          fault={fault({
-            severity: "attention",
-            kind: "client",
-            title: actionError.text,
-            code: actionError.code,
-          })}
-        />
-      ) : null}
+      {/* 弹层打开时错误由弹层自己画（见各 Dialog 的 error 槽）：弹层是模态的，
+          只画在页面体上的话，失败回执会被遮罩挡在后面。 */}
+      {!anyDialogOpen ? actionFault : null}
 
       {actionNote ? <p className="admin-workbench__note num">{actionNote}</p> : null}
 
@@ -1277,11 +1297,33 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             loading={candidatesQuery.isPending}
             error={candidatesQuery.error ? describeError(candidatesQuery.error).text : null}
             emptyContent={
-              <AdminEmpty
-                icon={Layers}
-                title="暂无精选候选记录"
-                description="当完成原始资料精选或离线对账核销后，候选证据条目会显示在这里。"
-              />
+              // 筛选后的空表不是「系统里没有候选」：说清是哪一种空，并给一条退出筛选的路。
+              candStatus || candSource ? (
+                <AdminEmpty
+                  icon={SearchX}
+                  title="没有符合筛选的候选"
+                  description="当前候选状态与信源组合下没有记录。清空筛选可回到全部候选。"
+                  action={
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn--ghost"
+                      onClick={() => {
+                        setCandStatus("")
+                        setCandSource("")
+                        setCandPage((p) => ({ ...p, current: 1 }))
+                      }}
+                    >
+                      清空筛选
+                    </button>
+                  }
+                />
+              ) : (
+                <AdminEmpty
+                  icon={Layers}
+                  title="暂无精选候选记录"
+                  description="当完成原始资料精选或离线对账核销后，候选证据条目会显示在这里。"
+                />
+              )
             }
             page={{
               current: candPage.current,
@@ -1293,7 +1335,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       </Tabs.Panel>
 
       <Tabs.Panel value="curation" className="admin-workbench__panel">
-          {!overview?.curationEnabled ? (
+          {overview && !overview.curationEnabled ? (
             <p className="admin-workbench__note">
               在线精选当前关闭（eye-diagnosis.news-curation.enabled=false）。“运行 AI 精选”按钮不可用；
               采集、编辑与发布功能不受影响。
@@ -1325,7 +1367,12 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 <div className="admin-workbench__factrow">
                   <dt className="admin-workbench__factkey">Token / 标准费率费用</dt>
                   <dd className="admin-workbench__factval num">
-                    {(lastRun.run.promptTokens ?? 0) + (lastRun.run.completionTokens ?? 0)} ·{" "}
+                    {/* 回执没落 token 数时（例如连接失败、上游中断）写 0 会被读成「没花 token」，
+                        实际是「没有读数」——用它自己的口径：破折号。 */}
+                    {lastRun.run.promptTokens == null && lastRun.run.completionTokens == null
+                      ? "—"
+                      : (lastRun.run.promptTokens ?? 0) + (lastRun.run.completionTokens ?? 0)}{" "}
+                    ·{" "}
                     {formatMicrosUsd(lastRun.run.actualCostMicros)}
                   </dd>
                 </div>
@@ -1504,11 +1551,32 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             loading={tasksQuery.isPending}
             error={tasksQuery.error ? describeError(tasksQuery.error).text : null}
             emptyContent={
-              <AdminEmpty
-                icon={Layers}
-                title="暂无采集窗口任务"
-                description="可通过「手动入队窗口」添加待调度采集时间窗。"
-              />
+              taskStatus || taskSource ? (
+                <AdminEmpty
+                  icon={SearchX}
+                  title="没有符合筛选的采集任务"
+                  description="当前任务状态与信源组合下没有记录。清空筛选可回到全部任务。"
+                  action={
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn--ghost"
+                      onClick={() => {
+                        setTaskStatus("")
+                        setTaskSource("")
+                        setTaskPage((p) => ({ ...p, current: 1 }))
+                      }}
+                    >
+                      清空筛选
+                    </button>
+                  }
+                />
+              ) : (
+                <AdminEmpty
+                  icon={Layers}
+                  title="暂无采集窗口任务"
+                  description="可通过「手动入队窗口」添加待调度采集时间窗。"
+                />
+              )
             }
             page={{
               current: taskPage.current,
@@ -1716,6 +1784,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         title="资料证据核验"
         size="workspace"
         onClose={() => setEvidenceMaterial(null)}
+        error={actionFault}
       >
         {evidenceRow ? (
           <div className="admin-workbench__drawerstack">
@@ -1913,6 +1982,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           setSelectedCandidateId(null)
           setCreatedNewsId(null)
         }}
+        error={actionFault}
       >
         {candidateDetailQuery.isPending ? (
           <p className="admin-workbench__note">正在读取冻结证据快照…</p>
@@ -2046,6 +2116,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(selectedLeaseTaskId)}
         title={`任务轨迹 · ${selectedLeaseTaskId ?? ""}`}
         onClose={() => setSelectedLeaseTaskId(null)}
+        error={actionFault}
       >
         {leaseQuery.isPending ? (
           <p className="admin-workbench__note">正在读取租约记录…</p>
@@ -2123,6 +2194,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(retryTarget)}
         title="重新打开失败窗口"
         onClose={() => !retryBusy && setRetryTarget(null)}
+        error={actionFault}
         footer={
           <>
             <button
@@ -2180,6 +2252,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={enqueueOpen}
         title="手动入队采集窗口"
         onClose={() => !enqueueBusy && setEnqueueOpen(false)}
+        error={actionFault}
         footer={
           <>
             <button
@@ -2277,6 +2350,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(toggleTarget)}
         title={toggleTarget?.enabled ? "确认停用信源" : "确认启用信源"}
         onClose={() => !toggleBusy && setToggleTarget(null)}
+        error={actionFault}
         footer={
           <>
             <button
@@ -2312,6 +2386,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(configTarget)}
         title={`登记信源配置 · ${configTarget ?? ""}`}
         onClose={() => !configBusy && setConfigTarget(null)}
+        error={actionFault}
         footer={
           <>
             <button
@@ -2378,6 +2453,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={budgetOpen}
         title="配置日精选预算"
         onClose={() => !budgetBusy && setBudgetOpen(false)}
+        error={actionFault}
         footer={
           <>
             <button
@@ -2465,6 +2541,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(resetCircuitTarget)}
         title="解除鉴权熔断"
         onClose={() => !resetCircuitBusy && setResetCircuitTarget(null)}
+        error={actionFault}
         footer={
           <>
             <button
@@ -2502,6 +2579,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(reconcileTarget)}
         title="人工对账 OUTCOME_UNKNOWN 回执"
         onClose={() => !reconcileBusy && setReconcileTarget(null)}
+        error={actionFault}
         footer={
           <>
             <button

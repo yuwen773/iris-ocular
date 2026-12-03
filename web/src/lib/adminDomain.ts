@@ -94,6 +94,28 @@ export function newsStatusOptionsFor(
   ).map((option) => ({ ...option }))
 }
 
+/**
+ * 行级可选项：绑定精选候选的草稿不能「直接发布」。
+ *
+ * <p>后端发布门禁对 {@code CURATED_NEEDS_REVIEW} 候选要求「经待审核流转（或带复核人的下架）
+ * 且当场留下审核意见」，而生产环境的 {@code materializeCandidate} 只会产出
+ * {@code CURATED_NEEDS_REVIEW}，从不自动产出 {@code CURATED_ACCEPTED}——所以
+ * 「候选草稿 → 已发布」是一条必然被逐条拒绝的死路。把它从选项里摘掉，
+ * 管理员看到的下一条路就是真实的下一步：先提交审核。
+ *
+ * <p>只摘草稿这一档：待审核 → 发布、下架 → 发布仍由后端按复核人裁决，前端不替它猜。
+ */
+export function newsStatusOptionsForRow(
+  current: number | null | undefined,
+  curationCandidateId: string | null | undefined,
+): Array<{ value: number; label: string }> {
+  const options = newsStatusOptionsFor(current)
+  if (curationCandidateId == null || current !== 0) {
+    return options
+  }
+  return options.filter((option) => option.value !== 1)
+}
+
 /** 用户删除守卫：目标是 admin 不给删（修正 Vue 版写反的守卫）。 */export function canDeleteUser(target?: AdminUser | null): boolean {
   // 目标缺失直接不给删：空白行或未选中就点删除，不该发出带空 id 的请求。
   // 只拦 admin；普通用户与角色字段缺失的旧数据放行，避免误伤可删记录。

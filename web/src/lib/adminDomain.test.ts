@@ -10,6 +10,7 @@ import {
   knowledgeStatusView,
   newsContentValid,
   newsStatusOptionsFor,
+  newsStatusOptionsForRow,
   newsStatusView,
   noConclusionView,
   rankDistribution,
@@ -99,6 +100,23 @@ describe("newsStatusOptionsFor", () => {
   it("状态未知时返回全量，老数据仍可编辑", () => {
     expect(newsStatusOptionsFor(undefined).map((o) => o.value)).toEqual([0, 3, 1, 2])
     expect(newsStatusOptionsFor(9).map((o) => o.value)).toEqual([0, 3, 1, 2])
+  })
+})
+
+describe("newsStatusOptionsForRow", () => {
+  it("绑定精选候选的草稿不提供「已发布」——后端要求先经待审核", () => {
+    expect(newsStatusOptionsForRow(0, "7001").map((o) => o.value)).toEqual([0, 3])
+  })
+  it("手工撰写的草稿仍可直接发布", () => {
+    expect(newsStatusOptionsForRow(0, null).map((o) => o.value)).toEqual([0, 3, 1])
+    expect(newsStatusOptionsForRow(0, undefined).map((o) => o.value)).toEqual([0, 3, 1])
+  })
+  it("只摘草稿这一档：待审核、已发布、下架与状态未知都沿用状态机", () => {
+    for (const status of [1, 2, 3, undefined]) {
+      expect(newsStatusOptionsForRow(status, "7001").map((o) => o.value)).toEqual(
+        newsStatusOptionsFor(status).map((o) => o.value),
+      )
+    }
   })
 })
 

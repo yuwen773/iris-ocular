@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 审计写失败回滚整个入队而不影响另一个信源。
  *
  * <p>原套件跑在一次性 MySQL 库上（原类名 {@code NewsCollectionScheduleMySqlIntegrationTest}）。
- * 迁移只改方言：日期算术换成 PG 的 {@code CURRENT_DATE - 5}、时钟换成 {@code now()}、
+ * 迁移只改方言：日期算术换成 PG 的 {@code UTC_DATE() - 5}（与调度器同一日历）、时钟换成 {@code now()}、
  * {@code SIGNAL SQLSTATE} 触发器换成 {@link LegacyGateSupport#createFailTriggerLike}（条件仍是
  * 「只让 auto-pubmed- 前缀的任务审计失败」）。断言一条未改。
  *
@@ -64,7 +64,9 @@ class NewsCollectionSchedulePostgresTest {
             jdbc.execute("DELETE FROM " + table);
         }
         jdbc.update("UPDATE t_news_source SET enabled = 1");
-        initial = jdbc.queryForObject("SELECT CURRENT_DATE - 5",
+        // 与 NewsCollectionScheduler 同一个日历：调度窗口按 UTC_DATE() 排，
+        // 这里若用 CURRENT_DATE（会话时区 +08）在 00:00–08:00 会差一天，用例只在夜里红。
+        initial = jdbc.queryForObject("SELECT UTC_DATE() - 5",
                 (rs, row) -> rs.getObject(1, LocalDate.class));
         ingestionProperties = new NewsIngestionProperties();
         ingestionProperties.setEnabled(true);

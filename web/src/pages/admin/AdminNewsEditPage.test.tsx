@@ -83,6 +83,28 @@ async function openEditor(
 }
 
 describe("AdminNewsEditPage 保存守卫", () => {
+  it("保存待审核后才开放候选稿的发布选项", async () => {
+    const draft = {
+      id: "9001",
+      title: "候选建稿文",
+      content: LEGACY_HTML,
+      status: 0,
+      curationCandidateId: "7001",
+    }
+    vi.mocked(getNews).mockResolvedValue(draft)
+    vi.mocked(saveNews).mockImplementation(async () => {
+      vi.mocked(getNews).mockResolvedValue({ ...draft, status: 3 })
+      return draft.id
+    })
+    renderPage("/admin/news/9001/edit")
+
+    fireEvent.change(await screen.findByLabelText("发布状态"), { target: { value: "3" } })
+    expect(screen.queryByRole("option", { name: "已发布" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "保存" }))
+    await screen.findByRole("option", { name: "已发布" })
+    expect(saveNews).toHaveBeenCalledWith(expect.objectContaining({ status: 3 }))
+  })
+
   it("旧 HTML 文章点「插入正文」后再保存，插入的封面不能被丢（P1-1 回归）", async () => {
     vi.mocked(saveNews).mockResolvedValueOnce("9001")
     await openEditor(LEGACY_HTML, "https://cos.test/cover.png")
