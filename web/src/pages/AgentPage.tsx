@@ -92,7 +92,6 @@ export function AgentPage() {
   const [historyLoading, setHistoryLoading] = useState<"latest" | "older" | null>(null)
   const [olderHistory, setOlderHistory] = useState<{ threadId: string; cursor: string } | null>(null)
   const [previewUrl, setPreviewUrl] = useState("")
-  const previewCloseRef = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   // 上传中：给「图片还在路上」一个诚实的反馈，不假装已经收到回复。
   const [uploading, setUploading] = useState(false)
@@ -142,21 +141,6 @@ export function AgentPage() {
   }, [])
   // 失败一律走全站统一的瞬时读数，不再在正文里插一条横幅。
   const { push: pushFault } = useFault()
-
-  // 图片预览是一层模态：焦点移入关闭钮，Esc 关闭，关闭后归还给触发元素。
-  useEffect(() => {
-    if (!previewUrl) return
-    const trigger = document.activeElement as HTMLElement | null
-    previewCloseRef.current?.focus({ preventScroll: true })
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPreviewUrl("")
-    }
-    document.addEventListener("keydown", onKey)
-    return () => {
-      document.removeEventListener("keydown", onKey)
-      if (trigger && document.contains(trigger)) trigger.focus({ preventScroll: true })
-    }
-  }, [previewUrl])
 
   // 当前身份的 ref 版本：异步回调回来时要能和「现在是谁」比对。
   const userKeyRef = useRef<string | null>(null)
@@ -620,6 +604,29 @@ export function AgentPage() {
     />
   )
 
+  const previewDialog = previewUrl ? (
+    <Dialog
+      open
+      title="图片预览"
+      onClose={() => setPreviewUrl("")}
+      className="agent-preview"
+      backdropClassName="agent-preview__backdrop"
+    >
+      <button
+        type="button"
+        className="agent-preview__close"
+        aria-label="关闭预览"
+        onClick={() => setPreviewUrl("")}
+      >
+        <X size={16} strokeWidth={2} aria-hidden="true" />
+      </button>
+      <img src={previewUrl} alt="预览" />
+      <a className="agent-preview__open" href={previewUrl} target="_blank" rel="noreferrer">
+        原图 ↗
+      </a>
+    </Dialog>
+  ) : null
+
   if (status === "loading") {
     return (
       <div className="is-field is-brand-page">
@@ -747,7 +754,7 @@ export function AgentPage() {
         </Dialog>
       ) : null}
 
-      {/* 紧凑档抽屉：资源面板 */}
+      {/* 紧凑档资源面板：预览作为子弹窗，共用焦点与 Esc 层级。 */}
       {compact && panelOpen ? (
         <Dialog
           open={panelOpen}
@@ -756,41 +763,9 @@ export function AgentPage() {
           className="agent-drawer is-right"
         >
           {resourcePanel}
+          {previewDialog}
         </Dialog>
-      ) : null}
-
-      {previewUrl && (
-        <div
-          className="agent-preview"
-          onClick={() => setPreviewUrl("")}
-          role="dialog"
-          aria-modal="true"
-          aria-label="图片预览"
-        >
-          <button
-            ref={previewCloseRef}
-            type="button"
-            className="agent-preview__close"
-            aria-label="关闭预览"
-            onClick={(e) => {
-              e.stopPropagation()
-              setPreviewUrl("")
-            }}
-          >
-            <X size={16} strokeWidth={2} aria-hidden="true" />
-          </button>
-          <img src={previewUrl} alt="预览" onClick={(e) => e.stopPropagation()} />
-          <a
-            className="agent-preview__open"
-            href={previewUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
-          >
-            原图 ↗
-          </a>
-        </div>
-      )}
+      ) : previewDialog}
     </div>
   )
 }

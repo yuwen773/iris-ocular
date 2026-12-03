@@ -94,9 +94,8 @@ export function reconcileAcceptedUser(
   page: HistoryPageLike,
   draft: { text: string; sentAt: number },
 ): boolean {
-  const lastUser = [...(page.messages ?? [])]
-    .reverse()
-    .find((message) => (message.role ?? "").toUpperCase() === "USER")
+  const lastUser = (page.messages ?? [])
+    .findLast((message) => (message.role ?? "").toUpperCase() === "USER")
   if (!lastUser || lastUser.content !== draft.text) return false
   const at = parseServerTime(lastUser.createdTime)
   if (at !== null && at < draft.sentAt - RECONCILE_CLOCK_SKEW_MS) return false

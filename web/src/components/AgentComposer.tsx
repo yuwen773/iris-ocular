@@ -40,8 +40,8 @@ export function AgentComposer({ dark }: { dark: boolean }) {
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey) return
-    // 中文输入法组字确认的 Enter 不发送
-    if (event.nativeEvent.isComposing) return
+    // Safari 可能在确认键到达前结束组字，此时用 229 识别输入法按键。
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     event.preventDefault()
     submit()
   }

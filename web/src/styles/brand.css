@@ -377,9 +377,7 @@ html.dark .landing-hero__btn--primary {
 .landing-hero__card-note {
   display: block;
   margin-top: 12px;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--brand-muted);
 }
 
@@ -948,9 +946,9 @@ html.dark .brand-foot {
 
 .brand-foot__stamp {
   flex: none;
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.6;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.04em;
   text-align: right;
   color: var(--foot-muted);
 }
@@ -1330,8 +1328,7 @@ html.dark .is-brand-page .btn:hover {
 }
 
 .landing-record__foot span {
-  font-size: 11px;
-  letter-spacing: 0.12em;
+  font-size: 12px;
 }
 
 .landing-record__foot-btn {
@@ -1409,6 +1406,15 @@ html.dark .is-brand-page .btn:hover {
 .landing-record__modal-close:hover {
   color: var(--brand-text);
   border-color: var(--brand-primary);
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .brand-foot__link,
+  .landing-record__foot-btn,
+  .landing-record__modal-close {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 
 .landing-record__modal-body {
