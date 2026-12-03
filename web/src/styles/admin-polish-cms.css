@@ -628,7 +628,7 @@
   color: var(--admin-text);
 }
 
-.admin-newsedit .admin-newsedit__tab[aria-selected="true"] {
+.admin-newsedit .admin-newsedit__tab[aria-pressed="true"] {
   border-color: var(--admin-line);
   background: var(--admin-surface);
   color: var(--admin-text);

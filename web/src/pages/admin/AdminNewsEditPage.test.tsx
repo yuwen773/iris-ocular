@@ -83,6 +83,28 @@ async function openEditor(
 }
 
 describe("AdminNewsEditPage 保存守卫", () => {
+  it("保存待审核后才开放候选稿的发布选项", async () => {
+    const draft = {
+      id: "9001",
+      title: "候选建稿文",
+      content: LEGACY_HTML,
+      status: 0,
+      curationCandidateId: "7001",
+    }
+    vi.mocked(getNews).mockResolvedValue(draft)
+    vi.mocked(saveNews).mockImplementation(async () => {
+      vi.mocked(getNews).mockResolvedValue({ ...draft, status: 3 })
+      return draft.id
+    })
+    renderPage("/admin/news/9001/edit")
+
+    fireEvent.change(await screen.findByLabelText("发布状态"), { target: { value: "3" } })
+    expect(screen.queryByRole("option", { name: "已发布" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "保存" }))
+    await screen.findByRole("option", { name: "已发布" })
+    expect(saveNews).toHaveBeenCalledWith(expect.objectContaining({ status: 3 }))
+  })
+
   it("旧 HTML 文章点「插入正文」后再保存，插入的封面不能被丢（P1-1 回归）", async () => {
     vi.mocked(saveNews).mockResolvedValueOnce("9001")
     await openEditor(LEGACY_HTML, "https://cos.test/cover.png")
@@ -156,7 +178,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
     fireEvent.change(await screen.findByTestId("md-editor"), {
       target: { value: "## 第一节\n\n这是预览里应该出现的正文。" },
     })
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     const article = screen.getByRole("heading", { level: 2, name: "还没保存的标题" })
     expect(article.closest(".news-article")).toBeTruthy()
@@ -168,7 +190,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("预览里的文章标题是 h2，同一页不出现两个 h1", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     // 编辑页自己的 h1（「编辑资讯」）+ 预览里的文章标题（h2）= 一个 h1。
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
@@ -177,7 +199,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("发布设置栏在预览里无条件收起，未保存修改另行提示", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     // 收起右栏是「切到预览」的结果，与有没有未保存修改无关——
     // 提示语不能写成「有未保存修改所以收起了右栏」这种不存在的因果。
     expect(screen.getByText(/预览时收起发布设置栏/)).toBeTruthy()
@@ -189,7 +211,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("预览条报出当前模拟的视口宽度", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     // 宽度读数摆在预览条上：管理员窗口窄一点，预览就换一档版式。
     expect(screen.getByText(/模拟视口/)).toBeTruthy()
@@ -197,7 +219,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("模拟视口读数写明纵向按声明高度排版，不让人读成访客所见", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     // 纵向尺寸按模拟视口高度算（vh 在设备框里没有对应量），读数要写明。
     expect(screen.getByText(/（纵向按此高度排版）/)).toBeTruthy()
@@ -205,7 +227,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("预览条提示是一整句：分句用「；」连接，不被 JSX 换行折出空格", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     // JSX 里的换行会被折叠成空格，渲染出「； 」这种断句——提示语要连成一句。
     const note = document.querySelector(".admin-newsedit__preview-note")?.textContent ?? ""
@@ -224,7 +246,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("已发布文章不摆「预览稿」眉线，待审核 / 下架 / 草稿才摆", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     // status: 0（草稿）fixture：眉线必须存在。
     expect(screen.getByText(/预览稿 · 尚未发布/)).toBeTruthy()
   })
@@ -232,28 +254,28 @@ describe("AdminNewsEditPage 完整文章预览", () => {
   it("status=1 已发布才走真实发布时间；待审核 / 下架一律不冒充已上线", async () => {
     // 已发布：摆真实发布时间，不摆「预览稿」眉线。
     await openEditor(LEGACY_HTML, undefined, 1, "2026-11-01 09:30:00")
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     expect(screen.queryByText(/预览稿 · 尚未发布/)).toBeNull()
     expect(screen.getByText(/2026-11-01/)).toBeTruthy()
     cleanup()
 
     // 待审核（3）：公开页看不到，却带着 publishTime——不能显示成已上线。
     await openEditor(LEGACY_HTML, undefined, 3, "2026-11-01 09:30:00")
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     expect(screen.getByText(/预览稿 · 尚未发布/)).toBeTruthy()
     expect(screen.queryByText(/2026-11-01/)).toBeNull()
     cleanup()
 
     // 下架（2）：同上。
     await openEditor(LEGACY_HTML, undefined, 2, "2026-11-01 09:30:00")
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     expect(screen.getByText(/预览稿 · 尚未发布/)).toBeTruthy()
     expect(screen.queryByText(/2026-11-01/)).toBeNull()
   })
 
   it("桌面 / 手机切换只改设备框，文章组件还是同一个", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     expect(document.querySelector(".admin-newsedit__device--desktop")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "手机" }))
@@ -265,21 +287,21 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 
   it("保存后摘要按后端口径显示正文前 30 字，不足时如实说保存会被拒绝", async () => {
     await openEditor("<p>短正文。</p>")
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     expect(screen.getByText("正文不足 30 个字符，保存会被拒绝")).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("tab", { name: "编辑" }))
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }))
     fireEvent.change(await screen.findByTestId("md-editor"), {
       target: { value: "一".repeat(40) },
     })
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     // 后端落库的是刚好 30 个字、不带省略号：预览读数必须同形。
     expect(screen.getByText(/^一{30}$/)).toBeTruthy()
   })
 
   it("库里旧摘要与保存后摘要不同时，两者并列显示", async () => {
     await openEditor(LEGACY_HTML, undefined, 0, undefined, "旧文章手写的九字摘要")
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     expect(screen.getByText(/库里当前摘要：旧文章手写的九字摘要/)).toBeTruthy()
     expect(screen.getByText(/保存后摘要（前 30 字符）/)).toBeTruthy()
@@ -289,7 +311,7 @@ describe("AdminNewsEditPage 完整文章预览", () => {
 describe("AdminNewsEditPage 旧版 HTML 预览", () => {
   it("保存后摘要剥掉标签，不把 <p> 当正文显示", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     expect(screen.queryByText(/<p>/)).toBeNull()
     const summary = screen.getByText("保存后摘要（前 30 字符）").parentElement?.textContent ?? ""
@@ -316,7 +338,7 @@ describe("AdminNewsEditPage 预览设备框几何", () => {
 
   it("逻辑宽度固定：桌面 1240 / 手机 390，与公开页同宽即同版式", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     // 版式按逻辑宽度算，不按画布宽度——画布多宽都不改写这两个数。
     expect(deviceElement().style.getPropertyValue("--news-preview-logical-width")).toBe("1240px")
@@ -328,7 +350,7 @@ describe("AdminNewsEditPage 预览设备框几何", () => {
   it("画布装不下逻辑宽度时整体等比缩放，断点不重算", async () => {
     await openEditor(LEGACY_HTML)
     stubCanvasWidth(600)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     const device = deviceElement()
     // 缩放系数 = 画布 / 逻辑宽度；逻辑宽度本身不变（版式没被重排）。
@@ -341,7 +363,7 @@ describe("AdminNewsEditPage 预览设备框几何", () => {
   it("手机档在更窄的画布里同样按 390 逻辑宽度缩放", async () => {
     await openEditor(LEGACY_HTML)
     stubCanvasWidth(250)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
     fireEvent.click(screen.getByRole("button", { name: "手机" }))
 
     const device = deviceElement()
@@ -352,7 +374,7 @@ describe("AdminNewsEditPage 预览设备框几何", () => {
   it("画布够宽时按 1:1 呈现，不缩不放", async () => {
     await openEditor(LEGACY_HTML)
     stubCanvasWidth(1600)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     expect(deviceElement().style.getPropertyValue("--news-preview-scale")).toBe("1")
     expect(screen.queryByText(/等比呈现/)).toBeNull()
@@ -360,7 +382,7 @@ describe("AdminNewsEditPage 预览设备框几何", () => {
 
   it("预览画布包着设备框：画布是可用宽度，设备框在里面等比缩放", async () => {
     await openEditor(LEGACY_HTML)
-    fireEvent.click(screen.getByRole("tab", { name: "预览" }))
+    fireEvent.click(screen.getByRole("button", { name: "预览" }))
 
     const stage = document.querySelector(".admin-newsedit__preview-stage")
     expect(stage).toBeTruthy()

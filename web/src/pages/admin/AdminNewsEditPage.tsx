@@ -43,7 +43,7 @@ import {
   uploadNewsCover,
   type AdminNews,
 } from "@/lib/adminApi"
-import { newsContentValid, newsStatusOptionsFor, newsStatusView } from "@/lib/adminDomain"
+import { newsContentValid, newsStatusOptionsForRow, newsStatusView } from "@/lib/adminDomain"
 import { describeError, type ErrorDetail } from "@/lib/api"
 import { formatTimestamp } from "@/lib/domain"
 import { queryKeys } from "@/lib/queryKeys"
@@ -118,7 +118,7 @@ function visibleLength(content: string): number {
  *
  * 保存有两条硬规矩：一是 newsContentValid 的 30 字守卫（后端按剥标签后的可见
  * 文本判定，短文返回业务错误码）；二是成功留在本页用页内成功条。
- * 状态下拉按后端合法迁移表收窄（newsStatusOptionsFor），并透传 note 作为
+ * 状态下拉按后端合法迁移表收窄（newsStatusOptionsForRow），并透传 note 作为
  * 审核意见 / 下架原因。清除封面把 coverImage 置 undefined，保存时以空串显式上送
  * （后端 NOT_NULL 策略会丢 null，空串才会真正写入库），保存后生效。
  */
@@ -476,11 +476,11 @@ function NewsEditor(props: {
         <div className="admin-newsedit__main">
           {/* 工具行：编辑 / 预览 tab + 保存态 + 主保存。 */}
           <div className="admin-newsedit__topbar">
-            <div className="admin-newsedit__tabs" role="tablist" aria-label="编辑视图">
+            {/* 编辑 / 预览是按住态按钮组，不是 ARIA tab：没有 tabpanel 也没有方向键漫游。 */}
+            <div className="admin-newsedit__tabs" role="group" aria-label="编辑视图">
               <button
                 type="button"
-                role="tab"
-                aria-selected={tab === "edit"}
+                aria-pressed={tab === "edit"}
                 className="admin-newsedit__tab num"
                 onClick={() => setTab("edit")}
               >
@@ -488,8 +488,7 @@ function NewsEditor(props: {
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={tab === "preview"}
+                aria-pressed={tab === "preview"}
                 className="admin-newsedit__tab num"
                 onClick={() => setTab("preview")}
               >
@@ -746,7 +745,9 @@ function NewsEditor(props: {
                 {form.status === undefined ? (
                   <option value="">未知（保存时保持原值）</option>
                 ) : null}
-                {newsStatusOptionsFor(form.status).map((option) => (
+                {/* 绑定精选候选的草稿不能直接发布（后端要求先经待审核并写审核意见），
+                    下拉里不提供这条注定被拒的路。 */}
+                {newsStatusOptionsForRow(isNew ? form.status : initial?.status, initial?.curationCandidateId).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>

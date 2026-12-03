@@ -1120,6 +1120,17 @@ html.dark .admin-theme__btn[aria-pressed="true"] {
   overflow-y: auto;
   padding: 22px;
 }
+
+/* 弹层内的失败回执槽。弹层是模态的：只把错误画在页面体上，它会被遮罩挡在后面，
+   看得见的人看不见、读屏也读不到，用户唯一的反应是再点一次同样的按钮。
+   这里只留间距与伸缩，颜色和语义由 .fault-note 自己的 --risk-* 承担。 */
+.admin-dialog__error {
+  margin: 0 0 16px;
+}
+
+.admin-dialog__error:last-child {
+  margin-bottom: 0;
+}
 /* ==========================================================================
    管理后台 · 图表段（Recharts）
    --------------------------------------------------------------------------
@@ -1901,6 +1912,14 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
   outline-offset: 1px;
 }
 
+/* 审核意见的说明：只解释口径，不重复字段名；字号沿用管理端的辅助读数档。 */
+.admin-news__notehint {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-text-muted);
+}
+
 /* ==========================================================================
    管理后台 · 诊断管理段（Task 9）
    --------------------------------------------------------------------------
@@ -2595,7 +2614,7 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
   color: var(--admin-text);
 }
 
-.admin-newsedit__tab[aria-selected="true"] {
+.admin-newsedit__tab[aria-pressed="true"] {
   border-color: var(--admin-text-muted);
   background: var(--admin-surface-deep);
   color: var(--admin-text);

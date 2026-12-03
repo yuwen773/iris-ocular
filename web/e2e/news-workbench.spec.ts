@@ -102,7 +102,7 @@ test("资讯工作台从候选证据进入刊物预览，并重新读取撤回�
   ).toBeVisible()
   await drawer.getByRole("button", { name: "关闭" }).click()
 
-  await page.getByRole("tab", { name: "刊物预览" }).click()
+  await page.getByRole("button", { name: "刊物预览", pressed: false }).click()
   await expect(page).toHaveURL(new RegExp(`${basePath}\\?tab=issue$`))
   expect(backend.issueRequests).toEqual([])
   await generateIssue(page)

@@ -298,6 +298,43 @@ class NewsOpenAiCompatibleModelClientTest {
         }
     }
 
+    @Test
+    void bailianJsonSchemaProfileSendsTheSchemaTheEndpointActuallyAccepts() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        var payload = new AtomicReference<String>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/compatible-mode/v1/chat/completions", exchange -> {
+            try (exchange) {
+                requests.incrementAndGet();
+                payload.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                byte[] body = completion("stop", "{}", true).getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        var mapper = JsonConfig.createNewsProtocolObjectMapper();
+        try (var client = new NewsOpenAiCompatibleModelClient(Map.of("fixture", bailianJsonSchemaProfile()),
+                key -> "local-test-key",
+                ignored -> URI.create("http://127.0.0.1:" + server.getAddress().getPort()), mapper)) {
+            assertInstanceOf(NewsCurationModels.Succeeded.class, client.invoke(bailianJsonSchemaRequest()));
+            assertEquals(1, requests.get());
+            var outgoing = mapper.readTree(payload.get());
+            var responseFormat = outgoing.path("response_format");
+            assertEquals("json_schema", responseFormat.path("type").asText());
+            // Spring AI drops a bare JSON Schema on the wire; the endpoint needs the nested object.
+            assertEquals("iris_news_prompt", responseFormat.path("json_schema").path("name").asText());
+            var schema = responseFormat.path("json_schema").path("schema");
+            assertEquals("object", schema.path("type").asText());
+            assertFalse(schema.has("uniqueItems"), "端点不支持的键不得出现在发往服务端的 schema 里");
+            assertFalse(schema.path("properties").path("items").has("uniqueItems"));
+            assertTrue(schema.path("properties").path("items").has("minItems"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static String usage() {
         return """
                 {"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,
@@ -326,6 +363,26 @@ class NewsOpenAiCompatibleModelClientTest {
         return new NewsCurationModels.ModelCallRequest("fixture-id", "fixture-key", "QWEN", "qwen3.8-max-0902",
                 "wp08b-test", "JSON only", "{}", "fixture-hash", null, Duration.ofSeconds(4),
                 "fixture", "{}");
+    }
+
+    private static NewsModelProfile bailianJsonSchemaProfile() {
+        return new NewsModelProfile(NewsModelProfile.Provider.QWEN, NewsModelProfile.Platform.BAILIAN,
+                URI.create("https://dashscope.aliyuncs.com"), "/compatible-mode/v1/chat/completions",
+                "qwen4-max", "FIXTURE_KEY", Duration.ofSeconds(2), Duration.ofSeconds(2),
+                8192, 1024, 0, NewsModelProfile.Format.JSON_SCHEMA,
+                new NewsModelProfile.Capabilities(true, true, NewsModelProfile.UsageFormat.STANDARD, true),
+                new NewsModelProfile.PricingVersion("bailian-qwen4-max-20261203", 10_000_000, 10_000_000, 30_000_000));
+    }
+
+    private static NewsCurationModels.ModelCallRequest bailianJsonSchemaRequest() {
+        String schema = """
+                {"type":"object","additionalProperties":false,"required":["items"],
+                 "properties":{"items":{"type":"array","minItems":1,"maxItems":20,"uniqueItems":true,
+                 "items":{"type":"string"}}}}
+                """;
+        return new NewsCurationModels.ModelCallRequest("fixture-id", "fixture-key", "QWEN", "qwen4-max",
+                "wp08b-test", "JSON only", "{}", "fixture-hash", null, Duration.ofSeconds(4),
+                "fixture", schema);
     }
 
     private static NewsModelProfile profile() {

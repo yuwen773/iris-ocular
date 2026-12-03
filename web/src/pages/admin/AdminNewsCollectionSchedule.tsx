@@ -79,8 +79,11 @@ export function AdminNewsCollectionSchedule() {
               </Fact>
               <Fact label="上次调度">{formatTimestamp(source.lastRunAt ?? undefined)}</Fact>
               <Fact label="下次计划">{formatTimestamp(source.nextRunAt ?? undefined)}</Fact>
-              <Fact label="积压 / 失败 / 退避重试">
-                {source.backlog} / {source.failed} / {source.retryScheduled}
+              {/* 三个数不是一个量级上的并列项：积压是总数，失败与退避是其中的子集。
+                  「A / B / C」会被读成三个独立读数，所以写成一句话说清关系。 */}
+              <Fact label="任务积压">
+                {source.backlog ?? "—"} 个窗口（其中失败 {source.failed ?? "—"}、退避重试{" "}
+                {source.retryScheduled ?? "—"}）
               </Fact>
               {source.relatedTaskId && <Fact label="最近入队或阻塞任务">{source.relatedTaskId}</Fact>}
               {source.lastFailureCode && <Fact label="最近失败码">{source.lastFailureCode}</Fact>}

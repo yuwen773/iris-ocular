@@ -531,7 +531,7 @@ describe("AdminNewsWorkbenchPage", () => {
   it("supports task enqueue modal and source toggle confirmation", async () => {
     renderWorkbench()
 
-    fireEvent.click(screen.getByRole("tab", { name: "采集任务" }))
+    fireEvent.click(screen.getByRole("button", { name: "采集任务" }))
     await screen.findByText("task-pub-1")
     expect(screen.getByText("租约已过期")).toBeTruthy()
 
@@ -539,7 +539,7 @@ describe("AdminNewsWorkbenchPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "确认入队" }))
     await waitFor(() => expect(vi.mocked(enqueueWorkbenchTask)).toHaveBeenCalledTimes(1))
 
-    fireEvent.click(screen.getByRole("tab", { name: "信源与游标" }))
+    fireEvent.click(screen.getByRole("button", { name: "信源与游标" }))
     await screen.findByRole("button", { name: "停用信源" })
     fireEvent.click(screen.getByRole("button", { name: "停用信源" }))
     fireEvent.click(await screen.findByRole("button", { name: "确认变更" }))
@@ -549,7 +549,7 @@ describe("AdminNewsWorkbenchPage", () => {
   it("reconciles OUTCOME_UNKNOWN receipt and displays NewsBench runs", async () => {
     renderWorkbench()
 
-    fireEvent.click(screen.getByRole("tab", { name: "预算与调用回执" }))
+    fireEvent.click(screen.getByRole("button", { name: "预算与调用回执" }))
     await screen.findByText("unk-call-1")
     fireEvent.click(screen.getByRole("button", { name: "人工对账" }))
     fireEvent.click(await screen.findByRole("button", { name: "提交对账" }))
@@ -560,7 +560,7 @@ describe("AdminNewsWorkbenchPage", () => {
       ),
     )
 
-    fireEvent.click(screen.getByRole("tab", { name: "NewsBench 评测" }))
+    fireEvent.click(screen.getByRole("button", { name: "NewsBench 评测" }))
     await screen.findByText("nb-1")
     expect(screen.getByText("18 / 18")).toBeTruthy()
     expect(screen.getByText("100.0% / 100.0% / 100.0%")).toBeTruthy()
@@ -630,7 +630,7 @@ describe("AdminNewsWorkbenchPage", () => {
 
     renderWorkbench()
 
-    fireEvent.click(screen.getByRole("tab", { name: "采集任务" }))
+    fireEvent.click(screen.getByRole("button", { name: "采集任务" }))
     await screen.findByText("task-failed-1")
     expect(screen.getByText(/本窗口已失败（SOURCE_TIMEOUT）/)).toBeTruthy()
     expect(screen.getByText(/系统不会自动跳过/)).toBeTruthy()
