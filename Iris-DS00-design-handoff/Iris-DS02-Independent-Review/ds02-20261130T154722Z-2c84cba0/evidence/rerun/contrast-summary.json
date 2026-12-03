@@ -1,0 +1,184 @@
+{
+  "generatedAt": "2026-11-30T17:31:08.079Z",
+  "total": 513,
+  "passed": 502,
+  "failed": 0,
+  "advisoryFailed": 11,
+  "unresolved": [],
+  "byContext": [
+    {
+      "context": "light",
+      "total": 176,
+      "failed": 0
+    },
+    {
+      "context": "dark",
+      "total": 176,
+      "failed": 0
+    },
+    {
+      "context": "dark-panel",
+      "total": 12,
+      "failed": 0
+    },
+    {
+      "context": "sheet",
+      "total": 22,
+      "failed": 0
+    },
+    {
+      "context": "dark-sheet",
+      "total": 35,
+      "failed": 0
+    },
+    {
+      "context": "night-sheet",
+      "total": 16,
+      "failed": 0
+    },
+    {
+      "context": "brand-light",
+      "total": 12,
+      "failed": 0
+    },
+    {
+      "context": "brand-dark",
+      "total": 12,
+      "failed": 0
+    },
+    {
+      "context": "admin-light",
+      "total": 26,
+      "failed": 0
+    },
+    {
+      "context": "admin-dark",
+      "total": 26,
+      "failed": 0
+    }
+  ],
+  "failures": [],
+  "advisories": [
+    {
+      "context": "light",
+      "fg": "--iris-status-success-fill",
+      "bg": "--surface",
+      "fgHex": "#22c55e",
+      "bgHex": "#ffffff",
+      "ratio": 2.28,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-status-warning-fill",
+      "bg": "--surface",
+      "fgHex": "#f59e0b",
+      "bgHex": "#ffffff",
+      "ratio": 2.15,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-status-neutral-fill",
+      "bg": "--surface",
+      "fgHex": "#b8c9e4",
+      "bgHex": "#ffffff",
+      "ratio": 1.68,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-review-pending-fill",
+      "bg": "--surface",
+      "fgHex": "#b8c9e4",
+      "bgHex": "#ffffff",
+      "ratio": 1.68,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-review-ai-only-fill",
+      "bg": "--surface",
+      "fgHex": "#8ea4c4",
+      "bgHex": "#ffffff",
+      "ratio": 2.54,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-evidence-archived-fill",
+      "bg": "--surface",
+      "fgHex": "#22d3ee",
+      "bgHex": "#ffffff",
+      "ratio": 1.81,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-evidence-insufficient-fill",
+      "bg": "--surface",
+      "fgHex": "#aeb5c0",
+      "bgHex": "#ffffff",
+      "ratio": 2.06,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-evidence-not-archived-fill",
+      "bg": "--surface",
+      "fgHex": "#8e96a3",
+      "bgHex": "#ffffff",
+      "ratio": 2.98,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "light",
+      "fg": "--iris-evidence-unknown-fill",
+      "bg": "--surface",
+      "fgHex": "#cdd2da",
+      "bgHex": "#ffffff",
+      "ratio": 1.52,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "dark",
+      "fg": "--iris-status-neutral-fill",
+      "bg": "--surface",
+      "fgHex": "#4c6b95",
+      "bgHex": "#172336",
+      "ratio": 2.89,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    },
+    {
+      "context": "dark",
+      "fg": "--iris-review-pending-fill",
+      "bg": "--surface",
+      "fgHex": "#4c6b95",
+      "bgHex": "#172336",
+      "ratio": 2.89,
+      "need": 3,
+      "pass": false,
+      "advisory": true
+    }
+  ]
+}

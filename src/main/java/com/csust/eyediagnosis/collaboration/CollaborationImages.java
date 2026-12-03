@@ -22,12 +22,6 @@ public class CollaborationImages {
 
     public record Image(byte[] bytes, String format) {}
 
-    public Image readTask(String taskId, long userId) {
-        var rows = jdbc.queryForList("SELECT runId FROM t_agent_collab_run WHERE taskId=?", taskId);
-        if (rows.size() != 1) throw new CollaborationRunService.Fault(403, "ACCESS_DENIED");
-        return read(rows.getFirst().get("runId").toString(), userId);
-    }
-
     public Image read(String runId, long userId) {
         var snapshot = runs.snapshot(runId, userId);
         if (!snapshot.projectionVersion().equals("v1:patient") && !snapshot.projectionVersion().startsWith("v1:doctor:"))

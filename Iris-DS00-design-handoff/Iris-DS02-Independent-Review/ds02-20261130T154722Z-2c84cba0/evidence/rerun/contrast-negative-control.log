@@ -1,0 +1,44 @@
+# 对比度实测
+用例 513 · 通过 485 · 失败 17 · advisory 失败 11 · 未解析 0
+  light: 176 对，失败 13
+  dark: 176 对，失败 0
+  dark-panel: 12 对，失败 0
+  sheet: 22 对，失败 0
+  dark-sheet: 35 对，失败 0
+  night-sheet: 16 对，失败 0
+  brand-light: 12 对，失败 4
+  brand-dark: 12 对，失败 0
+  admin-light: 26 对，失败 0
+  admin-dark: 26 对，失败 0
+
+失败明细：
+  light --fg-3 on --bg = 1.55:1（需 4.5）
+  light --fg-3 on --surface = 1.68:1（需 4.5）
+  light --fg-3 on --surface-2 = 1.44:1（需 4.5）
+  light --fg-3 on --surface-3 = 1.29:1（需 4.5）
+  brand-light --fg-3 on --bg = 1.55:1（需 4.5）
+  brand-light --fg-3 on --surface = 1.68:1（需 4.5）
+  brand-light --fg-3 on --surface-2 = 1.44:1（需 4.5）
+  brand-light --fg-3 on --surface-3 = 1.29:1（需 4.5）
+  light --fg-3 on --iris-material-m1-bg over --bg = 1.64:1（需 4.5）
+  light --fg-3 on --iris-material-m1-bg over --surface = 1.68:1（需 4.5）
+  light --fg-3 on --iris-material-m1-fallback = 1.61:1（需 4.5）
+  light --fg-3 on --iris-material-m2-bg over --bg = 1.66:1（需 4.5）
+  light --fg-3 on --iris-material-m2-bg over --surface = 1.68:1（需 4.5）
+  light --fg-3 on --iris-material-m2-fallback = 1.68:1（需 4.5）
+  light --fg-3 on --iris-material-m3-bg over --bg = 1.62:1（需 4.5）
+  light --fg-3 on --iris-material-m3-bg over --surface = 1.68:1（需 4.5）
+  light --fg-3 on --iris-material-m3-fallback = 1.6:1（需 4.5）
+
+advisory（状态填充 vs 表面；不阻断，颜色不是唯一载体）：
+  light --iris-status-success-fill on --surface = 2.28:1
+  light --iris-status-warning-fill on --surface = 2.15:1
+  light --iris-status-neutral-fill on --surface = 1.68:1
+  light --iris-review-pending-fill on --surface = 1.68:1
+  light --iris-review-ai-only-fill on --surface = 2.54:1
+  light --iris-evidence-archived-fill on --surface = 1.81:1
+  light --iris-evidence-insufficient-fill on --surface = 2.06:1
+  light --iris-evidence-not-archived-fill on --surface = 2.98:1
+  light --iris-evidence-unknown-fill on --surface = 1.52:1
+  dark --iris-status-neutral-fill on --surface = 2.89:1
+  dark --iris-review-pending-fill on --surface = 2.89:1

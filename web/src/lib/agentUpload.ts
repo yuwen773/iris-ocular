@@ -1,7 +1,6 @@
 import { uploadAgentImage } from "./api"
 import {
   ACCEPTED_IMAGE_TYPES,
-  UPLOAD_LIMIT_BYTES,
   exceedsUploadLimit,
 } from "./uploadLimits"
 import {
@@ -11,12 +10,6 @@ import {
 } from "./agentImageOwnership"
 
 const inFlight = new Map<string, Promise<string>>()
-
-/**
- * 单张图片上限沿用服务端真值（`AgentImageUploadService.MAX_SIZE` = 2 MB）。
- * 前端曾写 10 MB，用户能选 3 MB 的图，上传到服务端才被拒——本地就该拦。
- */
-export const MAX_IMAGE_SIZE = UPLOAD_LIMIT_BYTES
 
 /** 服务端只收 jpeg / png；扩展名兜底同样只认这两种。 */
 const IMAGE_EXT = /\.(png|jpe?g)$/i

@@ -1,0 +1,43 @@
+# 故障注入：验证 14 类规则真的会失败（DS02 独立审查 2026-12-01）
+# 夹具：/tmp/ds02-review-1796059862/fi（DS02 的 tokens.next.css / tailwind-theme.next.css / scripts/validate-tokens.mjs 最小副本）
+
+## 注入 1：--iris-text-label-size 改为 10px（T1 下限 11px）
+```
+失败 1
+  [T1] --iris-text-label-size=10px 低于 11px 下限
+exit=1
+```
+
+## 注入 2：--iris-review-pending-fill 指向 --iris-green-500（A2 跨轴撞色）
+```
+失败 1
+  [A2] light：review 与 status 在 fill 上解析到同一原始值 #22c55e（--iris-review-pending-fill / --iris-status-success-fill）——语义轴不得互相顶替
+exit=1
+```
+
+## 注入 3：删除 html.dark 的 --iris-canvas 覆盖（D2 主题完备）
+```
+失败 1
+  [D2] 暗色主题缺少必需的覆盖 --iris-canvas
+exit=1
+```
+
+## 注入 4：--iris-brand-primary ↔ --iris-brand-primary-strong 成环（C1）
+```
+失败 1
+  [C1] 令牌依赖成环：--iris-brand-primary → --iris-brand-primary-strong → --iris-brand-primary
+exit=1
+```
+
+## 阴性对照：恢复原文件
+```
+
+PASS：S1/N1/R1/C1/D1/D2/A2/G1/G2/T1/W1/B1/L1/A1 全部通过（0 项跳过）
+exit=0
+```
+## 注入 5：--iris-text-tertiary 由 n-650 改为 n-400（正文对比度应跌破 4.5）
+```
+用例 513 · 通过 485 · 失败 17 · advisory 失败 11 · 未解析 0
+  light: 176 对，失败 13
+```
+（阴性对照：恢复原文件后 513 对、0 失败，见 rerun/contrast-summary.json；完整输出见 contrast-negative-control.log）

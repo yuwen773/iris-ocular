@@ -1,0 +1,213 @@
+
+> web@1.1.0 build
+> tsc -b && vite build
+
+[36mvite v8.3.6 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 4127 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                   3.00 kB │ gzip:   1.44 kB
+dist/assets/manrope-vietnamese-wght-normal-usUDDRr7.woff2         8.52 kB
+dist/assets/mira-EZSnA59i.webp                                    9.00 kB
+dist/assets/luma-CdIkNb3-.webp                                    9.17 kB
+dist/assets/manrope-greek-wght-normal-DL7QRZyv.woff2              9.44 kB
+dist/assets/atlas-D_kDU8q9.webp                                   9.65 kB
+dist/assets/vera-BVKUI3q1.webp                                    9.70 kB
+dist/assets/noto-sans-sc-21-wght-normal-D0x9-yBt.woff2           11.27 kB
+dist/assets/ibm-plex-mono-latin-400-normal-CvHOgSBP.woff         13.14 kB
+dist/assets/ibm-plex-mono-latin-500-normal-CB9ihrfo.woff         13.15 kB
+dist/assets/ibm-plex-mono-latin-600-normal-DWFSQ4vo.woff         13.20 kB
+dist/assets/manrope-cyrillic-wght-normal-Dvxsihut.woff2          14.50 kB
+dist/assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2        14.70 kB
+dist/assets/ibm-plex-mono-latin-500-normal-DSY6xOcd.woff2        14.88 kB
+dist/assets/manrope-latin-ext-wght-normal-Ch3YOpNY.woff2         15.12 kB
+dist/assets/ibm-plex-mono-latin-600-normal-BgSNZQsw.woff2        15.62 kB
+dist/assets/instrument-serif-latin-400-normal-BVbkICAY.woff      18.33 kB
+dist/assets/instrument-serif-latin-400-normal-DnYpCC2O.woff2     21.03 kB
+dist/assets/manrope-latin-wght-normal-DHIcAJRg.woff2             24.83 kB
+dist/assets/noto-sans-sc-latin-wght-normal-DDW8mKAR.woff2        24.88 kB
+dist/assets/noto-serif-sc-21-wght-normal-BWgIT3u9.woff2          26.04 kB
+dist/assets/noto-serif-sc-latin-wght-normal-CynOf1RS.woff2       32.96 kB
+dist/assets/noto-sans-sc-60-wght-normal-B7QOYsXJ.woff2           41.30 kB
+dist/assets/noto-sans-sc-53-wght-normal-CwyWNT6x.woff2           43.28 kB
+dist/assets/noto-sans-sc-118-wght-normal-xhBB7f6V.woff2          45.99 kB
+dist/assets/noto-sans-sc-43-wght-normal-o-T53XXV.woff2           46.48 kB
+dist/assets/noto-sans-sc-27-wght-normal-COFdrquJ.woff2           47.32 kB
+dist/assets/noto-sans-sc-28-wght-normal-DMgdNu1o.woff2           50.01 kB
+dist/assets/noto-sans-sc-26-wght-normal-C0sF2Z2f.woff2           50.74 kB
+dist/assets/noto-sans-sc-54-wght-normal-DM0nRe18.woff2           51.81 kB
+dist/assets/noto-sans-sc-117-wght-normal-siZzFqgK.woff2          52.22 kB
+dist/assets/noto-sans-sc-116-wght-normal-B4HVAfHo.woff2          52.79 kB
+dist/assets/noto-sans-sc-37-wght-normal-WCZ2zfEe.woff2           53.35 kB
+dist/assets/noto-serif-sc-53-wght-normal-CVEOz2md.woff2          53.85 kB
+dist/assets/noto-sans-sc-69-wght-normal-Ctrv1EqA.woff2           55.52 kB
+dist/assets/noto-sans-sc-115-wght-normal-BWy07H14.woff2          56.26 kB
+dist/assets/noto-sans-sc-112-wght-normal-BcFuP3w6.woff2          57.46 kB
+dist/assets/noto-sans-sc-58-wght-normal-CflMKARZ.woff2           57.46 kB
+dist/assets/noto-sans-sc-114-wght-normal-CO_5Xo-i.woff2          57.74 kB
+dist/assets/noto-sans-sc-101-wght-normal-CPkZHnw0.woff2          58.02 kB
+dist/assets/noto-serif-sc-118-wght-normal-DxZkDLxk.woff2         58.22 kB
+dist/assets/noto-serif-sc-43-wght-normal-C2AfGZIw.woff2          58.34 kB
+dist/assets/noto-sans-sc-113-wght-normal-Dk932kmj.woff2          58.42 kB
+dist/assets/noto-sans-sc-109-wght-normal-Dsp-De_0.woff2          60.20 kB
+dist/assets/noto-sans-sc-102-wght-normal-gzIulUH6.woff2          60.51 kB
+dist/assets/noto-sans-sc-107-wght-normal-D7fvVprN.woff2          60.82 kB
+dist/assets/noto-sans-sc-110-wght-normal-DE_6NUrb.woff2          61.18 kB
+dist/assets/noto-serif-sc-60-wght-normal-DAKYpn8o.woff2          61.37 kB
+dist/assets/noto-sans-sc-104-wght-normal-B3QMglgE.woff2          61.40 kB
+dist/assets/noto-sans-sc-105-wght-normal-xXh_OMfk.woff2          61.61 kB
+dist/assets/noto-sans-sc-111-wght-normal-C4S-TlTn.woff2          62.40 kB
+dist/assets/noto-sans-sc-106-wght-normal-B9n3jMjP.woff2          62.44 kB
+dist/assets/noto-sans-sc-103-wght-normal-CJfSBxFo.woff2          63.73 kB
+dist/assets/noto-sans-sc-108-wght-normal-J0_LhxVo.woff2          64.34 kB
+dist/assets/noto-sans-sc-100-wght-normal-DluiXYzi.woff2          64.37 kB
+dist/assets/noto-serif-sc-27-wght-normal-B9lzzaTa.woff2          64.66 kB
+dist/assets/noto-serif-sc-117-wght-normal-Bqk8ynpC.woff2         66.65 kB
+dist/assets/noto-serif-sc-116-wght-normal-jvQETSjD.woff2         67.30 kB
+dist/assets/noto-serif-sc-37-wght-normal-LC1yyc7m.woff2          67.82 kB
+dist/assets/noto-serif-sc-28-wght-normal-DpNoKRQu.woff2          67.93 kB
+dist/assets/noto-serif-sc-54-wght-normal-DPWdAwq4.woff2          69.31 kB
+dist/assets/noto-serif-sc-26-wght-normal-CUJJnivC.woff2          71.35 kB
+dist/assets/noto-serif-sc-115-wght-normal-DeHFJEcQ.woff2         72.50 kB
+dist/assets/noto-serif-sc-69-wght-normal-CYLESW-L.woff2          73.58 kB
+dist/assets/noto-serif-sc-114-wght-normal-rN6TP-iN.woff2         74.74 kB
+dist/assets/noto-serif-sc-113-wght-normal-DyuoesZ9.woff2         75.87 kB
+dist/assets/noto-serif-sc-112-wght-normal-MAZT2qqq.woff2         75.99 kB
+dist/assets/noto-sans-sc-119-wght-normal-Ck_g2FGz.woff2          76.32 kB
+dist/assets/noto-serif-sc-101-wght-normal-D4leHYe5.woff2         77.78 kB
+dist/assets/noto-serif-sc-109-wght-normal-C2E3CL5Z.woff2         79.04 kB
+dist/assets/noto-serif-sc-110-wght-normal-BIfR76rH.woff2         79.54 kB
+dist/assets/noto-serif-sc-102-wght-normal-DaB8ctDw.woff2         79.68 kB
+dist/assets/noto-serif-sc-107-wght-normal-ytdOPBny.woff2         79.80 kB
+dist/assets/noto-serif-sc-104-wght-normal-DMBVgoWu.woff2         81.04 kB
+dist/assets/noto-serif-sc-111-wght-normal-DOsFafg3.woff2         81.14 kB
+dist/assets/noto-serif-sc-105-wght-normal-BgSod39R.woff2         81.51 kB
+dist/assets/noto-serif-sc-106-wght-normal-BiXwOyn5.woff2         81.65 kB
+dist/assets/noto-serif-sc-58-wght-normal-kpJ7mHnK.woff2          82.55 kB
+dist/assets/noto-serif-sc-108-wght-normal-BmakWj8P.woff2         83.48 kB
+dist/assets/noto-serif-sc-103-wght-normal-BnNqUpIy.woff2         84.08 kB
+dist/assets/noto-serif-sc-100-wght-normal-ByBOhv3z.woff2         84.69 kB
+dist/assets/noto-serif-sc-119-wght-normal-ihm0qo8T.woff2        104.96 kB
+dist/assets/AgentComposer-C8AUwuCF.css                            0.19 kB │ gzip:   0.14 kB
+dist/assets/TargetCursor-DT8MMrC4.css                             0.83 kB │ gzip:   0.37 kB
+dist/assets/AgentScreenDeck-Cp1mnLJ_.css                          1.45 kB │ gzip:   0.56 kB
+dist/assets/AdminFeedbackPage-wEICv_l4.css                        3.69 kB │ gzip:   1.03 kB
+dist/assets/AdminNewsEditPage-CMnWNFMp.css                        4.10 kB │ gzip:   1.07 kB
+dist/assets/FeedbackPage-7MzFYBlK.css                             5.77 kB │ gzip:   1.49 kB
+dist/assets/HeroFusion-C3uBgZNf.css                               5.87 kB │ gzip:   1.34 kB
+dist/assets/admin-news-workbench-BEjPBbLH.css                     6.23 kB │ gzip:   1.38 kB
+dist/assets/DiagnosisPage-CuE5tDkI.css                            6.44 kB │ gzip:   1.74 kB
+dist/assets/ClinicalContent-C-diiT57.css                          6.49 kB │ gzip:   1.77 kB
+dist/assets/redirect-DYZFqHMx.css                                 7.82 kB │ gzip:   2.18 kB
+dist/assets/ScrollExpand-aEYKdYbW.css                             8.15 kB │ gzip:   2.19 kB
+dist/assets/AdminKnowledgePage-bfKDfn3S.css                       9.62 kB │ gzip:   2.12 kB
+dist/assets/admin-polish-ledger-DDltoobn.css                      9.74 kB │ gzip:   2.07 kB
+dist/assets/AdminDataAnalysisPage-ODnwoUbZ.css                   11.96 kB │ gzip:   2.36 kB
+dist/assets/records-CYNJ32bq.css                                 12.55 kB │ gzip:   2.77 kB
+dist/assets/news-BcTlsesF.css                                    13.38 kB │ gzip:   3.10 kB
+dist/assets/CollaborationPage-B4QJIbhn.css                       14.77 kB │ gzip:   3.21 kB
+dist/assets/admin-polish-cms-_ef4zZ4r.css                        16.62 kB │ gzip:   2.89 kB
+dist/assets/AgentPage-CqzhxMCN.css                               39.01 kB │ gzip:   6.69 kB
+dist/assets/NewsMarkdownEditor-B1q3btqd.css                      40.60 kB │ gzip:   6.19 kB
+dist/assets/AdminLayout-CYsLI9so.css                            105.60 kB │ gzip:  15.04 kB
+dist/assets/index-BqpjWdWz.css                                  230.64 kB │ gzip:  60.27 kB
+dist/assets/ClinicalContent-cxuNH5cM.js                           0.05 kB │ gzip:   0.07 kB
+dist/assets/check-fFQZyyyl.js                                     0.16 kB │ gzip:   0.16 kB
+dist/assets/chevron-right-KzdZ6pGc.js                             0.17 kB │ gzip:   0.16 kB
+dist/assets/menu-BwGuwZzb.js                                      0.22 kB │ gzip:   0.18 kB
+dist/assets/rotate-ccw-9uv46GQm.js                                0.24 kB │ gzip:   0.21 kB
+dist/assets/agentDraft-KWvlLznz.js                                0.25 kB │ gzip:   0.15 kB
+dist/assets/upload-Z6-T0nGF.js                                    0.27 kB │ gzip:   0.21 kB
+dist/assets/paperclip-DCeYF73f.js                                 0.27 kB │ gzip:   0.22 kB
+dist/assets/useFormSubmit-SVylPhH1.js                             0.27 kB │ gzip:   0.21 kB
+dist/assets/external-link-D6RAbkrK.js                             0.29 kB │ gzip:   0.22 kB
+dist/assets/ellipsis-DCtJzClY.js                                  0.29 kB │ gzip:   0.21 kB
+dist/assets/eye-DkfbPgQQ.js                                       0.29 kB │ gzip:   0.22 kB
+dist/assets/chart-column-BsWabcY_.js                              0.31 kB │ gzip:   0.23 kB
+dist/assets/pencil-CvfBhLYW.js                                    0.31 kB │ gzip:   0.24 kB
+dist/assets/send-Bzl1im2C.js                                      0.33 kB │ gzip:   0.25 kB
+dist/assets/users-B2qVml0q.js                                     0.34 kB │ gzip:   0.24 kB
+dist/assets/refresh-cw-F2cV4Ikd.js                                0.36 kB │ gzip:   0.25 kB
+dist/assets/message-square-text-Q_XJCp01.js                       0.38 kB │ gzip:   0.27 kB
+dist/assets/trash-Dxy9C9CN.js                                     0.38 kB │ gzip:   0.25 kB
+dist/assets/image-plus-DPQY-puL.js                                0.40 kB │ gzip:   0.28 kB
+dist/assets/EmptyFrame-Ke444d_f.js                                0.41 kB │ gzip:   0.25 kB
+dist/assets/file-text-C-YKfTFZ.js                                 0.42 kB │ gzip:   0.27 kB
+dist/assets/layers-BDevy7cQ.js                                    0.48 kB │ gzip:   0.27 kB
+dist/assets/FaultPanel-BgWZYs9G.js                                0.48 kB │ gzip:   0.36 kB
+dist/assets/ConfidenceCell-DwBBtb0s.js                            0.51 kB │ gzip:   0.32 kB
+dist/assets/DisclaimerBar-Bya2R4g9.js                             0.57 kB │ gzip:   0.40 kB
+dist/assets/sparkles-CevN-h-7.js                                  0.67 kB │ gzip:   0.36 kB
+dist/assets/Modal-DQJPrCh1.js                                     0.73 kB │ gzip:   0.38 kB
+dist/assets/Drawer-bWXWXEQe.js                                    0.74 kB │ gzip:   0.41 kB
+dist/assets/DoctorReviewsPage-CadvbViO.js                         0.82 kB │ gzip:   0.56 kB
+dist/assets/IrisFormAlert-BaaKE1H8.js                             0.87 kB │ gzip:   0.49 kB
+dist/assets/AdminPageHead-GOd2Jvft.js                             0.87 kB │ gzip:   0.34 kB
+dist/assets/rolldown-runtime-BCiCTKAo.js                          1.30 kB │ gzip:   0.71 kB
+dist/assets/news-BcZGushd.js                                      1.45 kB │ gzip:   0.78 kB
+dist/assets/BatchBar-DFxTExiv.js                                  1.50 kB │ gzip:   0.73 kB
+dist/assets/useListWorkspace--P8QH64a.js                          1.61 kB │ gzip:   0.75 kB
+dist/assets/records-y_ycF1sO.js                                   1.89 kB │ gzip:   0.99 kB
+dist/assets/userFeedbackDomain-BAZc-34S.js                        1.95 kB │ gzip:   1.12 kB
+dist/assets/time-CP_ib8ag.js                                      1.99 kB │ gzip:   0.87 kB
+dist/assets/theme-provider-CtO1hW3z.js                            2.43 kB │ gzip:   1.16 kB
+dist/assets/esm-C2NEnfh_.js                                       2.44 kB │ gzip:   1.27 kB
+dist/assets/NewsDetailPage-keuHSaSm.js                            2.98 kB │ gzip:   1.35 kB
+dist/assets/RecordDetailPage-CjJ_egD6.js                          3.08 kB │ gzip:   1.48 kB
+dist/assets/createLucideIcon-D2DvvoJo.js                          3.13 kB │ gzip:   1.50 kB
+dist/assets/adminDomain-0g_ut1gU.js                               3.44 kB │ gzip:   1.38 kB
+dist/assets/NewsCard-DaLe7Cq1.js                                  3.50 kB │ gzip:   1.46 kB
+dist/assets/LoginPage-CQ7RzAyp.js                                 3.52 kB │ gzip:   1.59 kB
+dist/assets/RegisterPage-D2SN9mET.js                              3.84 kB │ gzip:   1.57 kB
+dist/assets/react-dom-CNxqOzA3.js                                 3.90 kB │ gzip:   1.42 kB
+dist/assets/NewsArticleView-dDk7savt.js                           3.96 kB │ gzip:   1.88 kB
+dist/assets/ScrollExpand-Cc629oTX.js                              4.89 kB │ gzip:   1.97 kB
+dist/assets/NewsPage-BBHoIixl.js                                  5.99 kB │ gzip:   2.54 kB
+dist/assets/AdminGate-JZMk-bER.js                                 6.00 kB │ gzip:   2.13 kB
+dist/assets/diagnosisTaskApi-CDvtJBA1.js                          6.43 kB │ gzip:   2.62 kB
+dist/assets/TargetCursor-BY4kzBea.js                              7.07 kB │ gzip:   3.04 kB
+dist/assets/AdminLayout-D1rdu6i3.js                               7.69 kB │ gzip:   2.71 kB
+dist/assets/CollaborationPage-BOIsmcpt.js                         7.88 kB │ gzip:   3.01 kB
+dist/assets/NotificationsPage-Bj5dDBlG.js                         7.97 kB │ gzip:   3.17 kB
+dist/assets/RecordsPage-CNpkXwcp.js                               8.21 kB │ gzip:   3.06 kB
+dist/assets/jsx-runtime-BjLx7v8f.js                               8.24 kB │ gzip:   3.11 kB
+dist/assets/adminApi-CrPqN0RC.js                                  8.51 kB │ gzip:   2.60 kB
+dist/assets/ProfilePage-DxHwsYjM.js                               8.82 kB │ gzip:   3.33 kB
+dist/assets/api-B3SFrhsT.js                                       8.96 kB │ gzip:   3.67 kB
+dist/assets/with-selector-CZiB39Cz.js                             9.58 kB │ gzip:   3.51 kB
+dist/assets/FeedbackPage-BRazZG4v.js                             11.98 kB │ gzip:   4.17 kB
+dist/assets/DiagnosisPage-BF9bgdRj.js                            12.10 kB │ gzip:   4.81 kB
+dist/assets/session-BfaizV13.js                                  12.22 kB │ gzip:   3.92 kB
+dist/assets/AdminFeedbackPage-BpXhpy1Q.js                        13.43 kB │ gzip:   4.49 kB
+dist/assets/AdminNewsPage-DbnZ7FP-.js                            14.68 kB │ gzip:   5.34 kB
+dist/assets/redirect-D4xnTNXr.js                                 16.31 kB │ gzip:   6.47 kB
+dist/assets/AdminUsersPage-CJtXCZdJ.js                           16.36 kB │ gzip:   4.63 kB
+dist/assets/queryKeys-D8Zg0adI.js                                17.44 kB │ gzip:   5.87 kB
+dist/assets/AdminDiagnosisPage-DbIuy7lQ.js                       18.34 kB │ gzip:   6.20 kB
+dist/assets/AgentScreenDeck-DmSKcQmQ.js                          18.56 kB │ gzip:   7.23 kB
+dist/assets/AdminNewsEditPage-lSW0n6bp.js                        21.45 kB │ gzip:   7.67 kB
+dist/assets/AgentComposer-DPgDeK1m.js                            22.14 kB │ gzip:   9.08 kB
+dist/assets/HeroFusion-CfgQXyBe.js                               25.62 kB │ gzip:   9.26 kB
+dist/assets/AdminKnowledgePage-BNFyCCCU.js                       31.12 kB │ gzip:   9.96 kB
+dist/assets/DataTable-C6mQS3qj.js                                37.83 kB │ gzip:  12.11 kB
+dist/assets/chunk-6KYCQHYJ-DoHbJvzV.js                           39.09 kB │ gzip:  14.00 kB
+dist/assets/AdminDataAnalysisPage-C2NfjYmV.js                    46.63 kB │ gzip:  12.22 kB
+dist/assets/AdminDashboardPage-ChKZJn9J.js                       49.21 kB │ gzip:  14.53 kB
+dist/assets/useScrollLock-KWcDc_W-.js                            53.03 kB │ gzip:  18.54 kB
+dist/assets/AgentPage-DQo4BAF0.js                                70.65 kB │ gzip:  22.55 kB
+dist/assets/menu-mDFA0uuv.js                                     81.54 kB │ gzip:  28.56 kB
+dist/assets/AdminNewsWorkbenchPage-BieDKlEp.js                   82.30 kB │ gzip:  19.00 kB
+dist/assets/markdown-Csdl2oTM.js                                219.55 kB │ gzip:  82.55 kB
+dist/assets/index-Byv_5jXN.js                                   299.19 kB │ gzip:  93.97 kB
+dist/assets/lib-Hn3F9zJl.js                                     308.10 kB │ gzip:  95.12 kB
+dist/assets/ChartFrame-BW3L7J7H.js                              372.64 kB │ gzip: 107.41 kB
+dist/assets/NewsMarkdownEditor-Bq0EaEET.js                    1,075.13 kB │ gzip: 362.62 kB
+
+[32m✓ built in 1.44s[39m
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m

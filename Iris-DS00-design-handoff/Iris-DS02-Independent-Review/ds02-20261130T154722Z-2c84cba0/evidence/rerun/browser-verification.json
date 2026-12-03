@@ -1,0 +1,538 @@
+{
+  "generatedAt": "2026-11-30T17:32:32.075Z",
+  "page": "file:///C:/Users/yuwen/AppData/Local/Temp/ds02-review-1796059862/DS02/candidate/index.html",
+  "chrome": "C:/Users/yuwen/AppData/Local/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe",
+  "passed": 85,
+  "failed": 0,
+  "results": [
+    {
+      "name": "[light] utility bg-canvas = --bg",
+      "ok": true,
+      "expected": "rgb(242, 246, 252)",
+      "actual": "rgb(242, 246, 252)"
+    },
+    {
+      "name": "[light] utility text-ink = --fg",
+      "ok": true,
+      "expected": "rgb(28, 39, 64)",
+      "actual": "rgb(28, 39, 64)"
+    },
+    {
+      "name": "[light] utility text-status-success = status ink",
+      "ok": true,
+      "expected": "rgb(22, 101, 52)",
+      "actual": "rgb(22, 101, 52)"
+    },
+    {
+      "name": "[light] surface 面板 = --surface",
+      "ok": true,
+      "expected": "rgb(255, 255, 255)",
+      "actual": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "[light] 主按钮 = --iris-button-primary-bg",
+      "ok": true,
+      "expected": "rgb(40, 90, 197)",
+      "actual": "rgb(40, 90, 197)"
+    },
+    {
+      "name": "[light] canvas 块 = --bg",
+      "ok": true,
+      "expected": "rgb(242, 246, 252)",
+      "actual": "rgb(242, 246, 252)"
+    },
+    {
+      "name": "[light] 管理端画布 = --admin-canvas",
+      "ok": true,
+      "expected": "rgb(244, 241, 250)",
+      "actual": "rgb(244, 241, 250)"
+    },
+    {
+      "name": "[light] 管理端按钮 = --admin-primary",
+      "ok": true,
+      "expected": "rgb(109, 40, 217)",
+      "actual": "rgb(109, 40, 217)"
+    },
+    {
+      "name": "[light] 纸面 = 固定白纸",
+      "ok": true,
+      "expected": "rgb(255, 255, 255)",
+      "actual": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "[light] 暗房里的纸仍是白纸",
+      "ok": true,
+      "expected": "rgb(255, 255, 255)",
+      "actual": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "[light] 暗房里的纸字 = 纸面墨",
+      "ok": true,
+      "expected": "rgb(20, 23, 26)",
+      "actual": "rgb(20, 23, 26)"
+    },
+    {
+      "name": "[light] H1 字号 32px",
+      "ok": true,
+      "expected": "32px",
+      "actual": "32px"
+    },
+    {
+      "name": "[light] rounded-card = 12px",
+      "ok": true,
+      "expected": "12px",
+      "actual": "12px"
+    },
+    {
+      "name": "[light] shadow-s1 生效",
+      "ok": true,
+      "expected": "非 none",
+      "actual": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(16, 26, 43, 0.06) 0px 1px 2px 0px, rgba(16, 26, 43, 0.05) 0px 1px 3px 0px"
+    },
+    {
+      "name": "[light] M0 无模糊",
+      "ok": true,
+      "expected": "none",
+      "actual": "none"
+    },
+    {
+      "name": "[light] M1 有模糊",
+      "ok": true,
+      "expected": "blur(…)",
+      "actual": "blur(12px)"
+    },
+    {
+      "name": "[light] M1 回退无模糊",
+      "ok": true,
+      "expected": "none",
+      "actual": "none"
+    },
+    {
+      "name": "[light] M3 有模糊",
+      "ok": true,
+      "expected": "blur(…)",
+      "actual": "blur(24px)"
+    },
+    {
+      "name": "[light] 暗面板 = 面板内 --bg",
+      "ok": true,
+      "expected": "rgb(15, 26, 43)",
+      "actual": "rgb(15, 26, 43)"
+    },
+    {
+      "name": "[light] 纸面文字 = --iris-paper-ink",
+      "ok": true,
+      "expected": "rgb(20, 23, 26)",
+      "actual": "rgb(20, 23, 26)"
+    },
+    {
+      "name": "[light] M1 有内高光",
+      "ok": true,
+      "expected": "含 inset",
+      "actual": "rgba(255, 255, 255, 0.5) 0px 1px 0px 0px inset"
+    },
+    {
+      "name": "[light] 导航当前项 = 品牌实色",
+      "ok": true,
+      "expected": "rgb(40, 90, 197)",
+      "actual": "rgb(40, 90, 197)"
+    },
+    {
+      "name": "[light] 复核/系统/证据轴不共用颜色",
+      "ok": true,
+      "expected": "等待复核 ≠ 重试中",
+      "actual": "rgba(91, 106, 168, 0.12) / rgba(245, 158, 11, 0.14)"
+    },
+    {
+      "name": "[light] 已复核 ≠ 已完成",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgb(74, 88, 144) / rgba(34, 197, 94, 0.12)"
+    },
+    {
+      "name": "[light] 证据已归档 ≠ 已取消",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgba(34, 211, 238, 0.12) / rgba(184, 201, 228, 0.2)"
+    },
+    {
+      "name": "[light] AI 身份 ≠ 仅 AI 结论",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgba(139, 92, 246, 0.1) / rgba(142, 164, 196, 0.16)"
+    },
+    {
+      "name": "[light] 拒识 ≠ 失败",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgba(79, 122, 128, 0.12) / rgba(239, 68, 68, 0.12)"
+    },
+    {
+      "name": "[light] 置信环 24 格刻度",
+      "ok": true,
+      "expected": 24,
+      "actual": 24
+    },
+    {
+      "name": "[light] 概率尺首位 = 信号橙",
+      "ok": true,
+      "expected": "rgb(217, 84, 31)",
+      "actual": "rgb(217, 84, 31)"
+    },
+    {
+      "name": "[light] RiskTag 等宽字体",
+      "ok": true,
+      "expected": "mono",
+      "actual": "\"IBM Plex Mono\", \"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+    },
+    {
+      "name": "[light] 表格有示意说明",
+      "ok": true,
+      "expected": "含「示意」",
+      "actual": "示意数据，不含真实患者信息"
+    },
+    {
+      "name": "[light] 高程样本靠阴影表达",
+      "ok": true,
+      "expected": "非 inset 且有值",
+      "actual": "rgba(16, 26, 43, 0.18) 0px 8px 24px -12px, rgba(16, 26, 43, 0.08) 0px 2px 6px -2px"
+    },
+    {
+      "name": "[dark] utility bg-canvas = --bg",
+      "ok": true,
+      "expected": "rgb(11, 18, 32)",
+      "actual": "rgb(11, 18, 32)"
+    },
+    {
+      "name": "[dark] utility text-ink = --fg",
+      "ok": true,
+      "expected": "rgb(238, 244, 255)",
+      "actual": "rgb(238, 244, 255)"
+    },
+    {
+      "name": "[dark] utility text-status-success = status ink",
+      "ok": true,
+      "expected": "rgb(134, 239, 172)",
+      "actual": "rgb(134, 239, 172)"
+    },
+    {
+      "name": "[dark] surface 面板 = --surface",
+      "ok": true,
+      "expected": "rgb(23, 35, 54)",
+      "actual": "rgb(23, 35, 54)"
+    },
+    {
+      "name": "[dark] 主按钮 = --iris-button-primary-bg",
+      "ok": true,
+      "expected": "rgb(96, 165, 250)",
+      "actual": "rgb(96, 165, 250)"
+    },
+    {
+      "name": "[dark] canvas 块 = --bg",
+      "ok": true,
+      "expected": "rgb(11, 18, 32)",
+      "actual": "rgb(11, 18, 32)"
+    },
+    {
+      "name": "[dark] 管理端画布 = --admin-canvas",
+      "ok": true,
+      "expected": "rgb(18, 16, 28)",
+      "actual": "rgb(18, 16, 28)"
+    },
+    {
+      "name": "[dark] 管理端按钮 = --admin-primary",
+      "ok": true,
+      "expected": "rgb(179, 157, 251)",
+      "actual": "rgb(179, 157, 251)"
+    },
+    {
+      "name": "[dark] 纸面 = 固定白纸",
+      "ok": true,
+      "expected": "rgb(255, 255, 255)",
+      "actual": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "[dark] 暗房里的纸仍是白纸",
+      "ok": true,
+      "expected": "rgb(255, 255, 255)",
+      "actual": "rgb(255, 255, 255)"
+    },
+    {
+      "name": "[dark] 暗房里的纸字 = 纸面墨",
+      "ok": true,
+      "expected": "rgb(20, 23, 26)",
+      "actual": "rgb(20, 23, 26)"
+    },
+    {
+      "name": "[dark] H1 字号 32px",
+      "ok": true,
+      "expected": "32px",
+      "actual": "32px"
+    },
+    {
+      "name": "[dark] rounded-card = 12px",
+      "ok": true,
+      "expected": "12px",
+      "actual": "12px"
+    },
+    {
+      "name": "[dark] shadow-s1 生效",
+      "ok": true,
+      "expected": "非 none",
+      "actual": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.24) 0px 1px 2px 0px, rgba(0, 0, 0, 0.18) 0px 1px 3px 0px"
+    },
+    {
+      "name": "[dark] M0 无模糊",
+      "ok": true,
+      "expected": "none",
+      "actual": "none"
+    },
+    {
+      "name": "[dark] M1 有模糊",
+      "ok": true,
+      "expected": "blur(…)",
+      "actual": "blur(14px)"
+    },
+    {
+      "name": "[dark] M1 回退无模糊",
+      "ok": true,
+      "expected": "none",
+      "actual": "none"
+    },
+    {
+      "name": "[dark] M3 有模糊",
+      "ok": true,
+      "expected": "blur(…)",
+      "actual": "blur(26px)"
+    },
+    {
+      "name": "[dark] 暗面板 = 面板内 --bg",
+      "ok": true,
+      "expected": "rgb(15, 26, 43)",
+      "actual": "rgb(15, 26, 43)"
+    },
+    {
+      "name": "[dark] 纸面文字 = --iris-paper-ink",
+      "ok": true,
+      "expected": "rgb(20, 23, 26)",
+      "actual": "rgb(20, 23, 26)"
+    },
+    {
+      "name": "[dark] M1 有内高光",
+      "ok": true,
+      "expected": "含 inset",
+      "actual": "rgba(255, 255, 255, 0.06) 0px 1px 0px 0px inset"
+    },
+    {
+      "name": "[dark] 导航当前项 = 品牌实色",
+      "ok": true,
+      "expected": "rgb(96, 165, 250)",
+      "actual": "rgb(96, 165, 250)"
+    },
+    {
+      "name": "[dark] 复核/系统/证据轴不共用颜色",
+      "ok": true,
+      "expected": "等待复核 ≠ 重试中",
+      "actual": "rgba(91, 106, 168, 0.22) / rgba(245, 158, 11, 0.18)"
+    },
+    {
+      "name": "[dark] 已复核 ≠ 已完成",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgb(91, 106, 168) / rgba(34, 197, 94, 0.18)"
+    },
+    {
+      "name": "[dark] 证据已归档 ≠ 已取消",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgba(34, 211, 238, 0.18) / rgba(76, 107, 149, 0.24)"
+    },
+    {
+      "name": "[dark] AI 身份 ≠ 仅 AI 结论",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgba(139, 92, 246, 0.18) / rgba(127, 156, 196, 0.18)"
+    },
+    {
+      "name": "[dark] 拒识 ≠ 失败",
+      "ok": true,
+      "expected": "不同",
+      "actual": "rgba(79, 122, 128, 0.2) / rgba(239, 68, 68, 0.18)"
+    },
+    {
+      "name": "[dark] 置信环 24 格刻度",
+      "ok": true,
+      "expected": 24,
+      "actual": 24
+    },
+    {
+      "name": "[dark] 概率尺首位 = 信号橙",
+      "ok": true,
+      "expected": "rgb(239, 122, 69)",
+      "actual": "rgb(239, 122, 69)"
+    },
+    {
+      "name": "[dark] RiskTag 等宽字体",
+      "ok": true,
+      "expected": "mono",
+      "actual": "\"IBM Plex Mono\", \"JetBrains Mono\", ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+    },
+    {
+      "name": "[dark] 表格有示意说明",
+      "ok": true,
+      "expected": "含「示意」",
+      "actual": "示意数据，不含真实患者信息"
+    },
+    {
+      "name": "[dark] 高程样本有顶缘内高光",
+      "ok": true,
+      "expected": "含 inset",
+      "actual": "rgba(0, 0, 0, 0.5) 0px 10px 28px -14px, rgba(0, 0, 0, 0.3) 0px 2px 8px -2px, rgba(255, 255, 255, 0.2) 0px 1px 0px 0px inset"
+    },
+    {
+      "name": "[dark] canvas 与浅色不同",
+      "ok": true,
+      "expected": "≠ rgb(242, 246, 252)",
+      "actual": "rgb(11, 18, 32)"
+    },
+    {
+      "name": "[a11y] Tab 后焦点环可见",
+      "ok": true,
+      "expected": "solid 2px",
+      "actual": "{\"tag\":\"BUTTON\",\"cls\":\"pv-btn pv-btn--secondary\",\"outlineStyle\":\"solid\",\"outlineWidth\":\"2px\",\"outlineColor\":\"rgb(40, 90, 197)\",\"ring\":\"rgb(40, 90, 197)\"}"
+    },
+    {
+      "name": "[a11y] 焦点环颜色 = --iris-focus-ring",
+      "ok": true,
+      "expected": "rgb(40, 90, 197)",
+      "actual": "rgb(40, 90, 197)"
+    },
+    {
+      "name": "[390px] 触控目标存在",
+      "ok": true,
+      "expected": ">0",
+      "actual": 28
+    },
+    {
+      "name": "[390px] 触控目标 ≥44",
+      "ok": true,
+      "expected": "全部 ≥44",
+      "actual": "44px / []"
+    },
+    {
+      "name": "[390px] 无横向溢出",
+      "ok": true,
+      "expected": "≤391",
+      "actual": 390
+    },
+    {
+      "name": "[768px] 触控目标存在",
+      "ok": true,
+      "expected": ">0",
+      "actual": 28
+    },
+    {
+      "name": "[768px] 触控目标 ≥44",
+      "ok": true,
+      "expected": "全部 ≥44",
+      "actual": "44px / []"
+    },
+    {
+      "name": "[768px] 无横向溢出",
+      "ok": true,
+      "expected": "≤769",
+      "actual": 768
+    },
+    {
+      "name": "[1440px] 触控目标存在",
+      "ok": true,
+      "expected": ">0",
+      "actual": 28
+    },
+    {
+      "name": "[1440px] 触控目标 ≥44",
+      "ok": true,
+      "expected": "全部 ≥44",
+      "actual": "44px / []"
+    },
+    {
+      "name": "[1440px] 无横向溢出",
+      "ok": true,
+      "expected": "≤1441",
+      "actual": 1440
+    },
+    {
+      "name": "[1920px] 触控目标存在",
+      "ok": true,
+      "expected": ">0",
+      "actual": 28
+    },
+    {
+      "name": "[1920px] 触控目标 ≥44",
+      "ok": true,
+      "expected": "全部 ≥44",
+      "actual": "44px / []"
+    },
+    {
+      "name": "[1920px] 无横向溢出",
+      "ok": true,
+      "expected": "≤1921",
+      "actual": 1920
+    },
+    {
+      "name": "[a11y] reduced-motion 过渡≈0",
+      "ok": true,
+      "expected": "≈0",
+      "actual": "1e-05s"
+    },
+    {
+      "name": "[390px] 浅/暗布局盒一致",
+      "ok": true,
+      "expected": "无差异",
+      "actual": "[]"
+    },
+    {
+      "name": "[768px] 浅/暗布局盒一致",
+      "ok": true,
+      "expected": "无差异",
+      "actual": "[]"
+    },
+    {
+      "name": "[1440px] 浅/暗布局盒一致",
+      "ok": true,
+      "expected": "无差异",
+      "actual": "[]"
+    },
+    {
+      "name": "[1920px] 浅/暗布局盒一致",
+      "ok": true,
+      "expected": "无差异",
+      "actual": "[]"
+    },
+    {
+      "name": "[runtime] 页面无脚本错误",
+      "ok": true,
+      "expected": "无",
+      "actual": "[]"
+    }
+  ],
+  "layoutParity": [
+    {
+      "width": 390,
+      "diffs": []
+    },
+    {
+      "width": 768,
+      "diffs": []
+    },
+    {
+      "width": 1440,
+      "diffs": []
+    },
+    {
+      "width": 1920,
+      "diffs": []
+    }
+  ],
+  "ok": true
+}
