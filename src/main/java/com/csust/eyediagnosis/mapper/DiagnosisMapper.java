@@ -2,7 +2,6 @@ package com.csust.eyediagnosis.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.csust.eyediagnosis.model.entity.Diagnosis;
-import org.apache.ibatis.annotations.Select;
 
 /**
 * @author 钰玟
@@ -11,7 +10,4 @@ import org.apache.ibatis.annotations.Select;
 * @Entity com.csust.eyediagnosis.model.entity.Diagnosis
 */
 public interface DiagnosisMapper extends BaseMapper<Diagnosis> {
-
-    @Select("select id from t_diagnosis where url = #{imageUrl}")
-    Long selectIdByImageUrl(String imageUrl);
 }

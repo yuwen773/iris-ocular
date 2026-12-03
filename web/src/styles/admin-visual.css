@@ -325,17 +325,6 @@
   height: 6px;
 }
 
-/* 小倍数：病种名最长 9 字，窄格会折两行。标题统一预留两行高度、
-   头行顶对齐——否则只有折行的那一格把折线推低，六个小图错成两排。
-   不截字：截掉的「病变 / 变性」正是判断依据。 */
-.admin-shell .admin-viz__mini-head {
-  align-items: start;
-}
-
-.admin-shell .admin-viz__mini-title {
-  min-height: 2.5em;
-}
-
 .admin-shell .admin-viz__toggle {
   padding: 2px;
   background: var(--admin-surface-deep);
@@ -623,55 +612,6 @@ html.dark .admin-shell .feature-card__stats {
   margin-top: 10px;
   font-size: 11px;
   color: var(--admin-text-muted);
-}
-
-.admin-shell .admin-viz__legend--rows {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 0;
-  margin-top: 14px;
-}
-
-/* 状态行撑满卡体剩余高度：三行等高、分隔线贯穿，留白落在行内而不是卡底。 */
-.admin-shell .admin-viz__legend--rows .admin-viz__legend-item {
-  flex: 1 1 0;
-  min-height: 44px;
-  padding: 6px 0;
-  border-top: 1px solid var(--admin-line-soft);
-}
-
-.admin-shell .admin-viz__legend--rows .admin-viz__legend-item {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto auto;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 0;
-  border-top: 1px solid var(--admin-line-soft);
-}
-
-.admin-shell .admin-viz__legend--rows .admin-viz__legend-item:first-child {
-  border-top: 0;
-}
-
-.admin-shell .admin-viz__legend-name {
-  color: var(--admin-text-muted);
-}
-
-.admin-shell .admin-viz__legend-value {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  color: var(--admin-text);
-}
-
-.admin-shell .admin-viz__legend-share {
-  min-width: 46px;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: var(--admin-text-faint);
 }
 
 .admin-shell .admin-viz__swatch {

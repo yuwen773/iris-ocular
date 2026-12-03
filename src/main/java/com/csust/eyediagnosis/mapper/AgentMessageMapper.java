@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.csust.eyediagnosis.model.entity.AgentMessage;
 import org.apache.ibatis.annotations.*;
 
-import java.util.Date;
 import java.util.List;
 
 @Mapper
@@ -121,9 +120,4 @@ public interface AgentMessageMapper extends BaseMapper<AgentMessage> {
             "     OR u.selectedVariantId = m.variantId) " +
             "ORDER BY m.id DESC LIMIT 1")
     String selectLastVisibleContent(@Param("sessionId") String sessionId);
-
-    @Update("UPDATE t_agent_message SET isSummary = 1 " +
-            "WHERE sessionId = #{sessionId} AND createdTime < #{summaryTime}")
-    int markAsSummary(@Param("sessionId") String sessionId,
-                     @Param("summaryTime") Date summaryTime);
 }

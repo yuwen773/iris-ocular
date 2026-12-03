@@ -4,7 +4,6 @@ import com.csust.eyediagnosis.doctorreview.DoctorReviewService;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.patientdraft.DraftAgents;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -15,7 +14,6 @@ import java.util.List;
 public class PatientExplanationService {
     private final JdbcTemplate jdbc;
     private final DoctorReviewService reviews;
-    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     public PatientExplanationService(JdbcTemplate jdbc, DoctorReviewService reviews) {
         this.jdbc = jdbc; this.reviews = reviews;
