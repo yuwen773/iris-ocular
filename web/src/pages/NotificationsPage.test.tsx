@@ -119,7 +119,7 @@ describe("NotificationsPage 列表", () => {
     renderPage()
     await waitFor(() => expect(listMyNotifications).toHaveBeenCalled())
 
-    fireEvent.click(screen.getByRole("tab", { name: "全部" }))
+    fireEvent.click(screen.getByRole("button", { name: "全部", pressed: false }))
 
     await waitFor(() => {
       const lastCall = vi.mocked(listMyNotifications).mock.calls.at(-1)?.[0]
@@ -161,7 +161,7 @@ describe("NotificationsPage 列表", () => {
     renderPage()
     expect(await screen.findByText("没有未读通知")).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("tab", { name: "全部" }))
+    fireEvent.click(screen.getByRole("button", { name: "全部", pressed: false }))
     expect(await screen.findByText("还没有通知")).toBeTruthy()
   })
 

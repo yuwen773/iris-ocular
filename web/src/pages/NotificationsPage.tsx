@@ -178,11 +178,10 @@ export function NotificationsPage() {
           </div>
 
           <div className="notif__toolbar">
-            <div className="notif__tabs" role="tablist" aria-label="通知范围">
+            <div className="notif__tabs" role="group" aria-label="通知范围">
               <button
                 type="button"
-                role="tab"
-                aria-selected={tab === "unread"}
+                aria-pressed={tab === "unread"}
                 className="notif__tab"
                 onClick={() => switchTab("unread")}
               >
@@ -190,8 +189,7 @@ export function NotificationsPage() {
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={tab === "all"}
+                aria-pressed={tab === "all"}
                 className="notif__tab"
                 onClick={() => switchTab("all")}
               >

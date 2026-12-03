@@ -12,6 +12,8 @@ import {
   type FormEvent,
   type ReactElement,
 } from "react"
+import { Tabs } from "@base-ui/react/tabs"
+import { useManualTabStops } from "@/components/ui/useManualTabStops"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useParams } from "react-router-dom"
 import {
@@ -234,6 +236,7 @@ function NewsEditor(props: {
   const [contentDirty, setContentDirty] = useState(false)
 
   const [tab, setTab] = useState<"edit" | "preview">("edit")
+  const { listFocusProps, tabStopProps } = useManualTabStops(tab)
   /** 预览设备档位：桌面看整页留白，手机看 390px 下断点是否真的生效。 */
   const [device, setDevice] = useState<PreviewDevice>("desktop")
   /** 设备框的呈现状态：等比例缩放系数与缩放后的画布高度。
@@ -468,7 +471,9 @@ function NewsEditor(props: {
   return (
     <>
     <form className="admin-newsedit__form" onSubmit={onSubmit}>
-      <div
+      <Tabs.Root
+        value={tab}
+        onValueChange={setTab}
         className={`admin-newsedit__workspace${
           tab === "preview" ? " admin-newsedit__workspace--preview" : ""
         }`}
@@ -476,26 +481,24 @@ function NewsEditor(props: {
         <div className="admin-newsedit__main">
           {/* 工具行：编辑 / 预览 tab + 保存态 + 主保存。 */}
           <div className="admin-newsedit__topbar">
-            <div className="admin-newsedit__tabs" role="tablist" aria-label="编辑视图">
-              <button
+            <Tabs.List className="admin-newsedit__tabs" aria-label="编辑视图" {...listFocusProps}>
+              <Tabs.Tab
                 type="button"
-                role="tab"
-                aria-selected={tab === "edit"}
+                value="edit"
                 className="admin-newsedit__tab num"
-                onClick={() => setTab("edit")}
+                {...tabStopProps("edit")}
               >
                 编辑
-              </button>
-              <button
+              </Tabs.Tab>
+              <Tabs.Tab
                 type="button"
-                role="tab"
-                aria-selected={tab === "preview"}
+                value="preview"
                 className="admin-newsedit__tab num"
-                onClick={() => setTab("preview")}
+                {...tabStopProps("preview")}
               >
                 预览
-              </button>
-            </div>
+              </Tabs.Tab>
+            </Tabs.List>
 
             {/* 保存状态读数：色点 + 文字。这一处是全页唯一的保存状态读数，
                 右侧栏不再重复一份（重复的读数会让人以为有两个状态）。 */}
@@ -584,7 +587,7 @@ function NewsEditor(props: {
                 {contentLength} 字符 · 摘要取前 30 字符
               </span>
             </div>
-            {tab === "edit" ? (
+            <Tabs.Panel value="edit">
               <Suspense
                 fallback={
                   <div
@@ -603,8 +606,8 @@ function NewsEditor(props: {
                   }}
                 />
               </Suspense>
-            ) : (
-              <div className="admin-newsedit__preview">
+            </Tabs.Panel>
+            <Tabs.Panel value="preview" className="admin-newsedit__preview">
                 <div className="admin-newsedit__preview-bar">
                   <p className="admin-newsedit__preview-note num">
                     {/* 拼成一段字符串：JSX 换行会被折叠成空格，渲染出「； 」这种断句。 */}
@@ -710,8 +713,7 @@ function NewsEditor(props: {
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+            </Tabs.Panel>
             <p className="admin-newsedit__editor-hint">
               <span>Markdown · 支持标题 / 粗斜体 / 链接 / 列表 / 引用 / 代码块</span>
               <span>Ctrl+Z 撤销 · Ctrl+Shift+Z 重做</span>
@@ -884,7 +886,7 @@ function NewsEditor(props: {
 
           <p className="admin-newsedit__footer num">{SUMMARY_HINT}</p>
         </aside>
-      </div>
+      </Tabs.Root>
     </form>
 
     <Drawer

@@ -258,8 +258,8 @@
 }
 
 .admin-doc__pane-note {
-  font-size: 11px;
-  color: var(--admin-text-faint);
+  font-size: 12px;
+  color: var(--admin-text-muted);
 }
 
 .admin-doc__pane-body {

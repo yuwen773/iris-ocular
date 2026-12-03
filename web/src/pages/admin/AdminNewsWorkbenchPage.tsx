@@ -1,6 +1,7 @@
 import "@/styles/admin-news-workbench.css"
 
 import { useState, type FormEvent, type ReactElement } from "react"
+import { Tabs } from "@base-ui/react/tabs"
 import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Layers, Plus, RefreshCw, ShieldCheck, Sparkles } from "lucide-react"
@@ -11,6 +12,7 @@ import { DataTable, type Column } from "@/components/admin/DataTable"
 import { Drawer } from "@/components/admin/Drawer"
 import { Modal } from "@/components/admin/Modal"
 import { StatTile } from "@/components/admin/StatTile"
+import { useManualTabStops } from "@/components/ui/useManualTabStops"
 import { RiskTag } from "@/components/RiskTag"
 import { FaultNote } from "@/components/fault"
 import { createNewsFromCandidate } from "@/lib/adminApi"
@@ -128,6 +130,7 @@ function readTab(value: string | null): WorkbenchTab {
 export function AdminNewsWorkbenchPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = readTab(searchParams.get("tab"))
+  const { listFocusProps, tabStopProps } = useManualTabStops(activeTab)
   const queryClient = useQueryClient()
 
   const [actionError, setActionError] = useState<ErrorDetail | null>(null)
@@ -1080,7 +1083,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
   const detailFault = candidateDetailQuery.error ? describeError(candidateDetailQuery.error) : null
 
   return (
-    <div className="admin-workbench">
+    <Tabs.Root className="admin-workbench" value={activeTab} onValueChange={switchTab}>
       <AdminPageHead
         code="08"
         title="资讯引擎工作台"
@@ -1215,24 +1218,21 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       {actionNote ? <p className="admin-workbench__note num">{actionNote}</p> : null}
 
       <div className="admin-workbench__tabsrow">
-        <div className="admin-workbench__tabs" role="tablist" aria-label="资讯引擎工作台视图">
+        <Tabs.List className="admin-workbench__tabs" aria-label="资讯引擎工作台视图" {...listFocusProps}>
           {TABS.map((tab) => (
-            <button
+            <Tabs.Tab
               key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.key}
+              value={tab.key}
               className="admin-workbench__tab"
-              onClick={() => switchTab(tab.key)}
+              {...tabStopProps(tab.key)}
             >
               {tab.label}
-            </button>
+            </Tabs.Tab>
           ))}
-        </div>
+        </Tabs.List>
       </div>
 
-      {activeTab === "candidates" ? (
-        <>
+      <Tabs.Panel value="candidates" className="admin-workbench__panel">
           <div className="admin-workbench__toolbar">
             <div className="admin-workbench__filters">
               <select
@@ -1290,11 +1290,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             }}
             onPageChange={setCandPage}
           />
-        </>
-      ) : null}
+      </Tabs.Panel>
 
-      {activeTab === "curation" ? (
-        <>
+      <Tabs.Panel value="curation" className="admin-workbench__panel">
           {!overview?.curationEnabled ? (
             <p className="admin-workbench__note">
               在线精选当前关闭（eye-diagnosis.news-curation.enabled=false）。“运行 AI 精选”按钮不可用；
@@ -1451,11 +1449,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             }}
             onPageChange={setCurPage}
           />
-        </>
-      ) : null}
+      </Tabs.Panel>
 
-      {activeTab === "tasks" ? (
-        <>
+      <Tabs.Panel value="tasks" className="admin-workbench__panel">
           <div className="admin-workbench__toolbar">
             <div className="admin-workbench__filters">
               <select
@@ -1521,12 +1517,10 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             }}
             onPageChange={setTaskPage}
           />
-        </>
-      ) : null}
+      </Tabs.Panel>
 
-      {activeTab === "sources" && <AdminNewsCollectionSchedule />}
-
-      {activeTab === "sources" ? (
+      <Tabs.Panel value="sources" className="admin-workbench__panel">
+        <AdminNewsCollectionSchedule />
         <section className="admin-workbench__sources" aria-label="信源开关与游标配置">
           {sourcesQuery.isPending ? (
             <p className="admin-workbench__note">正在加载信源配置…</p>
@@ -1610,10 +1604,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             ))
           )}
         </section>
-      ) : null}
+      </Tabs.Panel>
 
-      {activeTab === "budgets" ? (
-        <>
+      <Tabs.Panel value="budgets" className="admin-workbench__panel">
           <div className="admin-workbench__toolbar">
             <div className="admin-workbench__filters">
               <button
@@ -1685,10 +1678,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               onPageChange={setReceiptPage}
             />
           </section>
-        </>
-      ) : null}
+      </Tabs.Panel>
 
-      {activeTab === "bench" ? (
+      <Tabs.Panel value="bench">
         <DataTable<BenchRunSummary>
           columns={benchColumns}
           rows={benchQuery.data}
@@ -1706,9 +1698,11 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           page={{ current: 1, pageSize: 20, total: benchQuery.data?.length ?? 0 }}
           onPageChange={() => {}}
         />
-      ) : null}
+      </Tabs.Panel>
 
-      {activeTab === "issue" ? <AdminNewsIssuePreview /> : null}
+      <Tabs.Panel value="issue">
+        <AdminNewsIssuePreview />
+      </Tabs.Panel>
 
       <p className="admin-workbench__footer">
         边界声明：仅在「AI 精选」页签开放管理员触发的生产模型调用，且受服务端预算、终身额度与熔断器约束；
@@ -2625,7 +2619,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           ) : null}
         </form>
       </Modal>
-    </div>
+    </Tabs.Root>
   )
 }
 

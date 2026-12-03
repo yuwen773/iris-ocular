@@ -9,6 +9,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 品牌画布色；内联脚本会按应用内实际主题改写（不只看系统偏好）。 -->
     <meta name="theme-color" content="#f2f6fc" />
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      :root { color-scheme: light dark; }
+      :root.light { color-scheme: light; }
+      :root.dark { color-scheme: dark; }
+    </style>
     <meta
       name="description"
       content="Iris · 眼底影像判读。上传彩色眼底照片，获得八类常见眼底改变的判读、质量门与可追溯的判读记录。"
@@ -17,17 +23,15 @@
     <script>
       // 防闪烁：在样式表应用前先把主题类挂到 <html> 上，与 ThemeProvider 的 storageKey 一致。
       (function () {
+        var t
         try {
-          var t = localStorage.getItem("theme")
-          var dark =
-            t === "dark" ||
-            (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)
-          if (dark) document.documentElement.classList.add("dark")
-          else document.documentElement.classList.add("light")
-          // theme-color 跟应用内主题走：手机地址栏/系统 UI 与首屏画布同色。
-          var meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute("content", dark ? "#0b1425" : "#f2f6fc")
+          t = localStorage.getItem("theme")
         } catch (e) {}
+        var manualTheme = t === "light" || t === "dark"
+        var dark = manualTheme ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches
+        document.documentElement.classList.add(dark ? "dark" : "light")
+        document.querySelector('meta[name="theme-color"]').content = dark ? "#0b1425" : "#f2f6fc"
+        document.querySelector('meta[name="color-scheme"]').content = manualTheme ? t : "light dark"
       })()
     </script>
   </head>

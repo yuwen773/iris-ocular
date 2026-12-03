@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { Tabs } from "@base-ui/react/tabs"
 import { ExternalLink, FileText, ImageOff, LocateFixed, X } from "lucide-react"
 
 import {
@@ -124,7 +125,13 @@ export function ResourcePanel({
   ]
 
   return (
-    <aside className="agent-panel" aria-label="会话资源">
+    <Tabs.Root
+      render={<aside />}
+      className="agent-panel"
+      aria-label="会话资源"
+      value={tab}
+      onValueChange={setPicked}
+    >
       <div className="agent-panel__head">
         <div>
           <h2 className="agent-panel__title">会话资源</h2>
@@ -144,20 +151,17 @@ export function ResourcePanel({
         </button>
       </div>
 
-      <div className="agent-panel__tabs" role="tablist" aria-label="资源类型">
+      <Tabs.List className="agent-panel__tabs" aria-label="资源类型" activateOnFocus>
         {tabs.map((item) => (
-          <button
+          <Tabs.Tab
             key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.key}
+            value={item.key}
             className={`agent-panel__tab${tab === item.key ? " is-active" : ""}`}
-            onClick={() => setPicked(item.key)}
           >
             {item.label} <span className="agent-panel__count num">{item.count}</span>
-          </button>
+          </Tabs.Tab>
         ))}
-      </div>
+      </Tabs.List>
 
       {rounds.length > 1 ? (
         <div className="agent-panel__filter">
@@ -184,8 +188,8 @@ export function ResourcePanel({
       ) : null}
 
       <div className="agent-panel__body" ref={bodyRef}>
-        {tab === "images" ? (
-          images.length === 0 ? (
+        <Tabs.Panel value="images">
+          {images.length === 0 ? (
             <p className="agent-panel__empty">
               {resources.images.length === 0
                 ? "这个会话里还没有影像。上传眼底照片后，原图会登记在这里。"
@@ -201,11 +205,11 @@ export function ResourcePanel({
                 />
               ))}
             </div>
-          )
-        ) : null}
+          )}
+        </Tabs.Panel>
 
-        {tab === "documents" ? (
-          documents.length === 0 ? (
+        <Tabs.Panel value="documents">
+          {documents.length === 0 ? (
             <p className="agent-panel__empty">
               {resources.documents.length === 0
                 ? "这个会话没有命中知识库来源。只有检索工具真实命中的文档会出现在这里。"
@@ -255,11 +259,11 @@ export function ResourcePanel({
                 正文角标只按本回合这里的片段核验；不在其中的会标成「未核验」。
               </p>
             </>
-          )
-        ) : null}
+          )}
+        </Tabs.Panel>
 
-        {tab === "links" ? (
-          links.length === 0 ? (
+        <Tabs.Panel value="links">
+          {links.length === 0 ? (
             <p className="agent-panel__empty">
               {resources.links.length === 0
                 ? "这个会话里还没有出现外部链接。"
@@ -291,10 +295,10 @@ export function ResourcePanel({
                 打开前请自行判断来源。
               </p>
             </>
-          )
-        ) : null}
+          )}
+        </Tabs.Panel>
       </div>
-    </aside>
+    </Tabs.Root>
   )
 }
 

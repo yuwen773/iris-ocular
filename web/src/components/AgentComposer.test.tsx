@@ -56,12 +56,17 @@ describe("AgentComposer", () => {
     expect(screen.queryByText("agent-page")).toBeNull()
   })
 
-  it("中文输入法组字中的 Enter 不提交", () => {
+  it.each([
+    { isComposing: true, keyCode: 13 },
+    { isComposing: false, keyCode: 229 },
+  ])("输入法确认键不提交（组字 $isComposing，键码 $keyCode）", (signal) => {
     const textarea = setup()
     fireEvent.change(textarea, { target: { value: "你好" } })
-    fireEvent.keyDown(textarea, { key: "Enter", isComposing: true })
+    fireEvent.keyDown(textarea, { key: "Enter", ...signal })
 
     expect(screen.queryByText("agent-page")).toBeNull()
+    expect(textarea.value).toBe("你好")
+    expect(loadDraft()).toBe("")
   })
 
   it("点附件按钮直接去 Agent 页上传图片", () => {
