@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react"
 
-import { DataTable, type Column, type SortState } from "./DataTable"
+import type { SortState } from "@/lib/listSorting"
+import { DataTable, type Column } from "./DataTable"
 
 afterEach(() => {
   cleanup()

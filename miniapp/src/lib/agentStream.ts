@@ -111,7 +111,7 @@ export function streamAgentChat(
         return
       }
       if (event.event === 'error') {
-        // 后端给 {code, msg}（50301–50303 模型服务、40101 未登录）；旧服务只给一句人话。
+        // 有结构的错误帧与旧纯文本都保留服务端文案。
         settle(() => handlers.onError(readStreamError(event.data).message))
         return
       }

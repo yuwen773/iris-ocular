@@ -1,7 +1,9 @@
-package com.csust.eyediagnosis.exception;
+package com.csust.eyediagnosis.controller;
 
 import com.csust.eyediagnosis.common.BaseResponse;
 import com.csust.eyediagnosis.common.ResultUtils;
+import com.csust.eyediagnosis.exception.BusinessException;
+import com.csust.eyediagnosis.exception.ErrorCode;
 import io.swagger.v3.oas.annotations.Hidden;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,7 +18,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
  * @Version 1.0
  **/
 @RestControllerAdvice
-@Slf4j
+@Slf4j(topic = "com.csust.eyediagnosis.exception.GlobalExceptionHandler")
 @Hidden
 public class GlobalExceptionHandler {
 

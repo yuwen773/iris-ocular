@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.newsingestion;
 
+import com.csust.eyediagnosis.common.Sha256;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -18,6 +19,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -35,7 +37,7 @@ import java.util.TreeSet;
 /**
  * Transactional scheduling, lease fencing, idempotency receipt, and material pool service (WP-02).
  *
- * <p>All lease validity and retry backoff comparisons run against MySQL {@code UTC_TIMESTAMP(6)} so
+ * <p>All lease validity and retry backoff comparisons run against the database clock so
  * JVM clock skew or local default timezones never weaken lease fencing. Staged batches remain
  * invisible to editorial queries until {@code complete()} commits atomically.
  */
@@ -284,7 +286,7 @@ public class NewsIngestionService {
         if (!expectedKey.equals(idempotencyKey)) {
             throw NewsControlException.invalidRequest();
         }
-        byte[] bodySha256Bytes = NewsMaterialCanonicalizer.sha256Hex(rawBody).getBytes(StandardCharsets.US_ASCII);
+        byte[] bodySha256Bytes = Sha256.hex(rawBody).getBytes(StandardCharsets.US_ASCII);
         String bodySha256 = new String(bodySha256Bytes, StandardCharsets.US_ASCII);
 
         return transactions.execute(status -> {
@@ -323,7 +325,7 @@ public class NewsIngestionService {
             for (int i = 0; i < batch.records().size(); i++) {
                 NewsWireModels.Material material = batch.records().get(i);
                 String canonicalJson = NewsMaterialCanonicalizer.canonicalMaterialJson(material);
-                String contentDigest = NewsMaterialCanonicalizer.sha256Hex(canonicalJson.getBytes(StandardCharsets.UTF_8));
+                String contentDigest = Sha256.hexUtf8(canonicalJson);
                 itemArgs.add(new Object[]{
                         taskId,
                         batch.generation(),
@@ -359,7 +361,7 @@ public class NewsIngestionService {
         if (!expectedKey.equals(idempotencyKey)) {
             throw NewsControlException.invalidRequest();
         }
-        byte[] bodySha256Bytes = NewsMaterialCanonicalizer.sha256Hex(rawBody).getBytes(StandardCharsets.US_ASCII);
+        byte[] bodySha256Bytes = Sha256.hex(rawBody).getBytes(StandardCharsets.US_ASCII);
         String bodySha256 = new String(bodySha256Bytes, StandardCharsets.US_ASCII);
 
         return transactions.execute(status -> {
@@ -422,8 +424,7 @@ public class NewsIngestionService {
                 }
             }
 
-            String visibleAtDb = jdbc.queryForObject(
-                    "SELECT DATE_FORMAT(UTC_TIMESTAMP(6), '%Y-%m-%d %H:%i:%s.%f')", String.class);
+            OffsetDateTime visibleAtDb = jdbc.queryForObject("SELECT CURRENT_TIMESTAMP(6)", OffsetDateTime.class);
 
             if (complete.batchCount() > 0) {
                 promoteStagedItems(taskId, complete.generation(), task.source, visibleAtDb);
@@ -467,7 +468,7 @@ public class NewsIngestionService {
         if (!expectedKey.equals(idempotencyKey)) {
             throw NewsControlException.invalidRequest();
         }
-        byte[] bodySha256Bytes = NewsMaterialCanonicalizer.sha256Hex(rawBody).getBytes(StandardCharsets.US_ASCII);
+        byte[] bodySha256Bytes = Sha256.hex(rawBody).getBytes(StandardCharsets.US_ASCII);
         String bodySha256 = new String(bodySha256Bytes, StandardCharsets.US_ASCII);
 
         return transactions.execute(status -> {
@@ -686,7 +687,7 @@ public class NewsIngestionService {
         TaskRow candidate = candidates.getFirst();
         long nextGeneration = candidate.generation + 1;
         String leaseToken = generateLeaseToken();
-        String leaseTokenHash = NewsMaterialCanonicalizer.sha256Hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
+        String leaseTokenHash = Sha256.hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
         long leaseMicros = Math.max(1_000L, properties.getLeaseDuration().toNanos() / 1_000L);
 
         jdbc.update("""
@@ -805,7 +806,7 @@ public class NewsIngestionService {
                 || task.leaseTokenHash == null) {
             throw NewsControlException.staleLease();
         }
-        String candidateHash = NewsMaterialCanonicalizer.sha256Hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
+        String candidateHash = Sha256.hex(leaseToken.getBytes(StandardCharsets.US_ASCII));
         if (!MessageDigest.isEqual(
                 task.leaseTokenHash.getBytes(StandardCharsets.US_ASCII),
                 candidateHash.getBytes(StandardCharsets.US_ASCII))) {
@@ -834,7 +835,7 @@ public class NewsIngestionService {
         return cursor;
     }
 
-    private void promoteStagedItems(String taskId, long generation, String source, String visibleAtDb) {
+    private void promoteStagedItems(String taskId, long generation, String source, OffsetDateTime visibleAtDb) {
         List<StagedItem> staged = jdbc.query("""
                 SELECT source, sourceRecordId, contentDigest, canonicalJson
                 FROM t_news_batch_item
@@ -878,7 +879,8 @@ public class NewsIngestionService {
                     VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT (source, sourceRecordId) DO UPDATE SET
                         latestContentDigest = EXCLUDED.latestContentDigest,
-                        lastSeenAt = EXCLUDED.lastSeenAt
+                        -- Preserve the latest observation when the database clock moves backwards.
+                        lastSeenAt = GREATEST(t_news_material.firstSeenAt, t_news_material.lastSeenAt, EXCLUDED.lastSeenAt)
                     """, upsertArgs);
         }
 

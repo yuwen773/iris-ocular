@@ -1,12 +1,10 @@
 package com.csust.eyediagnosis.controlcenter.service;
 
+import com.csust.eyediagnosis.common.Sha256;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -26,8 +24,6 @@ import java.util.TreeMap;
 @Component
 public class ConfigPayloadCodec {
 
-    private final ObjectMapper mapper = new ObjectMapper();
-
     /** 解析数据库里的载荷；空白或 null 视为空载荷。 */
     @SuppressWarnings("unchecked")
     public Map<String, Object> parse(String json) {
@@ -35,7 +31,7 @@ public class ConfigPayloadCodec {
             return Map.of();
         }
         try {
-            Object parsed = mapper.readValue(json, Object.class);
+            Object parsed = JsonUtils.readValue(json, Object.class);
             if (parsed == null) {
                 return Map.of();
             }
@@ -58,7 +54,7 @@ public class ConfigPayloadCodec {
         Map<String, Object> ordered = new TreeMap<>();
         values.forEach((key, value) -> ordered.put(key, value));
         try {
-            return mapper.writeValueAsString(ordered);
+            return JsonUtils.writeValueAsString(ordered);
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("配置载荷无法序列化", e);
         }
@@ -66,18 +62,7 @@ public class ConfigPayloadCodec {
 
     /** 规范化 JSON 的 SHA-256（十六进制）。 */
     public String digest(String canonicalJson) {
-        try {
-            MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
-            byte[] hash = sha256.digest(canonicalJson.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 不可用", e);
-        }
+        return Sha256.hexUtf8(canonicalJson);
     }
 
     /** 幂等请求摘要：method + path + 规范化 body。 */

@@ -9,7 +9,7 @@ Navigation、验证命令、设计真源都读它，本文只补 Codex 侧的环
   `CLAUDE.local.md`；Codex 侧同一份在 `~/.codex/AGENTS.md`。改配置前先确认端口与账号属于哪套实例。
 - Maven / Java 验证用 JDK 21：`C:\Users\yuwen\.jdks\corretto-21.0.7`。
   新 shell 里设 `JAVA_HOME` 指向它即可（POSIX shell：`JAVA_HOME=<path> mvn ...`）。
-  后端全量验证直接跑 `scripts/verify.sh`，它自带 JDK 路径、一次性 MySQL 8 + Redis 与 ci profile。
+  后端验证入口见 [CLAUDE.md 的 Build & Verify](CLAUDE.md#build--verify)。
 
 ## Java 21 Runtime
 

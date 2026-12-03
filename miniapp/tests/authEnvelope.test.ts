@@ -14,6 +14,7 @@ describe('令牌失效业务信封的识别', () => {
 
   it('普通业务信封与 SSE 帧都不能被认成令牌失效', () => {
     expect(isAuthEnvelope('{"code":0,"data":{"token":"x"},"msg":"ok"}')).toBe(false)
+    expect(isAuthEnvelope('{"code":40101,"data":null,"msg":"无权限"}')).toBe(false)
     expect(isAuthEnvelope('{"code":50000,"data":null,"msg":"系统错误"}')).toBe(false)
     expect(isAuthEnvelope('data: {"content":"你好"}')).toBe(false)
     expect(isAuthEnvelope('event: done')).toBe(false)

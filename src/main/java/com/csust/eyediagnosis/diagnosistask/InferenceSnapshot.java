@@ -1,13 +1,11 @@
 package com.csust.eyediagnosis.diagnosistask;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +34,6 @@ public final class InferenceSnapshot {
             "taskId", "userId", "objectKey", "objectVersion", "imageDigest", "imageFormat");
 
     private static final String RESPONSE_FIELD = "responseProtobufBase64";
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     /**
      * 写入快照所需的身份信息。
      *
@@ -97,7 +93,7 @@ public final class InferenceSnapshot {
         envelope.put("imageFormat", identity.imageFormat());
         envelope.put(RESPONSE_FIELD, Base64.getEncoder().encodeToString(response.toByteArray()));
         try {
-            return JSON.writeValueAsString(envelope);
+            return JsonUtils.writeValueAsString(envelope);
         } catch (Exception impossible) {
             throw new IllegalStateException("Unable to encode inference snapshot", impossible);
         }
@@ -116,7 +112,7 @@ public final class InferenceSnapshot {
         }
         JsonNode root;
         try {
-            root = JSON.readTree(raw);
+            root = JsonUtils.readTree(raw);
         } catch (Exception e) {
             throw new InvalidSnapshotException("Inference snapshot is not valid JSON", e);
         }
@@ -172,8 +168,7 @@ public final class InferenceSnapshot {
      */
     public static String digest(String value) {
         try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+            return Sha256.hexUtf8(value);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

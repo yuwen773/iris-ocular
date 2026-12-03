@@ -1,7 +1,7 @@
 package com.csust.eyediagnosis.newscuration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.newsingestion.NewsIngestionService;
-import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,7 +16,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -203,7 +202,7 @@ public class NewsCurationService {
                                   String retryCallId) {
 
         String snapshotJson = promptBuilder.canonicalSnapshotJson(snapshot);
-        String snapshotSha256 = NewsMaterialCanonicalizer.sha256Hex(snapshotJson.getBytes(StandardCharsets.UTF_8));
+        String snapshotSha256 = Sha256.hexUtf8(snapshotJson);
         String pendingCallId = UUID.randomUUID().toString();
 
         // Ensure budget row exists outside reserve transaction so SELECT ... FOR UPDATE hits a real row without gap locks.
@@ -316,7 +315,7 @@ public class NewsCurationService {
             String digest = rs.getString("responseSha256");
             if (!selection.namespace().equals(identity.namespace()) || !policy.equals(identity.policyVersion())
                     || identity.stage() != NewsModelProtocol.Stage.SCREENING
-                    || output == null || !NewsModelProtocol.sha256(output).equals(digest)) {
+                    || output == null || !Sha256.hexUtf8(output).equals(digest)) {
                 throw new IllegalArgumentException("UPSTREAM_MODEL_RESULT_UNAVAILABLE");
             }
             return new NewsModelProtocol.Upstream(digest, readTree(output));
@@ -332,7 +331,7 @@ public class NewsCurationService {
             if (raw == null) {
                 return null;
             }
-            if (!NewsModelProtocol.sha256(raw).equals(rs.getString("responseSha256"))) {
+            if (!Sha256.hexUtf8(raw).equals(rs.getString("responseSha256"))) {
                 throw new IllegalStateException("Corrupt frozen model output digest");
             }
             return readTree(raw);
@@ -441,15 +440,13 @@ public class NewsCurationService {
                             .orElseThrow(() -> new IllegalStateException("REVISION_MISSING"));
                     NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(rev);
                     String snapshotJson = promptBuilder.canonicalSnapshotJson(snapshot);
-                    String snapshotSha256 = NewsMaterialCanonicalizer.sha256Hex(
-                            snapshotJson.getBytes(StandardCharsets.UTF_8));
+                    String snapshotSha256 = Sha256.hexUtf8(snapshotJson);
                     boolean staged = receipt.identityJson != null;
                     if (staged && modelProtocol.validatedOutput(recoveredRawJson, readIdentity(receipt.identityJson),
                             snapshot, properties.getMaxResponseChars()) == null) {
                         throw new IllegalArgumentException("Recovered output violates frozen model contract");
                     }
-                    String responseSha = NewsMaterialCanonicalizer.sha256Hex(
-                            recoveredRawJson.getBytes(StandardCharsets.UTF_8));
+                    String responseSha = Sha256.hexUtf8(recoveredRawJson);
 
                     long actualTokens = (long) promptTokens + completionTokens;
                     settleChargedBudget(receipt.budgetDate, receipt.budgetScope,
@@ -730,8 +727,7 @@ public class NewsCurationService {
             long actualCost = Math.max(0L, s.actualCostMicros());
             settleChargedBudget(budgetDate, budgetScope, reservedTokens, reservedCostMicros, actualTokens, actualCost);
 
-            String responseSha = NewsMaterialCanonicalizer.sha256Hex(
-                    Objects.toString(s.rawJson(), "").getBytes(StandardCharsets.UTF_8));
+            String responseSha = Sha256.hexUtf8(Objects.toString(s.rawJson(), ""));
             NewsCurationModels.VerificationResult verified = verifier.parseAndVerify(s.rawJson(), snapshot);
 
             jdbc.update("""
@@ -841,7 +837,7 @@ public class NewsCurationService {
                 WHERE callId = ?
                 """, output == null ? "FAILED_CHARGED" : "SUCCEEDED", usage.promptTokens(), usage.completionTokens(),
                 usage.cachedPromptTokens(), usage.actualCostMicros(), usage.providerRequestId(), usage.httpStatus(),
-                usage.latencyMs(), output == null ? null : NewsModelProtocol.sha256(output), output, error, receipt.callId);
+                usage.latencyMs(), output == null ? null : Sha256.hexUtf8(output), output, error, receipt.callId);
     }
 
     private NewsCurationModels.CallState reclaimSingleStaleCall(String callId) {
@@ -880,8 +876,7 @@ public class NewsCurationService {
             if (rev != null && locked.identityJson == null) {
                 NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(rev);
                 String snapshotJson = promptBuilder.canonicalSnapshotJson(snapshot);
-                String snapshotSha = NewsMaterialCanonicalizer.sha256Hex(
-                        snapshotJson.getBytes(StandardCharsets.UTF_8));
+                String snapshotSha = Sha256.hexUtf8(snapshotJson);
                 upsertNeedsReconciliationCandidate(snapshot, snapshotJson, snapshotSha,
                         locked.policyVersion, callId);
             }
@@ -1559,8 +1554,7 @@ public class NewsCurationService {
         }
 
         String snapshotJson = promptBuilder.canonicalSnapshotJson(snapshot);
-        String snapshotSha256 = NewsMaterialCanonicalizer.sha256Hex(
-                snapshotJson.getBytes(StandardCharsets.UTF_8));
+        String snapshotSha256 = Sha256.hexUtf8(snapshotJson);
         String overlayJson = writeJson(overlay.attributes());
         // RETURNING id 代替 MySQL 的 LAST_INSERT_ID()：后者在 PostgreSQL 上不存在，
         // 而 lastval() 依赖会话内最近一次序列取值，并发写入时会取到别人的 id。

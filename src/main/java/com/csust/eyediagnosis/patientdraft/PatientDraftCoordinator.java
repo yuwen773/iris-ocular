@@ -466,7 +466,7 @@ public class PatientDraftCoordinator implements AutoCloseable {
                     }
                     String snapshot = Objects.toString(tasks.getFirst().get("inferenceSnapshot"), "");
                     String stored = jdbc.queryForObject("SELECT inferenceDigest FROM t_patient_draft_run WHERE taskId=?", String.class, taskId);
-                    if (!stored.equals(digest(snapshot)) || !collaboration.boundTo(taskId, stored)) {
+                    if (!stored.equals(InferenceSnapshot.digest(snapshot)) || !collaboration.boundTo(taskId, stored)) {
                         restrict(taskId, "INVALID_INFERENCE", lease); return null;
                     }
                     jdbc.update("UPDATE t_patient_draft_message SET state='STOPPED',completedAt=? WHERE taskId=? AND state='STARTED'", now(), taskId);
@@ -478,7 +478,7 @@ public class PatientDraftCoordinator implements AutoCloseable {
                 return null;
             }
             String snapshot = Objects.toString(tasks.getFirst().get("inferenceSnapshot"), "");
-            Bound bound = new Bound(taskId, tasks.getFirst(), snapshot, digest(snapshot));
+            Bound bound = new Bound(taskId, tasks.getFirst(), snapshot, InferenceSnapshot.digest(snapshot));
             if (collaboration != null && !collaboration.boundTo(taskId, bound.digest()))
                 return invalidInference(taskId, bound.digest(), "INVALID_INFERENCE");
             Inference inference;
@@ -725,7 +725,7 @@ public class PatientDraftCoordinator implements AutoCloseable {
             if (rows.size() != 1 || !"RUNNING".equals(rows.getFirst().status())) throw new Stop("STALE_EXECUTOR");
             if (!rows.getFirst().deadline().isAfter(clock.instant())) throw new Stop("TOTAL_TIMEOUT");
             if (tasks.size() != 1 || !"DRAFTING".equals(tasks.getFirst().get("status"))
-                    || !rows.getFirst().digest().equals(digest(Objects.toString(tasks.getFirst().get("inferenceSnapshot"), "")))) throw new Stop("INVALID_INFERENCE");
+                    || !rows.getFirst().digest().equals(InferenceSnapshot.digest(Objects.toString(tasks.getFirst().get("inferenceSnapshot"), "")))) throw new Stop("INVALID_INFERENCE");
             if (lease != null) checkLease(taskId, lease);
             if (collaboration != null) collaboration.guard(taskId, lease == null ? "COORDINATOR" : "GRAPH", lease == null ? DraftMailbox.VERSION : "GRAPH_V1");
             return action.get();
@@ -821,10 +821,6 @@ public class PatientDraftCoordinator implements AutoCloseable {
     }
     private <T> T decode(String value, TypeReference<T> type) {
         try { return json.readValue(value, type); } catch (Exception e) { throw new IllegalStateException(e); }
-    }
-    /** 与快照模块共用同一个摘要实现。 */
-    private static String digest(String value) {
-        return InferenceSnapshot.digest(value);
     }
     private Timestamp now() { return Timestamp.from(clock.instant()); }
     private static java.time.Instant instant(Timestamp value) { return value == null ? null : value.toInstant(); }

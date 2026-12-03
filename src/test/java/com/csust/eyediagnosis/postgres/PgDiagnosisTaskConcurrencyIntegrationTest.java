@@ -4,6 +4,7 @@ import com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService;
 import com.csust.eyediagnosis.diagnosistask.DiagnosisTaskStorage;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.when;
  * PostgreSQL 上同一路径依赖 UNIQUE(userId, idempotencyKey) 与 ON CONFLICT 语义，
  * 这里用两个真并发线程把那条路径走一遍。
  */
+@ExtendWith(PgSchemaExtension.class)
 class PgDiagnosisTaskConcurrencyIntegrationTest {
 
     private static JdbcTemplate jdbc() {

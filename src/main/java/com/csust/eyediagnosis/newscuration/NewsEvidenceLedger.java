@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.newscuration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.config.JsonConfig;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.EvidenceSnapshot;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -134,7 +135,7 @@ public final class NewsEvidenceLedger {
 
         private static String digest(List<Active> attributes) {
             try {
-                return NewsModelProtocol.sha256(CANONICAL.writeValueAsString(attributes));
+                return Sha256.hexUtf8(CANONICAL.writeValueAsString(attributes));
             } catch (JsonProcessingException ex) {
                 throw new IllegalStateException("Cannot freeze evidence overlay", ex);
             }

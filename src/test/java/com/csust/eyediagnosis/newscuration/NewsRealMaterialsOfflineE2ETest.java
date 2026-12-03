@@ -1,7 +1,7 @@
 package com.csust.eyediagnosis.newscuration;
 
 import com.csust.eyediagnosis.config.JsonConfig;
-import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.EvidenceSnapshot;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.EvidenceTier;
 import com.csust.eyediagnosis.newscuration.NewsEditorialEvidence.ContentType;
@@ -139,7 +139,7 @@ class NewsRealMaterialsOfflineE2ETest {
                 2000L + index,
                 row.path("source").asText(),
                 row.path("sourceRecordId").asText(),
-                NewsMaterialCanonicalizer.sha256Hex(material.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                Sha256.hexUtf8(material.toString()),
                 tier,
                 row.path("url").isTextual() ? row.path("url").asText() : "https://example.invalid/" + index,
                 row.path("title").asText(),

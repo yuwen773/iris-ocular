@@ -1,7 +1,7 @@
 package com.csust.eyediagnosis.collaboration;
 
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -14,7 +14,6 @@ import java.util.*;
 @ConditionalOnProperty(name = "eye-diagnosis.collaboration.enabled", havingValue = "true")
 public class CollaborationEvents {
     private final JdbcTemplate jdbc;
-    private final ObjectMapper json = new ObjectMapper();
     private static final Set<String> ROLES = Set.of("VISION", "EVIDENCE", "EXPLANATION", "CRITIC");
     private static final Map<String, Set<String>> FIELDS = Map.ofEntries(
             Map.entry("run.accepted", Set.of("status")), Map.entry("run.started", Set.of("status")),
@@ -106,12 +105,12 @@ public class CollaborationEvents {
     }
 
     public Map<String, String> states(String value) {
-        try { return json.readValue(value, new TypeReference<LinkedHashMap<String, String>>() {}); }
+        try { return JsonUtils.readValue(value, new TypeReference<LinkedHashMap<String, String>>() {}); }
         catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     private String encode(Object value) {
-        try { return json.writeValueAsString(value); } catch (Exception e) { throw new IllegalStateException(e); }
+        try { return JsonUtils.writeValueAsString(value); } catch (Exception e) { throw new IllegalStateException(e); }
     }
     private static void requireTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Domain transaction required");

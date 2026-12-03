@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.newscuration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.newsingestion.NewsIngestionProperties;
 import com.csust.eyediagnosis.newsingestion.NewsIngestionService;
 import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
@@ -15,7 +16,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -177,7 +177,7 @@ public class NewsBenchRunner {
     private DatasetSpec loadAndValidateDataset(Path datasetPath) {
         try {
             byte[] raw = Files.readAllBytes(datasetPath);
-            String sha = NewsMaterialCanonicalizer.sha256Hex(raw);
+            String sha = Sha256.hex(raw);
             JsonNode root = mapper.readTree(raw);
             String version = root.get("datasetVersion").textValue();
             List<DatasetCase> cases = new ArrayList<>();

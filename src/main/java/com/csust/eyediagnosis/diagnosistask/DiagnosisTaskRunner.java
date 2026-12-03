@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.diagnosistask;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.constant.NotificationType;
 import com.csust.eyediagnosis.grpc.DiagnosisGrpcClient;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
@@ -89,7 +90,7 @@ public class DiagnosisTaskRunner {
         byte[] bytes;
         try {
             bytes = storage.readVersion(task.objectKey(), task.objectVersion());
-            if (bytes == null || !task.imageDigest().equals(DiagnosisTaskService.digest(bytes))) throw new IllegalStateException("Input digest mismatch");
+            if (bytes == null || !task.imageDigest().equals(Sha256.hex(bytes))) throw new IllegalStateException("Input digest mismatch");
         } catch (Exception e) { finish(task, "RESTRICTED", "IMAGE_UNREADABLE", null); return; }
         var toReserve = task;
         int reserved = fencedUpdate(task.id(), () -> jdbc.update("UPDATE t_diagnosis_task SET attemptCount=attemptCount+1, version=version+1, updatedAt=COALESCE(?,CURRENT_TIMESTAMP(6)) WHERE taskId=? AND status= 'RUNNING' AND leaseOwner=? AND leaseToken=? AND version=? AND leaseUntil>COALESCE(?,CURRENT_TIMESTAMP(6)) AND attemptCount<2",

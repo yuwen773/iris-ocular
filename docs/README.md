@@ -49,6 +49,7 @@ git show <commit>:<path> > <file>
 | `design/iris-r3-user-experience-inventory.md` | 查 R3 用户端体验重设计的现状盘点 |
 | `design-system.md` | 仅 `frontend/`（Vue **已弃用**线）青绿 `--iris-*` 的旧规则，不是产品前端真源 |
 | `architecture/codebase-archaeology-2026-11-17.md` | 查架构演变时间线、有意设计 vs 历史包袱的归因、可安全移除清单 |
+| `architecture/governance.md` | 查架构治理基线、模块与状态所有权、决策、验证进度和待处理项 |
 | `architecture/css-architecture-contract.md` | 查 Tailwind / Iris CSS 的职责边界与 `@layer` 迁移路径 |
 | `architecture/migration-matrix.md` | 查各目标库的迁移升级路径 |
 | `architecture/postgresql-pgvector-migration-report-2026-11-28.md` | 查 MySQL+Chroma → PostgreSQL 18 + pgvector 迁移的决策、验收证据、本轮修复的移植缺陷与生产切换授权清单 |

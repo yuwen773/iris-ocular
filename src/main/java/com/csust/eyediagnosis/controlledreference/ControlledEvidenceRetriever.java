@@ -1,6 +1,7 @@
 package com.csust.eyediagnosis.controlledreference;
 
 import com.csust.eyediagnosis.agent.rag.Bm25Segmenter;
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,7 +9,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -83,7 +83,7 @@ public class ControlledEvidenceRetriever {
 
     private boolean intact(Citation citation) {
         return citation.reviewedBy() != null && citation.documentVersion() != null && citation.documentVersion().matches("[0-9a-f]{64}")
-                && Objects.equals(citation.excerptDigest(), ControlledReferenceService.digest(citation.excerpt().getBytes(StandardCharsets.UTF_8)));
+                && Objects.equals(citation.excerptDigest(), Sha256.hexUtf8(citation.excerpt()));
     }
 
     private Citation mapCitation(ResultSet rs, int row) throws SQLException {
