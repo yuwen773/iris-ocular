@@ -42,15 +42,6 @@ public interface AgentSessionMapper extends BaseMapper<AgentSession> {
                                @Param("messageCount") int messageCount,
                                @Param("lastMessage") String lastMessage);
 
-    @Update("UPDATE t_agent_session SET checkpointData = #{checkpointData} " +
-            "WHERE sessionId = #{sessionId}")
-    int updateCheckpointData(@Param("sessionId") String sessionId,
-                            @Param("checkpointData") byte[] checkpointData);
-
-    @Update("UPDATE t_agent_session SET checkpointData = NULL " +
-            "WHERE sessionId = #{sessionId}")
-    int clearCheckpointData(@Param("sessionId") String sessionId);
-
     @Update("UPDATE t_agent_session SET isDelete = 1, updatedTime = NOW() WHERE sessionId = #{sessionId}")
     int softDeleteBySessionId(@Param("sessionId") String sessionId);
 

@@ -66,13 +66,6 @@ export function requirePrivacyAuthorize(): Promise<boolean> {
   })
 }
 
-/** 一步到位：需要授权就先弹平台授权框。 */
-export async function ensurePrivacyAuthorized(): Promise<boolean> {
-  const status = await getPrivacyStatus()
-  if (!status.needAuthorization) return true
-  return requirePrivacyAuthorize()
-}
-
 /** 打开《小程序用户隐私保护指引》全文。 */
 export function openPrivacyContract(): void {
   privacyApi().openPrivacyContract?.({ fail: () => undefined })

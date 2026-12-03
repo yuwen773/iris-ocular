@@ -1,0 +1,130 @@
+{
+  "generatedAt": "2026-11-30T17:36:15.403Z",
+  "generator": "D:\\Work\\code\\eye-diagnosis\\miniapp\\scripts\\gen-tokens.mjs",
+  "input": "C:\\Users\\yuwen\\AppData\\Local\\Temp\\ds02-review-1796059862\\DS02\\tokens.next.css",
+  "exitCode": 0,
+  "stdout": "[gen-tokens] C:\\Users\\yuwen\\AppData\\Local\\Temp\\ds02-review-1796059862\\DS02\\.sandbox\\miniapp\\repo\\miniapp\\src\\styles\\tokens.scss（跳过 1 个令牌）\n[gen-tokens] C:\\Users\\yuwen\\AppData\\Local\\Temp\\ds02-review-1796059862\\DS02\\.sandbox\\miniapp\\repo\\miniapp\\src\\theme.json（导航栏与 tabBar 色值跟随令牌）",
+  "stderr": "",
+  "skippedTokens": 1,
+  "theme": {
+    "light": {
+      "navBgColor": "#f2f6fc",
+      "navTxtStyle": "black",
+      "bgColor": "#f2f6fc",
+      "bgTxtStyle": "dark",
+      "tabBgColor": "#ffffff",
+      "tabBorderStyle": "white",
+      "tabFontColor": "#4e6288",
+      "tabSelectedColor": "#1c2740"
+    },
+    "dark": {
+      "navBgColor": "#0b1220",
+      "navTxtStyle": "white",
+      "bgColor": "#0b1220",
+      "bgTxtStyle": "light",
+      "tabBgColor": "#172336",
+      "tabBorderStyle": "black",
+      "tabFontColor": "#a9bfdc",
+      "tabSelectedColor": "#eef4ff"
+    }
+  },
+  "productionHashes": {
+    "before": {
+      "scss": "57a7bf95056f844815f6032385444a7ce0e0a0f571afaeb53cf167f8bf179896",
+      "theme": "3fcdc62008bc30abe60b44faf3382ab2312ac569f87c12c320ec01e6576098c3"
+    },
+    "after": {
+      "scss": "57a7bf95056f844815f6032385444a7ce0e0a0f571afaeb53cf167f8bf179896",
+      "theme": "3fcdc62008bc30abe60b44faf3382ab2312ac569f87c12c320ec01e6576098c3"
+    }
+  },
+  "checks": [
+    {
+      "name": "生成器退出码 0",
+      "ok": true,
+      "detail": "exit 0 "
+    },
+    {
+      "name": "生成 tokens.scss",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "含 --brand-canvas",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "含 --brand-surface",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "含 --brand-muted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "含 --brand-text",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "含候选品牌令牌 --iris-brand-primary",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输出无 color-mix()",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输出无 clamp()",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "输出无 light-dark()",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "theme.json 全部为 hex 色值",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "theme.json 浅/暗不同",
+      "ok": true,
+      "detail": "#f2f6fc / #0b1220"
+    },
+    {
+      "name": "浅色窗口底色 = 银蓝画布 #f2f6fc",
+      "ok": true,
+      "detail": "#f2f6fc"
+    },
+    {
+      "name": "暗色窗口底色 = 深海 900 #0b1220",
+      "ok": true,
+      "detail": "#0b1220"
+    },
+    {
+      "name": "生产 tokens.scss 未被改写",
+      "ok": true,
+      "detail": "57a7bf95…"
+    },
+    {
+      "name": "生产 theme.json 未被改写",
+      "ok": true,
+      "detail": "3fcdc620…"
+    },
+    {
+      "name": "跳过令牌 ≤1（仅 --admin-ambient）",
+      "ok": true,
+      "detail": "跳过 1 个"
+    }
+  ],
+  "errors": [],
+  "ok": true
+}

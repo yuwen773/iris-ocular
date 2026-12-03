@@ -1,0 +1,12 @@
+rows: 513
+arithmetic max delta: 0.05 mismatches>0.05: 1
+   ('dark', '--fg', '--iris-material-m1-bg over --bg', 14.93, 14.98)
+
+== independent key resolutions ==
+light  --iris-text-primary        on --iris-surface   #1c2740 #ffffff ratio=14.86
+light  --iris-text-primary        on --iris-surface-3 #1c2740 #d7e3f3 ratio=11.44
+light  --iris-text-secondary      on --iris-surface-3 #3f5478 #d7e3f3 ratio=5.88
+light  --iris-text-tertiary       on --iris-surface-3 #4e6288 #d7e3f3 ratio=4.72
+light  --iris-text-tertiary       on --iris-canvas    #4e6288 #f2f6fc ratio=5.65
+dark   --iris-text-tertiary       on --iris-surface-3 #a9bfdc #2c4464 ratio=5.28
+dark   --iris-text-tertiary       on --iris-surface   #a9bfdc #172336 ratio=8.40

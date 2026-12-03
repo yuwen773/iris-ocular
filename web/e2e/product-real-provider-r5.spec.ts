@@ -32,6 +32,7 @@ async function actor(browser: Browser, baseURL: string | undefined, role: string
   return { context, page: await context.newPage(), request: context.request, user }
 }
 test("one-shot R5 real provider: safe negatives then Graph and Coordinator, with all failures retained", async ({ browser, baseURL }) => {
+  test.skip(process.env.PRODUCT_ACCEPTANCE_LIVE !== "R5_16", "一次性 R5 真实模型实验；需 PRODUCT_ACCEPTANCE_LIVE=R5_16、预注册证据目录与独立运行栈")
   expect(process.env.PRODUCT_ACCEPTANCE_LIVE).toBe("R5_16")
   test.setTimeout(300_000)
   const patient = await actor(browser, baseURL, "user"), doctor = await actor(browser, baseURL, "doctor"), admin = await actor(browser, baseURL, "admin")
