@@ -1,0 +1,33 @@
+{
+  "version": "single-eye-top1-v1",
+  "source_workbook_sha256": "622a7b3ea7dbc639bf8bb989ea22abec7d1a2b025f16ac8f9843a2715d3bc1c3",
+  "patient_split_sha256": "8effe740a26caf369868076bf4d4b5b4c8cdab75826caa159628f902f7362c94",
+  "selection_rule": "Trim and casefold keywords from the corresponding eye and split on ASCII or full-width commas and semicolons. Accept only a nonempty set whose every term maps to the same category. For diabetes and other, additionally require the corresponding patient-level flag to be 1.",
+  "label_status": "keyword_derived_candidate",
+  "classes": {
+    "normal": ["normal fundus"],
+    "amd": ["dry age-related macular degeneration", "wet age-related macular degeneration"],
+    "cataract": ["cataract"],
+    "diabetes": [
+      "diabetic retinopathy",
+      "proliferative diabetic retinopathy",
+      "severe proliferative diabetic retinopathy",
+      "mild nonproliferative retinopathy",
+      "moderate non proliferative retinopathy",
+      "severe nonproliferative retinopathy"
+    ],
+    "glaucoma": ["glaucoma"],
+    "hypertension": ["hypertensive retinopathy"],
+    "myopia": ["pathological myopia"],
+    "other": [
+      "macular epiretinal membrane",
+      "epiretinal membrane",
+      "epiretinal membrane over the macula",
+      "branch retinal vein occlusion",
+      "old branch retinal vein occlusion",
+      "central retinal vein occlusion",
+      "old central retinal vein occlusion"
+    ]
+  },
+  "required_patient_flags": {"diabetes": "D", "other": "O"}
+}

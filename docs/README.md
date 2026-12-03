@@ -69,6 +69,7 @@ git show <commit>:<path> > <file>
 
 | 文档 | 何时读 |
 |---|---|
+| [单眼八类 Top‑1 算法专题](algorithm/single-eye-top1/README.md) | 查单检算法讨论、标签规则、模型调研和实验记录 |
 | `diagnosis-task.md` / `doctor-review.md` / `patient-draft.md` | 影像任务、医生复核、草稿校验的语义边界 |
 | `patient-authorization.md` / `patient-authorization-clinical-semantics.md` | 患者授权与临床语义 |
 | `patient-explanation.md` / `patient-follow-up.md` | 分层解释与随访 |
