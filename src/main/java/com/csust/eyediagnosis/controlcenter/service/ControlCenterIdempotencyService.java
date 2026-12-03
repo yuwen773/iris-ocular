@@ -5,8 +5,8 @@ import com.csust.eyediagnosis.controlcenter.model.entity.ConfigRequest;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.mapper.ConfigRequestMapper;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -51,8 +51,6 @@ public class ControlCenterIdempotencyService {
     private final ConfigRequestMapper requestMapper;
     private final InsertRaceGuard insertRaceGuard;
 
-    private final ObjectMapper mapper = new ObjectMapper();
-
     public ControlCenterIdempotencyService(ConfigRequestMapper requestMapper,
                                            InsertRaceGuard insertRaceGuard) {
         this.requestMapper = requestMapper;
@@ -94,7 +92,7 @@ public class ControlCenterIdempotencyService {
         String payload = null;
         if (result != null) {
             try {
-                payload = mapper.writeValueAsString(result);
+                payload = JsonUtils.writeValueAsString(result);
             } catch (JsonProcessingException e) {
                 // 序列化失败不影响业务：这一次拿不到重放载荷，但状态本身已提交且不可变。
                 log.warn("配置中心幂等结果序列化失败，按无载荷记录, requestId={}", requestId, e);
@@ -141,7 +139,7 @@ public class ControlCenterIdempotencyService {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(mapper.readValue(existing.getResultPayload(), type));
+            return Optional.ofNullable(JsonUtils.readValue(existing.getResultPayload(), type));
         } catch (JsonProcessingException e) {
             log.warn("配置中心幂等结果无法反序列化，按未命中处理, requestId={}", requestId, e);
             return Optional.empty();

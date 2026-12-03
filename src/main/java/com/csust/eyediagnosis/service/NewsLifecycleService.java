@@ -3,6 +3,7 @@ package com.csust.eyediagnosis.service;
 import cn.hutool.http.HtmlUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.csust.eyediagnosis.common.BatchResultVO;
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.config.JsonConfig;
 import com.csust.eyediagnosis.constant.NewsStatus;
 import com.csust.eyediagnosis.exception.BusinessException;
@@ -18,7 +19,6 @@ import com.csust.eyediagnosis.newscuration.NewsCurationModels;
 import com.csust.eyediagnosis.newscuration.NewsEditorialDraft;
 import com.csust.eyediagnosis.newscuration.NewsEvidenceLedgerStore;
 import com.csust.eyediagnosis.newscuration.NewsEvidenceVerifier;
-import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
 import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -564,8 +564,7 @@ public class NewsLifecycleService {
         if (isBlank(candidate.evidenceSnapshotJson) || isBlank(candidate.evidenceSnapshotSha256)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "候选缺少冻结证据快照");
         }
-        String computedSha = NewsMaterialCanonicalizer.sha256Hex(
-                candidate.evidenceSnapshotJson.getBytes(StandardCharsets.UTF_8));
+        String computedSha = Sha256.hexUtf8(candidate.evidenceSnapshotJson);
         if (!computedSha.equals(candidate.evidenceSnapshotSha256)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "冻结证据快照 SHA-256 校验失败，内容可能被篡改");
         }
@@ -772,7 +771,7 @@ public class NewsLifecycleService {
                                    String evidenceSnapshotJson,
                                    User actor,
                                    String reviewNote) {
-        String contentSha256 = NewsMaterialCanonicalizer.sha256Hex(
+        String contentSha256 = Sha256.hex(
                 JsonUtils.toJson(List.of(
                         nonNullString(title),
                         nonNullString(summary),

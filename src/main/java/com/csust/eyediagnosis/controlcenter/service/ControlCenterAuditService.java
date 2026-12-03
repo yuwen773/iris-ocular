@@ -2,6 +2,7 @@ package com.csust.eyediagnosis.controlcenter.service;
 
 import com.csust.eyediagnosis.controlcenter.model.entity.ConfigAuditEvent;
 import com.csust.eyediagnosis.mapper.ConfigAuditEventMapper;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -125,7 +126,7 @@ public class ControlCenterAuditService {
             return null;
         }
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(payload);
+            return JsonUtils.writeValueAsString(payload);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             log.warn("配置中心审计载荷序列化失败，按无载荷记录", e);
             return null;

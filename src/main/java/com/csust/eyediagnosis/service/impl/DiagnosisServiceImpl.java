@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.csust.eyediagnosis.common.BatchResultVO;
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.constant.DiagnosisCategoryEnum;
 import com.csust.eyediagnosis.constant.DiagnosisRecommendationEnum;
 import com.csust.eyediagnosis.constant.ExceptionConstant;
@@ -50,8 +51,6 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import javax.sql.DataSource;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -278,7 +277,7 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
             String imageFormat = file.getContentType();
 
             // 1. 计算图片 SHA-256 哈希并查询推理缓存（跨用户共享）
-            String imageHash = sha256Hex(imageBytes);
+            String imageHash = Sha256.hex(imageBytes);
             String normalizedWeightSha256 = normalizeWeightSha256(modelWeightSha256);
             boolean cacheEnabled = isCacheEnabled(
                     modelVersion, normalizedWeightSha256, preprocessVersion, inferencePolicyVersion);
@@ -558,23 +557,6 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
         ThrowUtils.throwIf(!admin && !loginUser.getId().equals(diagnosis.getUserId()),
                 ErrorCode.NO_AUTH_ERROR);
         return diagnosis;
-    }
-
-    /**
-     * SHA-256 十六进制：哈希升级，避免与 MD5 哈希碰撞与已废弃算法。
-     */
-    static String sha256Hex(byte[] bytes) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(bytes);
-            StringBuilder sb = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
     }
 
     public static String normalizeWeightSha256(String weightSha256) {

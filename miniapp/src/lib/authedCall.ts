@@ -1,5 +1,6 @@
 import { ensureLogin, relogin } from './auth'
-import { ApiError, ERROR_CODE } from './raw'
+import { ERROR_CODE } from './errorCodes'
+import { ApiError } from './raw'
 
 /**
  * 登录态口径：先确保有令牌；服务端说 40100 就重登一次再试。

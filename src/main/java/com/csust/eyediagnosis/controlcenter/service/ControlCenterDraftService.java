@@ -14,6 +14,7 @@ import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.mapper.ConfigDraftMapper;
 import com.csust.eyediagnosis.model.entity.User;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -176,8 +177,7 @@ public class ControlCenterDraftService {
 
         String resultJson;
         try {
-            resultJson = new com.fasterxml.jackson.databind.ObjectMapper()
-                    .writeValueAsString(Map.of("valid", true, "fieldErrors", Map.of()));
+            resultJson = JsonUtils.writeValueAsString(Map.of("valid", true, "fieldErrors", Map.of()));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("校验结果无法序列化", e);
         }

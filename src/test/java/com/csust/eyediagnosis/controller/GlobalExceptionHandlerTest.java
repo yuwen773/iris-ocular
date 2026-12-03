@@ -1,4 +1,4 @@
-package com.csust.eyediagnosis.exception;
+package com.csust.eyediagnosis.controller;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;

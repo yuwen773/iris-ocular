@@ -117,6 +117,14 @@ jobs:
         run: python3 scripts/check_steering_docs.py
       - name: Verify the gRPC probability scale contract
         run: python3 scripts/check_probability_scale.py
+      - name: Verify the shared Java SHA-256 implementation
+        run: python3 scripts/check_sha256.py
+      - name: Verify Java exception package dependencies
+        run: python3 scripts/check_java_dependencies.py
+      - name: Verify the shared Jackson defaults
+        run: python3 scripts/check_default_json.py
+      - name: Verify miniapp error-code definitions
+        run: python3 scripts/check_miniapp_error_codes.py
       - name: Verify the report gate unit tests
         run: python3 -m unittest discover -s scripts/tests -p "test_check_*.py"
 

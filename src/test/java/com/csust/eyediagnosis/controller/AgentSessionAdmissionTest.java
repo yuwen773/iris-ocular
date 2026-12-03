@@ -37,7 +37,7 @@ class AgentSessionAdmissionTest {
         var controller = new AgentController();
         ReflectionTestUtils.setField(controller, "userService", users); ReflectionTestUtils.setField(controller, "chatHistoryService", history);
         ReflectionTestUtils.setField(controller, "diagnosisAgent", model);
-        mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new com.csust.eyediagnosis.exception.GlobalExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
     @AfterEach void noModelOrMessageSideEffects() { verifyNoInteractions(model, messages, queue); }
 

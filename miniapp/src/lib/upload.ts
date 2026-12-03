@@ -1,6 +1,7 @@
 import { withAuthRetry } from './authedCall'
 import { API_BASE } from './env'
-import { ApiError, ERROR_CODE, errorForStatus, unpack } from './raw'
+import { ERROR_CODE } from './errorCodes'
+import { ApiError, errorForStatus, unpack } from './raw'
 import { getToken } from './token'
 import type { DiagnosisResult } from './api'
 

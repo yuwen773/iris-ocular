@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.Embedding;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -44,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 未设置时整类跳过（CI 必须设置，见 .github/workflows/verify.yml 的 postgres job）。
  * 所有测试数据 id 带 {@code it_pgv_} 前缀，收发只碰自己写入的行。
  */
+@ExtendWith(PgSchemaExtension.class)
 class PgVectorStoreIntegrationTest {
 
     private static final String PREFIX = "it_pgv_";

@@ -31,13 +31,3 @@
 - 注释密度、命名、idiom 跟随该文件既有写法；不把另一套风格带进局部。
 - 变更要落在触发它的那一层。同一特殊分支在共享基础设施上叠加第二、第三次，
   说明下面缺一个更一般的机制，评审时按「加深下层」而不是「再加一层」提。
-
-## 待接线（暂未自动化，勿据此放行）
-
-以下两条是机械规则，本应做确定性检查；当前基线未清理，接线会让 CI 直接变红，
-故先记在此处，清完基线再移走：
-
-- JSON 序列化统一走 `utils/JsonUtils`；仅 `config/JsonConfig` 可构造 `ObjectMapper`。
-  现存 3 处 `new ObjectMapper()` 在 `VectorStoreConfig.java`、`AgentController.java`、
-  `McpServerController.java`。
-- 前端 `npm run lint` 应进 CI 的 frontend job。本机 `npm ci` 未完成，基线未验证。

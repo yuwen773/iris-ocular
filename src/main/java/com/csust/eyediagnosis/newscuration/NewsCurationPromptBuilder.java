@@ -1,7 +1,7 @@
 package com.csust.eyediagnosis.newscuration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.newsingestion.NewsIngestionService;
-import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
 import com.csust.eyediagnosis.newsingestion.NewsWireModels;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -117,7 +116,7 @@ public class NewsCurationPromptBuilder {
     }
 
     public String snapshotSha256(NewsCurationModels.EvidenceSnapshot snapshot) {
-        return NewsMaterialCanonicalizer.sha256Hex(canonicalSnapshotJson(snapshot).getBytes(StandardCharsets.UTF_8));
+        return Sha256.hexUtf8(canonicalSnapshotJson(snapshot));
     }
 
     public NewsCurationModels.ModelCallRequest buildRequest(String callId,
@@ -131,7 +130,7 @@ public class NewsCurationPromptBuilder {
                 + policyVersion + "\0"
                 + systemPrompt + "\0"
                 + userPrompt;
-        String promptSha256 = NewsMaterialCanonicalizer.sha256Hex(hashInput.getBytes(StandardCharsets.UTF_8));
+        String promptSha256 = Sha256.hexUtf8(hashInput);
         return new NewsCurationModels.ModelCallRequest(
                 callId,
                 idempotencyKey,

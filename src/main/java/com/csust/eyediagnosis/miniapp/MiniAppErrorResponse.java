@@ -2,7 +2,7 @@ package com.csust.eyediagnosis.miniapp;
 
 import com.csust.eyediagnosis.common.BaseResponse;
 import com.csust.eyediagnosis.exception.ErrorCode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.csust.eyediagnosis.utils.JsonUtils;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
@@ -15,14 +15,12 @@ import java.io.IOException;
  */
 final class MiniAppErrorResponse {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
-
     private MiniAppErrorResponse() {
     }
 
     static void write(HttpServletResponse response, ErrorCode code, String msg) throws IOException {
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/json;charset=UTF-8");
-        MAPPER.writeValue(response.getWriter(), new BaseResponse<>(code.getCode(), null, msg));
+        JsonUtils.writeValue(response.getWriter(), new BaseResponse<>(code.getCode(), null, msg));
     }
 }

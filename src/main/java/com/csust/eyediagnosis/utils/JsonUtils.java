@@ -2,24 +2,47 @@ package com.csust.eyediagnosis.utils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.util.Map;
 
 /**
- * JSON utility class using Jackson
+ * Shared Jackson defaults for JSON outside explicitly configured protocols.
  */
 public class JsonUtils {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final TypeReference<Map<String, Object>> MAP_TYPE_REF = new TypeReference<>() {};
 
+    public static String writeValueAsString(Object value) throws JsonProcessingException {
+        return objectMapper.writeValueAsString(value);
+    }
+
+    public static void writeValue(Writer writer, Object value) throws IOException {
+        objectMapper.writeValue(writer, value);
+    }
+
+    public static JsonNode readTree(String json) throws JsonProcessingException {
+        return objectMapper.readTree(json);
+    }
+
+    public static <T> T readValue(String json, Class<T> type) throws JsonProcessingException {
+        return objectMapper.readValue(json, type);
+    }
+
+    public static <T> T readValue(String json, TypeReference<T> type) throws JsonProcessingException {
+        return objectMapper.readValue(json, type);
+    }
+
     /**
      * Convert object to JSON string
      */
     public static String toJson(Object obj) {
         try {
-            return objectMapper.writeValueAsString(obj);
+            return writeValueAsString(obj);
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize object to JSON", e);
         }
@@ -30,7 +53,7 @@ public class JsonUtils {
      */
     public static <T> T fromJson(String json, Class<T> clazz) {
         try {
-            return objectMapper.readValue(json, clazz);
+            return readValue(json, clazz);
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Failed to deserialize JSON to object", e);
         }
@@ -41,7 +64,7 @@ public class JsonUtils {
      */
     public static <T> T fromJson(String json, TypeReference<T> typeReference) {
         try {
-            return objectMapper.readValue(json, typeReference);
+            return readValue(json, typeReference);
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Failed to deserialize JSON to object", e);
         }
@@ -52,7 +75,7 @@ public class JsonUtils {
      */
     public static Map<String, Object> fromJsonToMap(String json) {
         try {
-            return objectMapper.readValue(json, MAP_TYPE_REF);
+            return readValue(json, MAP_TYPE_REF);
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Failed to deserialize JSON to Map", e);
         }

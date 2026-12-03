@@ -2,6 +2,7 @@ package com.csust.eyediagnosis.postgres;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>门槛：{@code PG_IT_URL} / {@code PG_IT_APP_PASSWORD} / {@code PG_IT_MIGRATOR_PASSWORD}。
  */
+@ExtendWith(PgSchemaExtension.class)
 class PgPrivilegeIntegrationTest {
 
     private static final String[] APP_DENIED = {
