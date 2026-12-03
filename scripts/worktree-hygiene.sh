@@ -383,18 +383,20 @@ cmd_branches() {
   checked="$(git worktree list --porcelain | sed -n 's/^branch refs\/heads\///p')"
   while read -r b; do
     [ "$b" = "$cur" ] && continue
-    case "$b" in master|main|ui) echo "保留（主干分支）: $b"; continue ;; esac
+    case "$b" in master|main) echo "保留（主干分支）: $b"; continue ;; esac
     case $'\n'"$checked"$'\n' in *$'\n'"$b"$'\n'*) continue ;; esac
     [ -n "$(pr_for "$b")" ] && { echo "保留（开放 PR #$(pr_for "$b")）: $b"; continue; }
     keep_for "$b" "" && { echo "保留（keep-list）: $b"; continue; }
-    local ahead_ui ahead_master
-    ahead_ui="$(git rev-list --count "$b" ^origin/ui 2>/dev/null || echo 999999)"
+    # 只按 master 判定是否已并入：master 是唯一主干（2026-11-23 起，旧的 ui 集成线已删除）。
+    # 再拿 origin/ui 做一次 rev-list 只会因 ref 不存在而静默失败、落到 999999 分支，
+    # 于是每条分支都报成「ui+999999」，看上去像还挂着一个有海量独有提交的集成线。
+    local ahead_master
     ahead_master="$(git rev-list --count "$b" ^origin/master 2>/dev/null || echo 999999)"
-    if [ "$ahead_ui" = 0 ] || [ "$ahead_master" = 0 ]; then
-      echo "删除 $b（已并入 $([ "$ahead_ui" = 0 ] && echo ui || echo master)）"
+    if [ "$ahead_master" = 0 ]; then
+      echo "删除 $b（已并入 master）"
       [ "$apply" = 1 ] && git branch -D "$b" >/dev/null
     else
-      echo "保留（独有提交 ui+$ahead_ui / master+$ahead_master）: $b"
+      echo "保留（独有提交 master+$ahead_master）: $b"
     fi
   done < <(git for-each-ref --format='%(refname:short)' refs/heads)
 }
