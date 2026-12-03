@@ -164,7 +164,10 @@ def load_contract(name, path):
 
 def read_reports(report_dir):
     if not report_dir.is_dir():
-        raise ValueError(f"report directory does not exist: {report_dir}")
+        raise ValueError(
+            f"Surefire report directory is missing: {report_dir}. "
+            "Check the upstream Maven log to confirm Surefire reached test execution."
+        )
     reports = {}
     for path in sorted(report_dir.glob("TEST-*.xml")):
         try:

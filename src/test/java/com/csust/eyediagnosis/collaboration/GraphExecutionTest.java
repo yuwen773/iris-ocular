@@ -420,10 +420,17 @@ class GraphExecutionTest {
         var marker = directory.resolve("entered"); var log = directory.resolve("calls");
         String[] parts = scenario.split(":");
         String feedback = Set.of("REWRITE", "SUPPLEMENT").contains(parts[1]) ? parts[1] : "NONE";
-        Process first = child(taskId, parts[0], feedback, marker, log, directory.resolve("first.log"));
+        var firstOutput = directory.resolve("first.log");
+        Process first = child(taskId, parts[0], feedback, marker, log, firstOutput);
         try {
-            await(() -> java.nio.file.Files.exists(marker) || !first.isAlive());
-            assertTrue(java.nio.file.Files.exists(marker), () -> read(directory.resolve("first.log")));
+            try {
+                await(() -> java.nio.file.Files.exists(marker) || !first.isAlive());
+                assertTrue(java.nio.file.Files.exists(marker), "Recovery child exited before reaching the marker");
+            } catch (AssertionError failure) {
+                throw new AssertionError("Recovery child did not reach " + scenario
+                        + " (alive=" + first.isAlive() + ")\nProvider calls:\n" + read(log)
+                        + "\nChild output:\n" + read(firstOutput), failure);
+            }
             int before = jdbc.queryForObject("SELECT checkpointVersion FROM t_patient_graph_execution WHERE taskId=?", Integer.class, taskId);
             assertEquals(parts[0].equals("JOIN") ? 2 : parts[0].equals("DRAFT") ? 3 : parts[1].equals("SUPPLEMENT") ? 5 : 4, before);
             first.destroyForcibly(); assertTrue(first.waitFor(5, TimeUnit.SECONDS));

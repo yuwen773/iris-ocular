@@ -18,6 +18,63 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test("#130 登录凭据错误显示可操作的提示", async ({ page }) => {
+  await page.route("**/api/user/login", (route) => route.fulfill({
+    json: { code: 40000, msg: "用户不存在或密码错误", data: null },
+  }))
+  await page.goto("/login")
+  await page.locator("#account").fill("synthetic-user")
+  await page.locator("#password").fill("Synthetic-wrong-2026!")
+  await page.getByRole("button", { name: "登录", exact: true }).click()
+  await expect(page.getByText("账号或密码不对", { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test("#131 显示和筛选现有专业角色，保存资料时保留角色", async ({ page }) => {
+  const users = [
+    { id: "23", userAccount: "synthetic-doctor", userName: "合成医生", userRole: "doctor" },
+    { id: "24", userAccount: "synthetic-reviewer", userName: "合成审核员", userRole: "evidence_reviewer" },
+  ]
+  await page.route("**/api/user/list/page/vo", (route) => {
+    const { userRole } = route.request().postDataJSON()
+    const records = userRole ? users.filter((user) => user.userRole === userRole) : users
+    return route.fulfill({ json: { code: 0, msg: "", data: { ...emptyPage, records, total: records.length } } })
+  })
+  await page.route("**/api/user/update", (route) =>
+    route.fulfill({ json: { code: 0, msg: "", data: true } }),
+  )
+
+  await page.goto("/admin/users")
+  const doctor = page.getByRole("row").filter({ hasText: "synthetic-doctor" })
+  const reviewer = page.getByRole("row").filter({ hasText: "synthetic-reviewer" })
+  await expect(doctor.getByText("医生", { exact: true })).toBeVisible()
+  await expect(reviewer.getByText("领域审核人员", { exact: true })).toBeVisible()
+
+  const scope = page.getByRole("group", { name: "角色 · ROLE" })
+  const filter = scope.getByRole("button", { name: "医生", exact: true })
+  const filteredRequest = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/user/list/page/vo"
+    && request.postDataJSON().userRole === "doctor",
+  )
+  await filter.press("Enter")
+  await filteredRequest
+  await expect(filter).toHaveAttribute("aria-pressed", "true")
+  await expect(reviewer).toHaveCount(0)
+
+  await doctor.getByRole("button", { name: "编辑用户：synthetic-doctor" }).click()
+  const edit = page.getByRole("dialog", { name: "编辑用户" })
+  const role = edit.getByRole("combobox", { name: "角色" })
+  await expect(role).toHaveValue("doctor")
+  await expect(role).toHaveAccessibleDescription("医生与领域审核人员角色需由运维开通。")
+  await edit.getByRole("textbox", { name: "用户名" }).fill("更新的医生昵称")
+  const request = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/user/update")
+  await edit.getByRole("button", { name: "保存" }).click()
+  const body = (await request).postDataJSON()
+  expect(body).toMatchObject({ id: "23", userName: "更新的医生昵称" })
+  expect(body).not.toHaveProperty("userRole")
+  await expect(edit).toBeHidden()
+})
+
 test("#181 原生密码和日期控件同步系统主题、手动切换和刷新", async ({ page }) => {
   const root = page.locator("html")
   const scheme = page.locator('meta[name="color-scheme"]')
