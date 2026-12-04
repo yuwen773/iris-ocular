@@ -23,6 +23,43 @@ def test_europe_pmc_distinguishes_retracted_study_from_notice():
     assert europe_pmc._record({**metadata, "title": "Retraction discussed in title"}).source_integrity is None
 
 
+def test_europe_pmc_core_keeps_structured_retraction_direction():
+    # Fields observed in the official Europe PMC core responses for both MED records.
+    notice = europe_pmc._record({
+        "source": "MED", "id": "40658644", "pmid": "40658644", "title": "Retraction notice",
+        "pubTypeList": {"pubType": ["Retraction of Publication", "Journal Article", "Retraction Notice"]},
+        "commentCorrectionList": {"commentCorrection": [
+            {"source": "MED", "id": "39527591", "type": "Retraction of", "orderIn": 1},
+        ]},
+    })
+    assert notice.source_integrity == "NOTICE"
+    assert notice.retraction_target_pmids == ["39527591"]
+    original = europe_pmc._record({
+        "source": "MED", "id": "39527591", "pmid": "39527591", "title": "Original study",
+        "commentCorrectionList": {"commentCorrection": [
+            {"source": "MED", "id": "40658644", "type": "Retraction in", "orderIn": 1},
+        ]},
+    })
+    assert original.source_integrity == "RETRACTED"
+    assert original.retraction_target_pmids is None
+
+
+@pytest.mark.parametrize("relation", [
+    {"source": "PMC", "id": "39527591", "type": "Retraction of"},
+    {"source": "MED", "type": "Retraction of"},
+    {"source": "MED", "id": "40658644", "type": "Retraction of"},
+    {"source": "MED", "id": "39527591", "type": "Partial Retraction of"},
+    {"source": "MED", "id": "39527591", "type": "Expression of concern for"},
+])
+def test_europe_pmc_unconfirmed_notice_has_no_retraction_targets(relation):
+    document = europe_pmc._record({
+        "source": "MED", "id": "40658644", "pmid": "40658644", "title": "Notice",
+        "commentCorrectionList": {"commentCorrection": [relation]},
+    })
+    assert document.source_integrity == "NOTICE"
+    assert document.retraction_target_pmids is None
+
+
 @pytest.mark.parametrize(("relation", "expected"), [
     ("RetractionIn", "RETRACTED"),
     ("RetractionOf", "NOTICE"),

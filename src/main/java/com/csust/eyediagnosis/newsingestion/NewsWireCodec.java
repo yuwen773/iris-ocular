@@ -268,7 +268,8 @@ public class NewsWireCodec {
         }
         List<String> retractionTargets = optionalTextArray(
                 obj, "retractionTargetPmids", NewsWireModels.MAX_WINDOW_RECORDS, 1, 16);
-        if (retractionTargets != null && (!"pubmed".equals(source) || !"NOTICE".equals(integrity) || pmid == null
+        if (retractionTargets != null && (!"NOTICE".equals(integrity) || pmid == null
+                || ("europe-pmc".equals(source) && !sourceRecordId.equals("MED:" + pmid))
                 || retractionTargets.isEmpty() || retractionTargets.contains(pmid)
                 || retractionTargets.stream().anyMatch(target -> !PMID_PATTERN.matcher(target).matches())
                 || Set.copyOf(retractionTargets).size() != retractionTargets.size())) {

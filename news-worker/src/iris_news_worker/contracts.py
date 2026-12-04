@@ -156,12 +156,12 @@ class Material(WireModel):
         if self.source_integrity is not None and self.source not in {Source.PUBMED, Source.EUROPE_PMC}:
             raise ValueError("Source does not provide literature integrity signals")
         if self.retraction_target_pmids is not None and (
-            self.source != Source.PUBMED
-            or self.source_integrity != "NOTICE"
+            self.source_integrity != "NOTICE"
             or self.pmid is None
             or self.pmid in self.retraction_target_pmids
+            or (self.source == Source.EUROPE_PMC and self.source_record_id != f"MED:{self.pmid}")
         ):
-            raise ValueError("Retraction targets require a distinct PubMed notice PMID")
+            raise ValueError("Retraction targets require a distinct MED notice PMID")
         return self
 
     def content_digest(self) -> str:

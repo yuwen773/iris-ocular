@@ -14,7 +14,7 @@
 
 ## 开关与运行
 
-- 先完成 PostgreSQL V10 迁移，再升级 Java 控制面，最后升级 Worker。新版 Worker 的 `sourceIntegrity` 和 `retractionTargetPmids` 由新版控制面读取。PubMed 正式撤稿通知明确关联的 PMID 会触发撤回，需人工核查的通知只告警。
+- 先完成 PostgreSQL V10 迁移，再升级 Java 控制面，最后升级 Worker。新版 Worker 的 `sourceIntegrity` 和 `retractionTargetPmids` 由新版控制面读取。Europe PMC 和 PubMed 正式撤稿通知明确关联的 PMID 会触发撤回，需人工核查的通知只告警。
 - `eye-diagnosis.news-curation.launch-prompt-enabled` 启用新版生产 P05。模型回执的提示词版本和摘要用于重放，新版稿件单独记录建稿模板版本。结构化候选的眼科相关度低于 60 分会被拦在编辑队列之外。
 - `eye-diagnosis.news-curation.daily-batch-enabled` 及 `daily-batch-sources` 控制自动精选名单。默认每天 09:00（Asia/Shanghai），时间由 `daily-batch-start` 设置。每个日期只领一次，单批最多送 10 篇，待编辑与待审稿件合计达到 10 篇便停止供稿。消化积压后下个日批补位。工作台「信源与游标」显示最近批次和积压。
 - `eye-diagnosis.news-curation.publication-sources` 控制允许发布的信源，`trial-watch-enabled` 单独控制试验观察。按验收结果逐源启用。

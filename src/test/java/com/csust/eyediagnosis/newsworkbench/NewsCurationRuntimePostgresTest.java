@@ -35,6 +35,8 @@ import com.csust.eyediagnosis.service.NewsListCacheService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -325,8 +327,9 @@ class NewsCurationRuntimePostgresTest {
                 """, String.class, newsId));
     }
 
-    @Test
-    void pubmedNoticeWithdrawsCrossSourceStudyAndProtectsTargetsThatArriveLater() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"pubmed", "europe-pmc"})
+    void officialNoticeWithdrawsCrossSourceStudyAndProtectsTargetsThatArriveLater(String noticeSource) throws Exception {
         String title = "Published ophthalmology study";
         String doi = "10.1000/iris.runtime.01";
         Map<String, Object> publishedMaterial = openMaterial("42000009", title);
@@ -354,13 +357,18 @@ class NewsCurationRuntimePostgresTest {
                 "SELECT count(*) FROM t_news_material_concern WHERE materialRevisionId = ?", Integer.class, concern));
         assertEquals(NewsStatus.PUBLISHED, jdbc.queryForObject("SELECT status FROM t_news WHERE id = ?", Integer.class, newsId));
 
-        String noticeUrl = "https://pubmed.ncbi.nlm.nih.gov/42000012/";
-        long notice = ingestMaterial("pubmed", "42000012", "retraction-notice", Map.of(
-                "source", "pubmed", "sourceRecordId", "42000012", "pmid", "42000012",
+        boolean fromPubmed = "pubmed".equals(noticeSource);
+        String noticeUrl = fromPubmed ? "https://pubmed.ncbi.nlm.nih.gov/42000012/"
+                : "https://europepmc.org/article/MED/42000012";
+        String noticeId = fromPubmed ? "42000012" : "MED:42000012";
+        long notice = ingestMaterial(noticeSource, noticeId, "retraction-notice", Map.of(
+                "source", noticeSource, "sourceRecordId", noticeId, "pmid", "42000012",
                 "url", noticeUrl, "title", "Retraction notice",
                 "sourceIntegrity", "NOTICE", "retractionTargetPmids", List.of("42000011", "42000010")));
-        assertEquals("c667db43e901851fd369bd50e8b2c9cd78ebfef839476feb88ac89fc03e8c764",
-                jdbc.queryForObject("SELECT contentDigest FROM t_news_material_revision WHERE id = ?", String.class, notice));
+        String expectedDigest = fromPubmed ? "c667db43e901851fd369bd50e8b2c9cd78ebfef839476feb88ac89fc03e8c764"
+                : "1e8490f172cbf3e35551d7fa34d29bd4bd904643273dafe2797a1e9487f184e2";
+        assertEquals(expectedDigest, jdbc.queryForObject(
+                "SELECT contentDigest FROM t_news_material_revision WHERE id = ?", String.class, notice));
         assertEquals("INTEGRITY_NOTICE", curationService.describeRevision(notice).gateReason());
         assertEquals(noticeUrl, jdbc.queryForObject(
                 "SELECT evidenceUrl FROM t_news_retraction_notice_target WHERE targetPmid = '42000011'", String.class));

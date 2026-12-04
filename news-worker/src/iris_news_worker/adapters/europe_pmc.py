@@ -15,6 +15,7 @@ from iris_news_worker.adapters.fields import (
 )
 from iris_news_worker.contracts import (
     MAX_WINDOW_RECORDS,
+    PMID_PATTERN,
     CollectionWindow,
     FailureCode,
     Material,
@@ -33,6 +34,44 @@ LICENSES = {
 }
 
 
+def _integrity(data: dict, med_pmid: str | None) -> tuple[str | None, list[str] | None]:
+    types = {item.strip().lower() for item in (text_field(data.get("pubType")) or "").split(";")}
+    type_list = data.get("pubTypeList")
+    core_types = type_list.get("pubType") if isinstance(type_list, dict) else None
+    if isinstance(core_types, list):
+        types.update(item.strip().lower() for item in core_types if isinstance(item, str))
+
+    relation_list = data.get("commentCorrectionList")
+    relations = relation_list.get("commentCorrection") if isinstance(relation_list, dict) else None
+    kinds = set()
+    targets = set()
+    for relation in relations if isinstance(relations, list) else []:
+        if not isinstance(relation, dict) or not isinstance(relation.get("type"), str):
+            continue
+        kind = relation["type"].strip().lower()
+        kinds.add(kind)
+        reference_id = relation.get("id")
+        if (
+            med_pmid is not None and relation.get("source") == "MED"
+            and isinstance(reference_id, str) and re.fullmatch(PMID_PATTERN, reference_id)
+            and reference_id != med_pmid
+        ):
+            if kind == "retraction of":
+                targets.add(reference_id)
+            if kind == "retraction in":
+                types.add("retracted publication")
+
+    if kinds & {"retraction of", "expression of concern for", "partial retraction of"} or types & {
+        "retraction of publication", "retraction notice", "expression of concern"
+    }:
+        return "NOTICE", sorted(targets) or None
+    if "retracted publication" in types:
+        return "RETRACTED", None
+    if kinds & {"retraction in", "expression of concern in", "partial retraction in"}:
+        return "CONCERN", None
+    return None, None
+
+
 def _record(data: dict) -> Material:
     collection = required_text(data.get("source"))
     identifier = required_text(data.get("id"))
@@ -43,12 +82,10 @@ def _record(data: dict) -> Material:
     license_name = text_field(data.get("license"))
     license_code = LICENSES.get(license_name.upper()) if license_name is not None else None
     abstract = text_field(data.get("abstractText")) if license_code is not None else None
-    publication_types = {item.strip().lower() for item in (text_field(data.get("pubType")) or "").split(";")}
-    integrity = None
-    if "retracted publication" in publication_types:
-        integrity = "RETRACTED"
-    elif publication_types & {"retraction of publication", "retraction notice", "expression of concern"}:
-        integrity = "NOTICE"
+    pmid = text_field(data.get("pmid")) or (identifier if collection == "MED" else None)
+    integrity, retraction_targets = _integrity(
+        data, pmid if collection == "MED" and pmid == identifier else None
+    )
     return Material(
         source=Source.EUROPE_PMC,
         source_record_id=f"{collection}:{identifier}",
@@ -58,11 +95,12 @@ def _record(data: dict) -> Material:
         published_on=text_field(data.get("firstPublicationDate"))
         or text_field(data.get("pubYear")),
         updated_on=day_field(data.get("dateOfRevision") or data.get("updateDate")),
-        pmid=text_field(data.get("pmid")) or (identifier if collection == "MED" else None),
+        pmid=pmid,
         doi=text_field(data.get("doi")),
         abstract=abstract,
         abstract_license=license_code if abstract is not None else None,
         source_integrity=integrity,
+        retraction_target_pmids=retraction_targets,
     )
 
 
