@@ -8,7 +8,7 @@ import com.csust.eyediagnosis.config.SameOriginFilter;
 import com.csust.eyediagnosis.constant.AuthConstant;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
-import com.csust.eyediagnosis.exception.GlobalExceptionHandler;
+import com.csust.eyediagnosis.controller.GlobalExceptionHandler;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.newsingestion.NewsCollectionScheduleStatusService;
 import com.csust.eyediagnosis.service.UserService;

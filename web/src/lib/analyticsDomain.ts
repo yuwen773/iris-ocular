@@ -17,7 +17,6 @@ import type {
   AnalyticsReviewerStat,
   AnalyticsStatusStat,
 } from "@/lib/adminApi"
-import { humanReviewStatusLabel } from "@/lib/adminDomain"
 import { QUALITY_GATE_REASON_LABELS } from "@/lib/domain"
 
 /* ── 窗口与分区 ───────────────────────────────────────────── */
@@ -103,12 +102,6 @@ const CALIBRATION_LABELS: Record<string, string> = {
 
 export function calibrationStatusLabel(status: string): string {
   return CALIBRATION_LABELS[status] ?? `${status}（契约外）`
-}
-
-/** 契约外复核状态必须把原值显示出来；已知状态复用全站同一份中文。 */
-export function reviewStatusLabel(status: string): string {
-  const known = humanReviewStatusLabel(status)
-  return known === "未记录" ? `${status || "UNRECORDED"}（契约外）` : known
 }
 
 const QUALITY_REASON_LABELS: Record<string, string> = {

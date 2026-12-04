@@ -423,23 +423,42 @@ class NewsIngestionPostgresTest {
         NewsWireModels.Lease l1 = service.claim(WORKER_A).orElseThrow();
         service.submitBatch(WORKER_A, l1.taskId(), "1:1", batchJson(1L, l1.leaseToken(), 1, List.of(v1Record)));
         service.submitBatch(WORKER_A, l1.taskId(), "1:2", batchJson(1L, l1.leaseToken(), 2, List.of(v1Record)));
-        service.complete(WORKER_A, l1.taskId(), "1:complete",
-                completeJson(1L, l1.leaseToken(), 2, 2, LocalDate.of(2026, 10, 8)));
+        byte[] firstComplete = completeJson(1L, l1.leaseToken(), 2, 2, LocalDate.of(2026, 10, 8));
+        Instant firstCompletedAt = transactions.execute(status -> {
+            jdbc.execute("SET LOCAL TIME ZONE 'UTC'");
+            Instant completedAt = dbUtcNow();
+            service.complete(WORKER_A, l1.taskId(), "1:complete", firstComplete);
+            return completedAt;
+        });
 
-        assertEquals(1, service.listVisibleMaterials("pubmed").size());
+        var afterFirst = service.listVisibleMaterials("pubmed");
+        assertEquals(1, afterFirst.size());
+        assertEquals(firstCompletedAt, afterFirst.getFirst().firstSeenAt());
+        assertEquals(firstCompletedAt, afterFirst.getFirst().lastSeenAt());
         List<NewsIngestionService.VisibleRevision> afterW1 = service.listVisibleRevisions("pubmed", "PMID-1001");
         assertEquals(1, afterW1.size());
         assertEquals("task-rev-1", afterW1.getFirst().firstTaskId());
+        assertEquals(firstCompletedAt, afterW1.getFirst().visibleAt());
 
         // Window 2: exact same record again -> still 1 immutable revision.
         service.enqueueWindow("task-rev-2", "pubmed", 1L, "retina",
                 LocalDate.of(2026, 10, 8), LocalDate.of(2026, 10, 15), 3);
         NewsWireModels.Lease l2 = service.claim(WORKER_A).orElseThrow();
         service.submitBatch(WORKER_A, l2.taskId(), "1:1", batchJson(1L, l2.leaseToken(), 1, List.of(v1Record)));
-        service.complete(WORKER_A, l2.taskId(), "1:complete",
-                completeJson(1L, l2.leaseToken(), 1, 1, LocalDate.of(2026, 10, 15)));
+        byte[] secondComplete = completeJson(1L, l2.leaseToken(), 1, 1, LocalDate.of(2026, 10, 15));
+        Instant secondCompletedAt = transactions.execute(status -> {
+            Instant completedAt = dbUtcNow();
+            service.complete(WORKER_A, l2.taskId(), "1:complete", secondComplete);
+            return completedAt;
+        });
 
         assertEquals(1, service.listVisibleRevisions("pubmed", "PMID-1001").size());
+        Instant latestObservation = firstCompletedAt.isAfter(secondCompletedAt) ? firstCompletedAt : secondCompletedAt;
+        assertEquals(latestObservation, service.listVisibleMaterials("pubmed").getFirst().lastSeenAt());
+
+        // Simulate a later committed observation before an older database clock reading.
+        jdbc.update("UPDATE t_news_material SET lastSeenAt = UTC_TIMESTAMP(6) + INTERVAL '1 day'");
+        Instant previousLastSeen = service.listVisibleMaterials("pubmed").getFirst().lastSeenAt();
 
         // Window 3: updated title -> 2nd immutable revision under the SAME t_news_material row.
         Map<String, Object> v2Record = pubmedMaterial("PMID-1001", "Revised DR study (erratum)");
@@ -447,8 +466,13 @@ class NewsIngestionPostgresTest {
                 LocalDate.of(2026, 10, 15), LocalDate.of(2026, 10, 22), 3);
         NewsWireModels.Lease l3 = service.claim(WORKER_A).orElseThrow();
         service.submitBatch(WORKER_A, l3.taskId(), "1:1", batchJson(1L, l3.leaseToken(), 1, List.of(v2Record)));
-        service.complete(WORKER_A, l3.taskId(), "1:complete",
-                completeJson(1L, l3.leaseToken(), 1, 1, LocalDate.of(2026, 10, 22)));
+        byte[] thirdComplete = completeJson(1L, l3.leaseToken(), 1, 1, LocalDate.of(2026, 10, 22));
+        Instant thirdCompletedAt = transactions.execute(status -> {
+            jdbc.execute("SET LOCAL TIME ZONE 'Asia/Shanghai'");
+            Instant completedAt = dbUtcNow();
+            service.complete(WORKER_A, l3.taskId(), "1:complete", thirdComplete);
+            return completedAt;
+        });
 
         List<NewsIngestionService.VisibleMaterial> materials = service.listVisibleMaterials("pubmed");
         assertEquals(1, materials.size());
@@ -458,7 +482,10 @@ class NewsIngestionPostgresTest {
         assertEquals("Revised DR study (erratum)", revisions.get(1).title());
         assertEquals(revisions.get(1).revisionId(), materials.getFirst().latestRevisionId());
         assertEquals(revisions.get(1).contentDigest(), materials.getFirst().latestContentDigest());
-        assertFalse(materials.getFirst().lastSeenAt().isBefore(materials.getFirst().firstSeenAt()));
+        assertEquals(thirdCompletedAt, revisions.getLast().visibleAt());
+        assertEquals(thirdCompletedAt, service.getTask(l3.taskId()).orElseThrow().completedAt());
+        assertEquals(firstCompletedAt, materials.getFirst().firstSeenAt());
+        assertEquals(previousLastSeen, materials.getFirst().lastSeenAt());
     }
 
     // Case 9

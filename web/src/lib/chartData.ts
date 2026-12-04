@@ -14,9 +14,6 @@
 /** 一天的计数点。 */
 export type DayPoint = { day: string; value: number }
 
-/** 窗口内的一条日序列。 */
-export type WindowPoint = { label: string; value: number }
-
 /** 日期 → 轴标签：只留月-日，轴上要的是「哪天」不是「哪年」。 */
 export function dayLabel(day: string): string {
   return day.length >= 10 ? day.slice(5) : day

@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.newsingestion;
 
+import com.csust.eyediagnosis.common.Sha256;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -7,7 +8,6 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -73,7 +73,7 @@ public class NewsIngestionProperties {
         if (!isValidRawKey(rawKey) || workers == null || workers.isEmpty()) {
             return Optional.empty();
         }
-        byte[] candidateDigest = sha256(rawKey);
+        byte[] candidateDigest = Sha256.digest(rawKey.getBytes(StandardCharsets.UTF_8));
         NewsWorkerIdentity matched = null;
         for (Map.Entry<String, WorkerConfig> entry : workers.entrySet()) {
             WorkerConfig cfg = entry.getValue();
@@ -81,7 +81,7 @@ public class NewsIngestionProperties {
             if (!isValidRawKey(configuredKey)) {
                 continue;
             }
-            byte[] configuredDigest = sha256(configuredKey);
+            byte[] configuredDigest = Sha256.digest(configuredKey.getBytes(StandardCharsets.UTF_8));
             if (MessageDigest.isEqual(candidateDigest, configuredDigest) && matched == null) {
                 matched = new NewsWorkerIdentity(entry.getKey(), resolveSources(cfg));
             }
@@ -132,13 +132,5 @@ public class NewsIngestionProperties {
             }
         }
         return resolved;
-    }
-
-    private static byte[] sha256(String value) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
     }
 }

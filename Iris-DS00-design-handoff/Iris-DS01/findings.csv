@@ -1,0 +1,68 @@
+id,layer,item,classification,evidence,impact,priority,ds02_decision
+K01,tokens,token architecture + context aliases,KEEP,web/src/styles/tokens.css:14-163;316-487,foundation for all theming,none,inherit naming
+K02,tokens,paper primitives never flip,KEEP,tokens.css:21-34;331-360;652-654,medical report identity + safety,none,must keep
+K03,tokens,semantic axis separation (signal/brand/risk/admin/danger/viz),KEEP,tokens.css:47-89;163-287,prevents semantic collision,none,extend two axes
+K04,tooling,contrast tests + hardcoded color ratchet,KEEP,tokens.contrast.test.ts:61-410;hardcoded-colors.test.ts:16-80,real gates,none,extend
+K05,components,signature components (RecordSheet/RiskTag/ConfidenceDial/ClassScale),KEEP,RecordSheet.tsx:71;RiskTag.tsx:4;ConfidenceDial.tsx:33;ClassScale.tsx:6,product identity + clinical semantics,none,restyle only
+K06,components,ProductHeader single shell + navLinks,KEEP,ProductHeader.tsx:29;navLinks.ts:13,one header rule,none,keep
+K07,components,AuthShell dual column,KEEP,AuthShell.tsx:46;auth.css:452,matches P06,none,keep
+K08,admin,AdminLayout/AdminNav/DataTable/StatTile/FilterActions,KEEP,AdminLayout.tsx:75;AdminNav.tsx:100;DataTable.tsx:85,independent purple line,none,keep
+K09,components,Base UI dialog/menu wrappers,KEEP,ui/dialog.tsx:14;ui/menu.tsx:23,focus trap/inert/stack,none,canonical
+K10,components,state semantics IrisStates/IrisSectionState/IrisFormAlert,KEEP,IrisStates.tsx:96;IrisSectionState.tsx:19;IrisFormAlert.tsx:18,new state semantics,none,canonical
+K11,tooling,global reduced-motion net,KEEP,app.css:2755-2766;23 local blocks,accessibility,none,keep
+K12,theme,class-based theme + prepaint,KEEP,index.html:20-33;theme-provider.tsx:156-174,no FOUC,none,keep
+K13,assets,font subset + Manrope/Noto/IBM Plex,KEEP,web/src/fonts-subset.css;tokens.css:104-114,performance,none,keep
+K14,miniapp,token generation from tokens.css,KEEP,miniapp/scripts/gen-tokens.mjs,no drift,none,keep constraints
+R01,colors,light neutral temperature bone/green vs silver-blue,REPLACE,tokens.css:15-19;DS00 F01,global visual shift high,DS-02,decide Q2
+R02,colors,dark base green-black vs deep navy,REPLACE,tokens.css:91-101;524-528;DS00 F02/T04,global dark shift high,DS-02,decide Q3
+R03,type,serif-led hierarchy vs sans-led,REPLACE,tokens.css:104-114;DESIGN.md:74-130;DS00 F01/F02,global type shift high,DS-02,decide Q1
+R04,radius,19-token ladder vs 5 steps,REPLACE,tokens.css:129-148;usage concentrated md/lg/sm,low risk,DS-02,decide Q5
+R05,colors,missing operational status + AI axes,REPLACE,tokens.css:47-89;fault.css:14-25;DS00 A08,needed for DS00 semantics,DS-02,decide Q4
+R06,materials,5 glass materials vs M0-M3 + glass budget,REPLACE,tokens.css:224-273;records.css:33-41;72-81;502-510;DS00 A07,data surface readability,DS-02,define rules
+R07,brand,logo Optical Iris PNG vs B01 iris flower,REPLACE_PENDING,tokens.css n/a;Wordmark.tsx:13;DS00 B01,needs vector+trademark,DS-05,defer
+D01,css,hardcoded colors 217,DEBT,hardcoded-colors.test.ts:16-44;app 97 brand 75 auth 22 admin 13,theme drift,P2,no
+D02,type,899 font-size / 71 values / 0 tokens,DEBT,all web/src/styles/*.css;6 sub-11px,scale sprawl,P1,define text tokens
+D03,spacing,2156 padding/margin/gap / 0 tokens,DEBT,all web/src/styles/*.css;~30 values,no rhythm scale,P1,define space tokens
+D04,depth,118 literal shadows / 68 raw motion,DEBT,box-shadow 176 (58 token);animation/transition 217 (66 token),inconsistent depth,P2,define elevation/motion
+D05,radius,30 literal radius declarations,DEBT,CSS audit all map to tokens,mechanical,P2,map
+D06,responsive,20 historical breakpoints + 4 container queries + Agent 1023,DEBT,DESIGN.md:328;agent.css:2544;AgentPage.tsx:54,inconsistent layout,P2,converge
+D07,a11y,10 outline:none (2 no replacement),DEBT,agent.css:1105;admin-redesign.css:219,focus loss,P1,fix
+D08,css,admin-redesign.css 1971 lines loads after admin.css,DEBT,AdminLayout.tsx:1-3;admin-redesign.css:108;336;822,historical overrides current,P2,migrate/delete
+D09,css,dead .feature-card ~20 rules,DEBT,admin-redesign.css:851-937;1831-1870,dead CSS,P2,delete
+D10,components,two state visual generations,DEBT,fault.css 577;system-states.css 691;FaultNote 15 callers,visual drift,P1,unify
+D11,states,3 unauthorized / 5 empty / 8 page-local loading,DEBT,EmptyFrame.tsx:7;RecordDetailPage.tsx:41;AdminDashboardPage.tsx:423,inconsistent UX,P1,unify
+D12,components,duplicate overlays (MobileNav/AgentPage preview),DEBT,MobileNav.tsx:41-57;AgentPage.tsx:743-773,focus/inert risk,P1,Base UI
+D13,components,5 manual tablists without roving focus,DEBT,ResourcePanel.tsx:147;KnowledgeWorkspace.tsx:145;NotificationsPage.tsx:181,a11y,P2,Base UI Tabs
+D14,components,11+ manual segmented groups,DEBT,AdminLayout.tsx:32;AdminDashboardPage.tsx:394;NotificationsPage.tsx:181,duplication,P2,new primitive
+D15,components,no shared form primitives,DEBT,ChatInput.tsx:45;PromptBar.tsx:47;AgentComposer.tsx:20,duplication,P2,new primitives
+D16,components,dead code 360 LOC + dev-only hero 1270 LOC,DEBT,ShareBar.tsx:24;WeekBars.tsx:33;SmallMultipleTrend.tsx:21;App.tsx:242,bundle size,P2,delete/defer
+D17,docs,doc drift (.is-sheet/10.5px/.feature-card/@theme),DEBT,DESIGN.md:317;414;styles/README.md:33;css-architecture-contract.md:6,trust,P0,fix docs
+D18,tooling,ratchet slack 7 + misses index.css/TSX,DEBT,hardcoded-colors.test.ts:16-44;CardSwap.tsx:172-191,guard weakness,P2,tighten
+D19,tokens,local namespaces --glass-*/--aa-*/--foot-*/--stat-*/--roundtable-*,DEBT,brand.css:19-66;auth.css:23-53,duplication,P3,consolidate
+D20,admin,two KPI presentations StatTile vs admin-metric-strip,DEBT,StatTile.tsx:17;AdminDashboardPage.tsx:426,minor,P3,unify
+N01,tokens,space scale 4-based,NEW,none exists,rhythm,P1,define
+N02,tokens,text scale + line-height/weight,NEW,none exists,typography,P1,define
+N03,tokens,operational status axis fill/ink/soft/border,NEW,fault.css:14-25;DS00 A08,semantics,P1,define
+N04,tokens,AI identity axis,NEW,tokens.css:213 aurora only,brand/AI separation,P1,define
+N05,tokens,material M0-M3 rules,NEW,tokens.css:224-273,glass budget,P1,define
+N06,tokens,elevation S1/S2/S3,NEW,tokens.css:150-152;182-183;191-192,depth,P2,define
+N07,workbench,WorkbenchShell/StudyBar/EvidenceRail,NEW,DiagnosisPage.tsx:274;CollaborationWorkspace.tsx:181,P01/P03/P09 reuse,P1,build
+N08,forms,Field/Input/Select/Textarea/Button,NEW,none exists,consistency,P2,build
+N09,controls,Tabs/SegmentedControl,NEW,EvidenceInspector.tsx:77 canonical,a11y/dup,P2,build
+N10,states,UnauthorizedState,NEW,RecordDetailPage.tsx:41;EmptyFrame.tsx:7,clarity,P1,build
+N11,records,filter/search bar P07,NEW,RecordsPage.tsx:151-157,master gap,P2,build
+N12,profile,security/preferences/privacy P10,NEW,ProfilePage.tsx:202-374,master gap,P3,build after backend check
+N13,domain,status dictionary + StatusText,NEW,domain.ts:171-213;records.ts:42,invented states,P1,build
+C01,contract,8 diagnosis classes,VERIFIED,DiagnosisCategoryEnum.java:8-15,UI may render 8 classes,none,use exact
+C02,contract,confidence only when calibrated,VERIFIED,DiagnosisEvidence.java:179-181;DiagnosisResultVO.java:155-157,never show raw as confidence,none,enforce
+C03,contract,severity always NOT_ASSESSED,VERIFIED,DiagnosisServiceImpl.java:709,do not show severity grades,none,enforce
+C04,contract,rejection reasons enum,VERIFIED,Diagnosis.java:107-110;V1:282-283,distinct rejection state,none,use exact
+C05,contract,review statuses + formal review disabled,VERIFIED,HumanReviewStatus.java:21-25;ClinicalReviewQualification.java:48-52,no clinical sign-off claim,none,enforce
+C06,contract,4 collaboration roles (master shows 5),VERIFIED,CollaborationEvents.java:18,UI must render 4,none,enforce
+C07,contract,no DICOM/heatmap/batch export/2FA/share/literature/model picker/pause,VERIFIED,grep/contract audit,DS00 mocks not implementable,none,exclude
+C08,contract,frontend invented severity vocabulary,DEBT,domain.ts:171-213;records.ts:42,invented states,P1,remove
+C09,contract,/diagnosis/stats/my absent,DEBT,api.ts:494-506;records.ts:56-84,client aggregation must be labeled,P1,label or remove
+C10,contract,authorization RESTRICTED mislabeled,DEBT,domain.ts:321-339;PatientAuthorizationService.java:124,misread,P1,fix
+C11,contract,DiagnosisManage.status constant,DEBT,DiagnosisManageVO.java:95,list status not real,P1,fix
+C12,contract,admin role options omit doctor/evidence_reviewer,DEBT,adminDomain.ts:155-183;UserServiceImpl.java:445,role gap,P2,decide
+C13,contract,landing copy sign-off vs disabled formal review,DEBT,LandingPage.tsx copy;ClinicalReviewQualification.java:48-52,claim mismatch,P0,clarify

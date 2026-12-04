@@ -12,7 +12,7 @@
 | 健康资讯（News） | 面向患者的文章；发布生命周期状态共用一个 `status` 列，不另设审核状态列 | `model/entity/News.java` |
 | 发布生命周期 | 0 草稿 → 3 待审核 / 1 已发布 / 2 下架；合法迁移见 `NewsLifecycleService` | `constant/NewsStatus.java` |
 | 资讯审计（NewsAudit） | 状态与内容变更留痕，payload 只记字段级 diff，不含富文本正文 | `model/entity/NewsAudit.java` |
-| 资讯原始资料（News Material） | 从指定信源采集的原始记录，同一信源内以稳定标识关联不可变内容修订 | `contracts/news/` / `newsingestion/` |
+| 资讯原始资料（News Material） | 从指定信源采集的原始记录，同一信源内以稳定标识关联不可变内容修订。最近发现时间取已提交观测时间的最大值 | `contracts/news/` / `newsingestion/` |
 | 资讯资料修订（News Material Revision） | 同一 `(source, sourceRecordId)` 在某个 `contentDigest` 下冻结的不可变原始记录快照，仅整窗原子完成后对编辑可见 | `V40` / `newsingestion/NewsIngestionService.java` |
 | 资讯采集窗口（Collection Window） | 为单个信源和采集条件版本指定的日期范围，全部批次确认后才推进游标 | `contracts/news/` / `newsingestion/` |
 | 采集游标（Collection Cursor） | 按 `(source, sourceConfigVersion)` 独立维护的已提交日期上界，只随连续已完成的窗口单调前进，回填不回退 | `t_news_source_cursor` / `NewsIngestionService.java` |

@@ -1,6 +1,6 @@
 package com.csust.eyediagnosis.diagnosistask;
 
-import com.csust.eyediagnosis.exception.GlobalExceptionHandler;
+import com.csust.eyediagnosis.controller.GlobalExceptionHandler;
 import com.csust.eyediagnosis.controller.DiagnosisTaskController;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.service.UserService;

@@ -673,7 +673,7 @@ class PatientDraftTest {
                 mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskStorage.class));
         var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
                 new com.csust.eyediagnosis.controller.DiagnosisTaskController(tasks, users))
-                .setControllerAdvice(new com.csust.eyediagnosis.exception.GlobalExceptionHandler()).build();
+                .setControllerAdvice(new com.csust.eyediagnosis.controller.GlobalExceptionHandler()).build();
         var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
         try (var coordinator = coordinator()) {
             var running = pool.submit(() -> coordinator.run(taskId));
@@ -759,7 +759,7 @@ class PatientDraftTest {
             coordinator.run(taskId);
             var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
                             new com.csust.eyediagnosis.controller.PatientDraftTestController(service))
-                    .setControllerAdvice(new com.csust.eyediagnosis.exception.GlobalExceptionHandler()).build();
+                    .setControllerAdvice(new com.csust.eyediagnosis.controller.GlobalExceptionHandler()).build();
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/patient-draft-test/tasks"))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value(0))
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data[0].taskId").value(taskId));

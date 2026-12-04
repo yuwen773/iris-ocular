@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-11-30T17:31:07.911Z",
+  "candidate": "C:\\Users\\yuwen\\AppData\\Local\\Temp\\ds02-review-1796059862\\DS02\\tokens.next.css",
+  "bridge": "C:\\Users\\yuwen\\AppData\\Local\\Temp\\ds02-review-1796059862\\DS02\\tailwind-theme.next.css",
+  "productionReference": "D:/Work/code/eye-diagnosis/web/src/styles/tokens.css",
+  "counts": {
+    "declarations": 1102,
+    "uniqueTokens": 619,
+    "rules": 23,
+    "productionTokens": 169,
+    "byLayer": {
+      "primitive": 115,
+      "semantic": 406,
+      "paper": 17,
+      "scale": 117,
+      "material": 46,
+      "component": 90,
+      "compat": 271,
+      "admin-keep": 40
+    }
+  },
+  "errors": [],
+  "warnings": [],
+  "ok": true
+}

@@ -117,6 +117,14 @@ jobs:
         run: python3 scripts/check_steering_docs.py
       - name: Verify the gRPC probability scale contract
         run: python3 scripts/check_probability_scale.py
+      - name: Verify the shared Java SHA-256 implementation
+        run: python3 scripts/check_sha256.py
+      - name: Verify Java exception package dependencies
+        run: python3 scripts/check_java_dependencies.py
+      - name: Verify the shared Jackson defaults
+        run: python3 scripts/check_default_json.py
+      - name: Verify miniapp error-code definitions
+        run: python3 scripts/check_miniapp_error_codes.py
       - name: Verify the report gate unit tests
         run: python3 -m unittest discover -s scripts/tests -p "test_check_*.py"
 
@@ -860,7 +868,7 @@ jobs:
   web-e2e-system-states:
     needs: [changes]
     if: ${{ !cancelled() && needs.changes.outputs.skip_web != 'true' }}
-    # R2 核心浏览器契约门禁：认证表单与资讯错误恢复的 14 条 Playwright。
+    # R2 核心浏览器契约门禁：认证表单与资讯错误恢复的 15 条 Playwright。
     # 全部用 page.route 注入合成故障，不需要 Java / MySQL / Redis；playwright.config.ts
     # 刻意不配 webServer，所以这里显式起 Vite 再等端口就绪。
     runs-on: ubuntu-latest

@@ -1,0 +1,20 @@
+{
+  "generatedAt": "2026-11-30T17:36:15.526Z",
+  "worktree": "D:/Dev/worktrees/eye-diagnosis/t3-ee625cd1-c7d4fad25d5eccba",
+  "worktreeHead": "2c84cba000028d475a2e8db703128825ae11ef1e",
+  "worktreeStatus": "",
+  "mainHead": "2c84cba000028d475a2e8db703128825ae11ef1e",
+  "mainStatus": "?? Iris-DS00-design-handoff/Iris-DS02-Independent-Review/\n?? Iris-DS00-design-handoff/Iris-DS02/",
+  "files": {
+    "web/src/styles/tokens.css": "96ea76391ae083804e68591f1cb70da0993e37102d7f63ad700d29ce864b2315",
+    "web/src/index.css": "84accdb940ccd52b6e5b09b2ed9396359c20aef428ae7dbcbc4d073766f5047b",
+    "DESIGN.md": "2bc07823d2e91ced0f3379e647cbd0316070c64b4baff8a6919f36de3c979056",
+    "web/DESIGN.md": "aba1e8d2a91473193fee3d5b755fac4f05c9c9f4f16dc9bed833b320edac7b70",
+    "miniapp/src/styles/tokens.scss": "57a7bf95056f844815f6032385444a7ce0e0a0f571afaeb53cf167f8bf179896",
+    "miniapp/src/theme.json": "3fcdc62008bc30abe60b44faf3382ab2312ac569f87c12c320ec01e6576098c3",
+    "miniapp/scripts/gen-tokens.mjs": "af13ca97aa55007a993c77a8ef5e3834875ac78656d1d1183452e480c1a5af7a",
+    "pom.xml": "34df4a978a052cd97b87d43e391960f45c5736d4425f654cb6db534bb3668213",
+    ".github/workflows/verify.yml": "8022975b7d2d3ea8ebca90861cd541489bcd355534d2b167a7f665aca2a96758"
+  },
+  "ok": true
+}

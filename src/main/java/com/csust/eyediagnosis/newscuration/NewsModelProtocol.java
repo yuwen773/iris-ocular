@@ -1,9 +1,9 @@
 package com.csust.eyediagnosis.newscuration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.EvidenceSnapshot;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.ModelCallRequest;
 import com.csust.eyediagnosis.newscuration.NewsEditorialEvidence.ContentType;
-import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -241,14 +241,14 @@ public final class NewsModelProtocol {
         if (size > profile.maxInputTokens()) {
             throw new IllegalArgumentException("MODEL_INPUT_EXCEEDS_RESERVED_ENVELOPE");
         }
-        String promptHash = sha256(json(List.of(version, prompt.name(), template.systemPrompt(), userPrompt)));
-        String configHash = sha256(json(profile));
+        String promptHash = Sha256.hexUtf8(json(List.of(version, prompt.name(), template.systemPrompt(), userPrompt)));
+        String configHash = Sha256.hexUtf8(json(profile));
         Identity identity = new Identity(snapshot.materialRevisionId(), selection.namespace(), policy, prompt.stage,
                 profile.provider(), profile.servingPlatform(), profile.modelId(), profile.pricingVersion().version(),
                 prompt, version, promptHash, configHash, upstream == null ? null : upstream.digest(), eligible, changes,
                 evidenceOverlay.sha256(), evidenceOverlay.attributes());
         String identityJson = json(identity);
-        return new Prepared(identity, identityJson, sha256(identityJson), selection.profileKey(), profile, template, userPrompt);
+        return new Prepared(identity, identityJson, Sha256.hexUtf8(identityJson), selection.profileKey(), profile, template, userPrompt);
     }
 
     /** The instruction text of one frozen prompt; the output contract operators and tests read. */
@@ -498,10 +498,6 @@ public final class NewsModelProtocol {
             }
         }
         return true;
-    }
-
-    static String sha256(String value) {
-        return NewsMaterialCanonicalizer.sha256Hex(value.getBytes(StandardCharsets.UTF_8));
     }
 
     private String json(Object value) {

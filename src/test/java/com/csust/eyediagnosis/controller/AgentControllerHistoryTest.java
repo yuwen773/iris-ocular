@@ -6,7 +6,6 @@ import com.csust.eyediagnosis.agent.service.ChatHistoryService;
 import com.csust.eyediagnosis.agent.service.ChatMessageWriter;
 import com.csust.eyediagnosis.config.JsonConfig;
 import com.csust.eyediagnosis.exception.ErrorCode;
-import com.csust.eyediagnosis.exception.GlobalExceptionHandler;
 import com.csust.eyediagnosis.mapper.AgentMessageMapper;
 import com.csust.eyediagnosis.mapper.AgentSessionMapper;
 import com.csust.eyediagnosis.model.entity.AgentMessage;

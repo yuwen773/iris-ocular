@@ -87,12 +87,6 @@ public class NewsEvidenceLedgerStore {
         return Overlay.of(materialRevisionId, attributes == null ? List.of() : attributes);
     }
 
-    public boolean materialRevisionExists(long materialRevisionId) {
-        Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM t_news_material_revision WHERE id = ?", Integer.class, materialRevisionId);
-        return Integer.valueOf(1).equals(count);
-    }
-
     /** Appends one reviewer verification; returns the stored row. */
     public Verification append(long materialRevisionId, Request request, String reviewer) {
         try {

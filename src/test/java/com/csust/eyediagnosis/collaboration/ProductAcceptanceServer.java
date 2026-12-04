@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.collaboration;
 
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.diagnosistask.InferenceSnapshot;
 import com.csust.eyediagnosis.agent.config.AgentConstants;
 import com.csust.eyediagnosis.agent.queue.SessionMessageQueue;
@@ -146,7 +147,7 @@ public class ProductAcceptanceServer {
             context.registerBean(DoctorReviewController.class, () -> reviewController);
             context.registerBean(PatientExplanationController.class, () -> new PatientExplanationController(new com.csust.eyediagnosis.patientexplanation.PatientExplanationService(jdbc, reviews), users));
             context.registerBean(PatientAuthorizationController.class, () -> new PatientAuthorizationController(new com.csust.eyediagnosis.patientauthorization.PatientAuthorizationService(jdbc, reviews), users));
-            context.registerBean(com.csust.eyediagnosis.exception.GlobalExceptionHandler.class);
+            context.registerBean(com.csust.eyediagnosis.controller.GlobalExceptionHandler.class);
             context.registerBean(Facade.class, Facade::new);
             context.refresh();
             String prefix = live ? "r5-server" : "product-server";
@@ -164,7 +165,7 @@ public class ProductAcceptanceServer {
         jdbc.update("INSERT INTO t_controlled_reference (id,title,source,fileName,documentVersion,fileContent,isTest,visibility,reviewStatus,diseaseCodes,topicCodes,reviewedBy,uploadedBy) VALUES (?,'Synthetic engineering reference','synthetic.invalid','fixture.txt',?,?,0,'CURATED_PUBLIC','APPROVED',JSON_ARRAY('GLAUCOMA'),JSON_ARRAY('PATIENT_EXPLANATION'),2,1)", id, "d".repeat(64), new byte[]{1});
         for (int index = 0; index < 2; index++) {
             String excerpt = index == 0 ? "Synthetic glaucoma follow-up requires an eye examination." : "Synthetic monitoring is individualized by an ophthalmologist.";
-            jdbc.update("INSERT INTO t_controlled_reference_chunk VALUES (?,?,?,?)", id, index, excerpt, CollaborationRunService.digest(excerpt));
+            jdbc.update("INSERT INTO t_controlled_reference_chunk VALUES (?,?,?,?)", id, index, excerpt, Sha256.hexUtf8(excerpt));
         }
     }
 

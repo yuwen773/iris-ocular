@@ -529,7 +529,6 @@ export function requestReexamine(id: string) {
  */
 export type UserFeedbackCategory = "SUGGESTION" | "ISSUE" | "RESULT_DOUBT" | "OTHER"
 export type UserFeedbackStatus = "PENDING" | "PROCESSING" | "RESOLVED" | "IGNORED"
-export type UserFeedbackTargetType = "DIAGNOSIS_TASK" | "AGENT_SESSION"
 
 /**
  * 反馈读模型（后端 `UserFeedbackVO`）。
@@ -615,15 +614,6 @@ export function getMyUserFeedbackAttachmentUrl(id: string) {
 }
 
 /* ── 站内通知 ──────────────────────────────────────────── */
-
-export type UserNotificationType =
-  | "DIAGNOSIS_READY"
-  | "DIAGNOSIS_RESTRICTED"
-  | "REVIEW_DONE"
-  | "FEEDBACK_REPLIED"
-  | "NEWS_EVIDENCE_WITHDRAWN"
-  | "NEWS_EVIDENCE_CONCERN"
-  | "NEWS_SOURCE_UNAVAILABLE"
 
 /**
  * 通知读模型（后端 `NotificationVO`）。

@@ -21,7 +21,7 @@ Base package: `com.csust.eyediagnosis`
   官方 DESIGN.md 格式：YAML 令牌 + 八段规范）+ `web/src/styles/tokens.css`（**已实现的令牌事实**）。
   两者不一致时以 `tokens.css` 为准；规则变更史见 `docs/design/iris-2-rule-change-matrix.md`，
   实现偏差登记 Issue，规范里不再维护状态表。
-- 改数据库 → `src/main/resources/db/migration/V*.sql` 是迁移真源；版本编号与历史决策见 `docs/flyway-migration-history-plan.md`，各目标库的升级路径见 `docs/architecture/migration-matrix.md`。
+- 改数据库 → 见下方 [Database](#database-postgresql-18--pgvector) 的活动迁移目录；升级路径见 [迁移矩阵](docs/architecture/migration-matrix.md)。
 - 评审代码风格与判断类约定 → `CODING_STANDARDS.md`。
 - 多工作树协作、Windows 进程操作、临时验证产物清理 → `docs/agent-worktree-conventions.md`。
 
@@ -42,9 +42,7 @@ RAG 证据、Spring 装配时用 `scripts/verify-pg.sh`（L1 门禁）或 `--ful
 
 **后端全量验证走 `scripts/verify-pg.sh`**（`--full` 跑完整 `mvn test`）：它通过 docker-test-harness 起一次性
 `pgvector/pgvector:pg18`、bootstrap 最小权限角色、跑真正的 PG Flyway 线，注入 `SPRING_PROFILES_ACTIVE=ci`，
-结束自动清理容器。旧的 MySQL 版 `scripts/verify.sh` 只作为历史线保留。JDK 21 由脚本设为
-`C:\Users\yuwen\.jdks\corretto-21.0.7`；手工跑 Maven 时用 `JAVA_HOME=<该路径> mvn ...`。
-本机没有常驻 Redis 时，验收套件需要 `SPRING_DATA_REDIS_PORT` 指向一个可用实例（登录/会话会用到）。
+全量模式同时启动一次性 Redis，结束自动清理容器。启动脚本或手动跑 Maven 前，按本机环境配置 JDK 21。
 
 **Docker 测试资源统一走 `scripts/lib/docker-test-harness.sh`**（Run ID + `eye.owner` 标签 + 命名卷 + 统一 teardown）；遗留资源只读盘点与安全回收用 `scripts/docker-test-resources.sh`（默认 dry-run，**禁止全局 prune**）。根因、入口清单与历史资源清理方案见 `docs/docker-test-resources.md`。
 
@@ -60,10 +58,10 @@ Java 21 与本机 MySQL 实例的环境事实见主检出目录的 `CLAUDE.local
 **Agent System** (`agent/`): Core AI chatbot on Spring AI + Spring AI Alibaba.
 - `DiagnosisAgent` — `ReactAgent` with streaming `Flux<MessageDTO>`, SSE endpoint `/api/agent/chat/stream`
 - `tools/EyeImageAnalyzerTool` — DashScope Qwen-VL-Plus vision analysis (`@Tool`)
-- `tools/DocumentSearchTool` — ChromaDB RAG retrieval (`@Tool`)
+- `tools/DocumentSearchTool` — RAG retrieval (`@Tool`)
 - `manager/MCPManager` — MCP client factory (STDIO/SSE/Streamable HTTP), tool discovery cached in Redis 5min
 - `interceptor/TextMcpModelInterceptor` — MCP server resolution priority: session override → user enabled → disabled
-- `rag/` — Document parsing + 512-word chunking → ChromaDB via DashScope embeddings
+- `rag/` — Document parsing and chunking; configured by `eye-diagnosis.rag` and `TextChunkerService`
 
 **gRPC + Python Algorithm** (`algorithm/`): EfficientNet-B4 model for 8-class eye disease classification. Protobuf in `src/main/proto/diagnosis.proto`, compiled by `protobuf-maven-plugin` (Java) and `algorithm/generate_proto.py` (Python). Java client: `grpc/DiagnosisGrpcClient`.
 
@@ -96,6 +94,7 @@ Java 21 与本机 MySQL 实例的环境事实见主检出目录的 `CLAUDE.local
 | NewsWorkerLeaseController | `/api/internal/news/v1/leases/*` | 内部资讯采集 Worker 租约领取、批次上报、完成与失败回执（机器凭证鉴权） |
 | NewsWorkbenchController | `/api/admin/news-workbench/*` | 管理员资讯引擎工作台：任务追踪、信源与预算管理、候选证据审查、调用对账与评测历史 |
 | NewsCollectionScheduleController | `/api/admin/news-workbench/scheduling` | 管理员读取自动采集状态、进度和 Worker 领取观测 |
+| NewsCurationBatchController | `/api/admin/news-workbench/daily-curation` | 管理员查看日批和队列积压，值班人可暂停或恢复 |
 | ControlledReferenceController | `/api/controlled-references/*` | 受控参考资料上传、治理与检索 |
 | DoctorReviewController | `/api/doctor-reviews/*` | 医生复核冻结草稿 |
 | PatientDraftTestController / PatientDraftSeedController | `/api/patient-draft-test/*` | 仅管理员、需显式开启的草稿校验 |
@@ -105,13 +104,11 @@ Java 21 与本机 MySQL 实例的环境事实见主检出目录的 `CLAUDE.local
 
 ## Database (PostgreSQL 18 + pgvector)
 
-> **本分支（`feat/postgresql-pgvector-migration`）已迁到 PostgreSQL**：不再是 MySQL + ChromaDB。
-> MySQL 的 `db/migration/V*.sql` 保留为历史记录（Current head is V47），**不要**再往上加迁移；
-> PostgreSQL 线是 `db/postgresql/V*.sql`，当前到 V7。
+> Java 后端使用 PostgreSQL。MySQL 的 `db/migration/V*.sql` 是冻结历史（Current head is V47）。
 > 迁移决策、验收证据、本轮修复的移植缺陷与生产切换授权清单见
 > `docs/architecture/postgresql-pgvector-migration-report-2026-11-28.md`。
 
-Schema: `src/main/resources/db/postgresql/V*.sql`（独立 PG Flyway 历史，authoritative）。业务关系数据在
+Schema: `src/main/resources/db/postgresql/V*.sql`（默认位置见 `application.yml` 的 `spring.flyway.locations`）。业务关系数据在
 `diagnosis` schema；RAG 向量在 `rag.iris_knowledge_vectors`；同一库、按 schema 与角色逻辑隔离。
 连接串必须带 `stringtype=unspecified`（`jsonb` 参数依赖它，缺失时启动闸门 `PostgreSqlRequirement` 直接拒绝启动）。
 Least-privilege 角色 `iris_migrator`（DDL）/ `iris_app`（DML）由 `scripts/postgresql/bootstrap-roles.sql`
@@ -133,7 +130,7 @@ PostgreSQL 18 (+pgvector) | Redis (session + cache) | DashScope (LLM + embedding
 
 - **Agent streaming**: `DiagnosisAgent.stream()` → SSE events (ASSISTANT/REASONING/TOOL_REQUEST/TOOL_CONFIRM), terminal `event: "done"`
 - **MCP integration**: User config → `MCPManager` creates client → discover tools → inject as `ToolCallback[]` into ReactAgent
-- **RAG pipeline**: Upload → `DocumentParser` → `TextChunkerService` → ChromaDB → `DocumentSearchTool` retrieval
+- **RAG pipeline**: Upload → `DocumentParser` → `TextChunkerService` → DashScope embeddings in pgvector → `DocumentSearchTool` retrieval
 - **Protobuf codegen**: `src/main/proto/diagnosis.proto` → `protobuf-maven-plugin` → generated Java stubs; Python bindings via `algorithm/generate_proto.py`
 - **协作工作台（多 Agent）**: 前端入口由构建期变量 `VITE_COLLABORATION_ENABLED` 控制（`web/src/components/shell/navLinks.ts`），未设为 `true` 时导航不出现协作入口；后端能力由 `eye-diagnosis.collaboration.*` 控制，默认全 `false`。**两者必须同时开启**协作才真正可用；本分支（R1.2）不开启、不部署、不做临床启用。
 

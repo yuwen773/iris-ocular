@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react"
 
-import type { SortState } from "@/components/admin/DataTable"
+import type { SortState } from "@/lib/listSorting"
 
 /** 台账默认每页条数。四个管理页原先各写一份同名常量，含义相同。 */
 export const DEFAULT_LIST_PAGE_SIZE = 10

@@ -1,0 +1,25 @@
+
+> web@1.1.0 test
+> vitest run
+
+
+ RUN  v5.1.0 C:/Users/yuwen/AppData/Local/Temp/ds02-review-1796059862/DS02/.sandbox/gates/web
+
+
+ Test Files  120 passed (120)
+      Tests  1263 passed (1263)
+   Start at  01:35:17
+   Duration  35.06s (environment 47%, import 21%, tests 20%, transform 11%, setup 1%)
+
+    Isolate  120 workers spawned · ~2.15s startup each (spawn + environment, per file)
+             at least ~15.05s faster with isolate: false — reuses workers across files instead of one per file
+
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package

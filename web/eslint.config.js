@@ -22,4 +22,15 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    files: ['src/hooks/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '^(?:@/|(?:\\.\\./)+)components(?:/|$)',
+          message: 'Hooks must not import components. Put shared contracts in src/lib.',
+        }],
+      }],
+    },
+  },
 ])

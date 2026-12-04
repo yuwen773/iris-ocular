@@ -1,5 +1,6 @@
 import Taro from '@tarojs/taro'
-import { ApiError, ERROR_CODE, rawRequest, unpack } from './raw'
+import { ERROR_CODE } from './errorCodes'
+import { ApiError, rawRequest, unpack } from './raw'
 import { clearToken, getToken, setToken } from './token'
 
 export interface LoginUser {

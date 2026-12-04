@@ -4,6 +4,7 @@ import com.csust.eyediagnosis.agent.rag.DocumentParser;
 import com.csust.eyediagnosis.agent.rag.EmbeddingBatchWriter;
 import com.csust.eyediagnosis.agent.rag.SourceTypePolicy;
 import com.csust.eyediagnosis.agent.rag.TextChunkerService;
+import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.manager.CosManager;
 import com.csust.eyediagnosis.mapper.KnowledgeDocumentMapper;
 import com.csust.eyediagnosis.model.entity.KnowledgeDocument;
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Service;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -53,13 +53,14 @@ public class DocumentProcessingService {
 
     public String computeContentHash(File file) {
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(Files.readAllBytes(file.toPath()));
-            StringBuilder hex = new StringBuilder();
-            for (byte b : hash) hex.append(String.format("%02x", b));
-            return hex.toString();
-        } catch (NoSuchAlgorithmException | IOException e) {
+            return Sha256.hex(Files.readAllBytes(file.toPath()));
+        } catch (IOException e) {
             throw new RuntimeException("计算文件哈希失败", e);
+        } catch (IllegalStateException e) {
+            if (!(e.getCause() instanceof NoSuchAlgorithmException)) {
+                throw e;
+            }
+            throw new RuntimeException("计算文件哈希失败", e.getCause());
         }
     }
 
