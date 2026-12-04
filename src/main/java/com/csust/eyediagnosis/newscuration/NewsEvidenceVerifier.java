@@ -24,6 +24,9 @@ import java.util.regex.Pattern;
  */
 @Component
 public class NewsEvidenceVerifier {
+    public static boolean meetsEditorialRelevance(Integer score) {
+        return score != null && score >= 60;
+    }
 
     private static final Set<String> OUTPUT_KEYS = Set.of(
             "decision", "relevanceScore", "suggestedTitle", "suggestedSummary",

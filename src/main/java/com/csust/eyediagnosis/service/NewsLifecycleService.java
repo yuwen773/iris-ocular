@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.csust.eyediagnosis.common.BatchResultVO;
 import com.csust.eyediagnosis.config.JsonConfig;
 import com.csust.eyediagnosis.constant.NewsStatus;
+import com.csust.eyediagnosis.constant.NotificationType;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.exception.ThrowUtils;
@@ -15,9 +16,12 @@ import com.csust.eyediagnosis.model.entity.NewsAudit;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.model.vo.news.NewsRevisionVO;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels;
+import com.csust.eyediagnosis.newscuration.NewsCurationProperties;
 import com.csust.eyediagnosis.newscuration.NewsEditorialDraft;
+import com.csust.eyediagnosis.newscuration.NewsEvidenceLedger;
 import com.csust.eyediagnosis.newscuration.NewsEvidenceLedgerStore;
 import com.csust.eyediagnosis.newscuration.NewsEvidenceVerifier;
+import com.csust.eyediagnosis.newscuration.NewsEvidenceWithdrawalGate;
 import com.csust.eyediagnosis.newsingestion.NewsMaterialCanonicalizer;
 import com.csust.eyediagnosis.utils.JsonUtils;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -70,9 +74,21 @@ public class NewsLifecycleService {
     private final JdbcTemplate jdbc;
     private final NewsListCacheService newsListCacheService;
     private final ObjectMapper protocolMapper;
+    private final NewsCurationProperties curationProperties;
+    @Autowired(required = false)
+    private NotificationService notifications;
 
     public NewsLifecycleService(NewsMapper newsMapper, NewsAuditMapper newsAuditMapper) {
         this(newsMapper, newsAuditMapper, null, null, JsonConfig.createNewsProtocolObjectMapper());
+    }
+
+    public NewsLifecycleService(
+            NewsMapper newsMapper,
+            NewsAuditMapper newsAuditMapper,
+            JdbcTemplate jdbc,
+            NewsListCacheService newsListCacheService,
+            ObjectMapper protocolMapper) {
+        this(newsMapper, newsAuditMapper, jdbc, newsListCacheService, protocolMapper, new NewsCurationProperties());
     }
 
     @Autowired
@@ -81,11 +97,13 @@ public class NewsLifecycleService {
             NewsAuditMapper newsAuditMapper,
             @Autowired(required = false) JdbcTemplate jdbc,
             @Autowired(required = false) NewsListCacheService newsListCacheService,
-            @Autowired(required = false) @Qualifier("newsProtocolObjectMapper") ObjectMapper protocolMapper) {
+            @Autowired(required = false) @Qualifier("newsProtocolObjectMapper") ObjectMapper protocolMapper,
+            NewsCurationProperties curationProperties) {
         this.newsMapper = newsMapper;
         this.newsAuditMapper = newsAuditMapper;
         this.jdbc = jdbc;
         this.newsListCacheService = newsListCacheService;
+        this.curationProperties = curationProperties;
         this.protocolMapper = protocolMapper != null
                 ? protocolMapper
                 : JsonConfig.createNewsProtocolObjectMapper();
@@ -163,6 +181,7 @@ public class NewsLifecycleService {
         if (patch.getId() == null) {
             return create(patch, actor, note);
         }
+        lockEvidenceWithdrawal();
         News current = selectCurrentState(patch.getId());
         if (current == null) {
             return null;
@@ -171,11 +190,15 @@ public class NewsLifecycleService {
 
         Integer from = current.getStatus();
         Integer to = patch.getStatus();
+        boolean structured = isStructuredArticle(current);
+        if (structured) {
+            enforceStructuredEditorialWorkflow(current, patch, actor, note);
+        }
         if (to != null) {
             ThrowUtils.throwIf(!isAllowed(from, to),
                     ErrorCode.PARAMS_ERROR,
                     "非法状态迁移: " + NewsStatus.label(from) + " → " + NewsStatus.label(to));
-            stampReview(patch, from, to, actor, note);
+            stampReview(patch, from, to, actor, note, structured);
         }
 
         int effectiveStatus = to != null ? to : (from == null ? NewsStatus.DRAFT : from);
@@ -316,6 +339,7 @@ public class NewsLifecycleService {
     @Transactional
     public void recordCoverUpdate(Long newsId, String coverUrl, Date editTime, User actor) {
         ThrowUtils.throwIf(newsId == null || newsId <= 0 || isBlank(coverUrl), ErrorCode.PARAMS_ERROR);
+        lockEvidenceWithdrawal();
         News current = selectCurrentState(newsId);
         ThrowUtils.throwIf(current == null, ErrorCode.NOT_FOUND_ERROR);
         if (Integer.valueOf(NewsStatus.PUBLISHED).equals(current.getStatus())) {
@@ -360,8 +384,12 @@ public class NewsLifecycleService {
     /** 软删除：@TableLogic 把 deleteById 变成 UPDATE isDelete=1，并写修订与提交后缓存纪元。 */
     @Transactional
     public boolean softDelete(Long newsId, User actor) {
+        lockEvidenceWithdrawal();
         News current = selectCurrentState(newsId);
         ThrowUtils.throwIf(current == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(Integer.valueOf(NewsStatus.PUBLISHED).equals(current.getStatus())
+                        && isStructuredArticle(current),
+                ErrorCode.PARAMS_ERROR, "已发布的 AI 稿件须先由发布人或值班人下架");
         int rows = newsMapper.deleteById(newsId);
 
         if (rows > 0 && jdbc != null) {
@@ -479,6 +507,12 @@ public class NewsLifecycleService {
         if (hasAnyEvidence && jdbc != null && current.getCurationCandidateId() != null) {
             boundCandidate = lockAndVerifyCandidate(current.getCurationCandidateId(), true);
             verifyBindingMatchesCandidate(current, boundCandidate);
+            if (!Integer.valueOf(NewsStatus.PUBLISHED).equals(from) && boundCandidate.contentType != null) {
+                ThrowUtils.throwIf(!curationProperties.getPublicationSources().contains(boundCandidate.source)
+                                || ("TRIAL_WATCH".equals(boundCandidate.contentType)
+                                && !curationProperties.isTrialWatchEnabled()),
+                        ErrorCode.PARAMS_ERROR, "信源或试验观察体裁尚未通过发布放行");
+            }
         } else if (hasAnyEvidence) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "资讯证据绑定字段不完整，禁止发布");
         }
@@ -527,6 +561,51 @@ public class NewsLifecycleService {
         return boundCandidate;
     }
 
+    private boolean isStructuredArticle(News current) {
+        return jdbc != null && current.getCurationCandidateId() != null
+                && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM t_news_curation_candidate
+                    WHERE id = ? AND contentType IS NOT NULL)
+                """, Boolean.class, current.getCurationCandidateId()));
+    }
+
+    private void enforceStructuredEditorialWorkflow(News current, News patch, User actor, String note) {
+        int from = current.getStatus();
+        Integer to = patch.getStatus();
+        Long operator = actor == null ? null : actor.getId();
+        boolean contentChanged = fieldChanged(patch.getTitle(), current.getTitle())
+                || fieldChanged(patch.getSummary(), current.getSummary())
+                || fieldChanged(patch.getContent(), current.getContent())
+                || fieldChanged(patch.getCategory(), current.getCategory())
+                || fieldChanged(patch.getSource(), current.getSource());
+        if (from == NewsStatus.PUBLISHED) {
+            if (to != null && to != NewsStatus.PUBLISHED) {
+                ThrowUtils.throwIf(to != NewsStatus.OFFLINE || isBlank(note), ErrorCode.PARAMS_ERROR,
+                        "撤回已公开的 AI 稿件须填写下架原因");
+                ThrowUtils.throwIf(operator == null || (!operator.equals(current.getReviewedById())
+                                && !curationProperties.getOnDutyIds().contains(operator)),
+                        ErrorCode.NO_AUTH_ERROR, "只有发布人或值班人可以撤回 AI 稿件");
+            }
+            ThrowUtils.throwIf(contentChanged, ErrorCode.PARAMS_ERROR, "请先下架，再编辑并重新提交审核");
+            return;
+        }
+        if (Integer.valueOf(NewsStatus.PUBLISHED).equals(to)) {
+            ThrowUtils.throwIf(from != NewsStatus.PENDING_REVIEW || current.getSubmittedById() == null
+                            || contentChanged || isBlank(note),
+                    ErrorCode.PARAMS_ERROR, "AI 稿件须先提交审核，发布时须核对已提交版本并填写审核意见");
+            ThrowUtils.throwIf(operator == null || operator.equals(current.getSubmittedById())
+                            || !curationProperties.getReviewerIds().contains(operator),
+                    ErrorCode.NO_AUTH_ERROR, "AI 稿件须由采编人之外的专业审发人发布");
+        } else if (from == NewsStatus.PENDING_REVIEW && contentChanged) {
+            ThrowUtils.throwIf(to == null || (to != NewsStatus.DRAFT && to != NewsStatus.PENDING_REVIEW),
+                    ErrorCode.PARAMS_ERROR, "改动待审核稿件后须重新提交审核");
+        }
+    }
+
+    private static boolean fieldChanged(String patchValue, String currentValue) {
+        return patchValue != null && !Objects.equals(patchValue, currentValue);
+    }
+
     private void rejectEvidenceBindingMutation(News patch, News current) {
         if (patch.getCurationCandidateId() != null
                 && !Objects.equals(patch.getCurationCandidateId(), current.getCurationCandidateId())) {
@@ -558,6 +637,13 @@ public class NewsLifecycleService {
         }
         CandidateRow candidate = rows.getFirst();
 
+        ThrowUtils.throwIf(NewsEvidenceWithdrawalGate.retracted(jdbc, candidate.materialId),
+                ErrorCode.PARAMS_ERROR, "原研究已确认撤稿");
+        ThrowUtils.throwIf(NewsEvidenceWithdrawalGate.isNotice(jdbc, candidate.materialRevisionId),
+                ErrorCode.PARAMS_ERROR, "撤稿或关注声明不可作为研究稿件发布");
+        ThrowUtils.throwIf(candidate.contentType != null
+                        && !NewsEvidenceVerifier.meetsEditorialRelevance(candidate.relevanceScore),
+                ErrorCode.PARAMS_ERROR, "候选未达到眼科选题相关性门槛");
         if (!"CURATED_ACCEPTED".equals(candidate.status) && !"CURATED_NEEDS_REVIEW".equals(candidate.status)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR,
                     (forPublish ? "候选未通过证据门禁或尚待对账，禁止发布: " : "候选状态不允许建稿: ") + candidate.status);
@@ -708,7 +794,7 @@ public class NewsLifecycleService {
         }
         List<News> rows = jdbc.query("""
                 SELECT id, status, title, summary, content, coverImg, category, source,
-                       featured, reviewNote, reviewedById, curationCandidateId,
+                       featured, reviewNote, submittedById, reviewedById, curationCandidateId,
                        materialRevisionId, evidenceSnapshotSha256, currentRevisionNo, publishedRevisionNo
                 FROM t_news
                 WHERE id = ? AND isDelete = 0
@@ -725,6 +811,7 @@ public class NewsLifecycleService {
             n.setSource(rs.getString("source"));
             n.setFeatured(getOptionalInt(rs, "featured"));
             n.setReviewNote(rs.getString("reviewNote"));
+            n.setSubmittedById(getOptionalLong(rs, "submittedById"));
             n.setReviewedById(getOptionalLong(rs, "reviewedById"));
             n.setCurationCandidateId(getOptionalLong(rs, "curationCandidateId"));
             n.setMaterialRevisionId(getOptionalLong(rs, "materialRevisionId"));
@@ -821,6 +908,121 @@ public class NewsLifecycleService {
         }
     }
 
+    private void lockEvidenceWithdrawal() {
+        if (jdbc != null) {
+            NewsEvidenceWithdrawalGate.lock(jdbc);
+        }
+    }
+
+    /** Called in the collection/evidence transaction after a confirmed official signal. */
+    @Transactional
+    public void withdrawRetractedStudy(long materialId, String evidenceUrl, String reportedBy) {
+        lockEvidenceWithdrawal();
+        // A PubMed citation and its Europe PMC copy are the same study when their PMID or DOI matches.
+        jdbc.update("""
+                INSERT INTO t_news_material_retraction (materialId, evidenceUrl, reportedBy)
+                SELECT DISTINCT matched.materialId, ?, ?
+                FROM t_news_material_revision origin
+                  JOIN t_news_material_revision matched
+                    ON matched.materialId = origin.materialId
+                      OR (origin.pmid IS NOT NULL AND matched.pmid = origin.pmid)
+                      OR (origin.doi IS NOT NULL AND lower(matched.doi) = lower(origin.doi))
+                WHERE origin.materialId = ?
+                ON CONFLICT (materialId) DO NOTHING
+                """, evidenceUrl, reportedBy, materialId);
+        withdrawConfirmedRetractions();
+    }
+
+    /** The target is the original study's PMID, not the PMID of the PubMed notice. */
+    @Transactional
+    public void withdrawRetractionNotice(List<String> targetPmids, String evidenceUrl) {
+        lockEvidenceWithdrawal();
+        jdbc.batchUpdate("""
+                INSERT INTO t_news_retraction_notice_target (targetPmid, evidenceUrl)
+                VALUES (?, ?) ON CONFLICT (targetPmid) DO NOTHING
+                """, targetPmids.stream().map(pmid -> new Object[]{pmid, evidenceUrl}).toList());
+        withdrawConfirmedRetractions();
+    }
+
+    private void withdrawConfirmedRetractions() {
+        List<Long> articles = jdbc.queryForList("""
+                SELECT n.id FROM t_news n
+                  JOIN t_news_curation_candidate c ON c.id = n.curationCandidateId
+                WHERE n.status = ? AND n.isDelete = 0
+                  AND (EXISTS (SELECT 1 FROM t_news_material_retraction r WHERE r.materialId = c.materialId)
+                    OR EXISTS (SELECT 1 FROM v_news_retraction_notice_material r WHERE r.materialId = c.materialId))
+                ORDER BY n.id
+                """, Long.class, NewsStatus.PUBLISHED);
+        for (long article : articles) {
+            withdrawInvalidArticle(article, "原研究撤稿已确认");
+        }
+    }
+
+    @Transactional
+    public void withdrawRevokedEvidence(NewsEvidenceLedger.Verification verification) {
+        lockEvidenceWithdrawal();
+        List<Long> articles = jdbc.queryForList("""
+                SELECT n.id FROM t_news n
+                  JOIN t_news_curation_candidate c ON c.id = n.curationCandidateId
+                WHERE n.status = ? AND n.isDelete = 0 AND c.materialRevisionId = ?
+                  AND CASE c.contentType
+                      WHEN 'RESEARCH_INSIGHT' THEN ? IN ('CONTENT_SCOPE', 'PEER_REVIEW', 'INTEGRITY', 'STUDY_DESIGN', 'LICENSE')
+                      WHEN 'RESEARCH_RADAR' THEN ? IN ('LICENSE', 'INTEGRITY')
+                      WHEN 'TRIAL_WATCH' THEN ? IN ('STUDY_DESIGN', 'INTEGRITY')
+                      ELSE false END
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.evidenceVerificationJson) AS a
+                              WHERE a ->> 'attribute' = ? AND (a ->> 'verifiedAt')::timestamptz = ?)
+                ORDER BY n.id
+                """, Long.class, NewsStatus.PUBLISHED, verification.materialRevisionId(),
+                verification.attribute().name(), verification.attribute().name(),
+                verification.attribute().name(), verification.attribute().name(),
+                Timestamp.from(verification.verifiedAt()));
+        for (long article : articles) {
+            withdrawInvalidArticle(article, "已绑定的必要证据核验被正式撤销");
+        }
+    }
+
+    public void alertEvidenceConcern(long revisionId) {
+        notifyNewsDuty(NotificationType.NEWS_EVIDENCE_CONCERN, Long.toString(revisionId));
+    }
+
+    public void alertSourceUnavailable(String source) {
+        notifyNewsDuty(NotificationType.NEWS_SOURCE_UNAVAILABLE, source);
+    }
+
+    private void withdrawInvalidArticle(long newsId, String reason) {
+        News current = selectCurrentState(newsId);
+        if (current == null || !Integer.valueOf(NewsStatus.PUBLISHED).equals(current.getStatus())) {
+            return;
+        }
+        User system = new User();
+        system.setUserRole("system");
+        int revision = current.getCurrentRevisionNo() == null ? 1 : current.getCurrentRevisionNo() + 1;
+        News patch = new News();
+        patch.setId(newsId);
+        patch.setStatus(NewsStatus.OFFLINE);
+        patch.setEditTime(new Date());
+        patch.setOfflineReason(reason);
+        patch.setCurrentRevisionNo(revision);
+        ThrowUtils.throwIf(newsMapper.updateById(patch) != 1, ErrorCode.OPERATION_ERROR);
+        insertRevisionRow(newsId, revision, "EVIDENCE_WITHDRAWAL", NewsStatus.OFFLINE,
+                current.getTitle(), current.getSummary(), current.getContent(), current.getCoverImg(),
+                current.getCategory(), current.getSource(), current.getFeatured() == null ? 0 : current.getFeatured(),
+                current.getCurationCandidateId(), current.getMaterialRevisionId(), current.getEvidenceSnapshotSha256(),
+                loadExistingSnapshotJson(newsId, current.getCurationCandidateId()), system, reason);
+        audit(newsId, system, "EVIDENCE_WITHDRAWAL", NewsStatus.PUBLISHED, NewsStatus.OFFLINE, Map.of("reason", reason));
+        bumpCacheEpochIfConfigured();
+        notifyNewsDuty(NotificationType.NEWS_EVIDENCE_WITHDRAWN, Long.toString(newsId));
+    }
+
+    private void notifyNewsDuty(String type, String reference) {
+        if (notifications != null) {
+            for (Long recipient : curationProperties.getOnDutyIds()) {
+                notifications.notifyAfterCommit(recipient, type, reference);
+            }
+        }
+    }
+
     /**
      * WP-08B.2：{@code draftTemplateVersion=deterministic-v1} 的候选按冻结的结构化内容确定性建稿——
      * Insight / Radar / Trial Watch 各自的章节模板、中文标题与摘要都只依赖那一次付费调用冻结的 content，
@@ -828,10 +1030,13 @@ public class NewsLifecycleService {
      * {@code null}，继续走旧版拼接，行为不变。
      */
     private NewsEditorialDraft.Draft structuredDraft(CandidateRow c) {
-        if (!NewsEditorialDraft.TEMPLATE_VERSION.equals(c.draftTemplateVersion)
-                || isBlank(c.structuredContentJson) || isBlank(c.contentType)) {
+        boolean launchTemplate = NewsEditorialDraft.LAUNCH_TEMPLATE_VERSION.equals(c.draftTemplateVersion);
+        if (c.contentType == null) {
             return null;
         }
+        ThrowUtils.throwIf((!launchTemplate && !NewsEditorialDraft.TEMPLATE_VERSION.equals(c.draftTemplateVersion))
+                        || isBlank(c.structuredContentJson),
+                ErrorCode.PARAMS_ERROR, "候选缺少受支持的建稿模板或结构化稿件");
         JsonNode content;
         try {
             content = protocolMapper.readTree(c.structuredContentJson);
@@ -854,7 +1059,8 @@ public class NewsLifecycleService {
                     c.relevanceScore,
                     c.researchValueScore,
                     c.callId,
-                    c.evidenceVerificationSha256));
+                    c.evidenceVerificationSha256,
+                    launchTemplate ? content.path("headline").asText() : null));
         } catch (IllegalArgumentException invalid) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR,
                     "候选结构化内容无法建稿: " + invalid.getMessage());
@@ -1083,9 +1289,10 @@ public class NewsLifecycleService {
         return ALLOWED.get(from).contains(to);
     }
 
-    private static void stampReview(News patch, Integer from, Integer to, User actor, String note) {
+    private static void stampReview(News patch, Integer from, Integer to, User actor, String note, boolean structured) {
         Date now = new Date();
-        if (NewsStatus.PUBLISHED == to) {
+        boolean publishing = NewsStatus.PUBLISHED == to && (!structured || from != NewsStatus.PUBLISHED);
+        if (publishing) {
             // publishTime 是对外可见的时间：公开页按它排序与展示「发布于」，
             // 刊物预览按它分期刊。建稿时写它只为满足 NOT NULL，真正的发布时刻在这里覆盖。
             patch.setPublishTime(now);
@@ -1094,7 +1301,7 @@ public class NewsLifecycleService {
             patch.setSubmittedById(actorId(actor));
             patch.setSubmittedAt(now);
         }
-        if (NewsStatus.PUBLISHED == to || NewsStatus.OFFLINE == to
+        if (publishing || (NewsStatus.OFFLINE == to && !structured)
                 || (NewsStatus.DRAFT == to && from != null && NewsStatus.PENDING_REVIEW == from)) {
             patch.setReviewedById(actorId(actor));
             patch.setReviewedAt(now);

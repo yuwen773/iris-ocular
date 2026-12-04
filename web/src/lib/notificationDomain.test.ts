@@ -8,12 +8,15 @@ import {
 } from "./notificationDomain"
 
 describe("通知领域层", () => {
-  it("四个类型与服务端 NotificationType 一一对应", () => {
+  it("通知类型与服务端 NotificationType 一一对应", () => {
     expect(NOTIFICATION_TYPES.map((option) => option.value)).toEqual([
       "DIAGNOSIS_READY",
       "DIAGNOSIS_RESTRICTED",
       "REVIEW_DONE",
       "FEEDBACK_REPLIED",
+      "NEWS_EVIDENCE_WITHDRAWN",
+      "NEWS_EVIDENCE_CONCERN",
+      "NEWS_SOURCE_UNAVAILABLE",
     ])
   })
 
@@ -26,6 +29,7 @@ describe("通知领域层", () => {
   it("深链只到列表页；认不出的关联类型不跳转", () => {
     expect(notificationTargetPath("DIAGNOSIS_TASK")).toBe("/records")
     expect(notificationTargetPath("USER_FEEDBACK")).toBe("/feedback")
+    expect(notificationTargetPath("NEWS")).toBe("/admin/news-workbench")
     expect(notificationTargetPath("SOMETHING_ELSE")).toBeNull()
     expect(notificationTargetPath(undefined)).toBeNull()
   })

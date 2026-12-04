@@ -43,6 +43,12 @@ def _record(data: dict) -> Material:
     license_name = text_field(data.get("license"))
     license_code = LICENSES.get(license_name.upper()) if license_name is not None else None
     abstract = text_field(data.get("abstractText")) if license_code is not None else None
+    publication_types = {item.strip().lower() for item in (text_field(data.get("pubType")) or "").split(";")}
+    integrity = None
+    if "retracted publication" in publication_types:
+        integrity = "RETRACTED"
+    elif publication_types & {"retraction of publication", "retraction notice", "expression of concern"}:
+        integrity = "NOTICE"
     return Material(
         source=Source.EUROPE_PMC,
         source_record_id=f"{collection}:{identifier}",
@@ -56,6 +62,7 @@ def _record(data: dict) -> Material:
         doi=text_field(data.get("doi")),
         abstract=abstract,
         abstract_license=license_code if abstract is not None else None,
+        source_integrity=integrity,
     )
 
 

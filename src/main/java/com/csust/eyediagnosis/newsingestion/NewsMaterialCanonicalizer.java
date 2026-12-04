@@ -24,15 +24,20 @@ public final class NewsMaterialCanonicalizer {
         sb.append('{');
         boolean first = true;
         // Exact ASCII lexicographical key order of Material wire fields:
-        // abstract, abstractLicense, doi, language, pmid, publishedOn,
-        // source, sourceRecordId, title, trial, updatedOn, url
+        // abstract, abstractLicense, doi, language, pmid, publishedOn, retractionTargetPmids,
+        // source, sourceIntegrity, sourceRecordId, title, trial, updatedOn, url
         first = appendStringField(sb, "abstract", m.abstractText(), first);
         first = appendStringField(sb, "abstractLicense", m.abstractLicense(), first);
         first = appendStringField(sb, "doi", m.doi(), first);
         first = appendStringField(sb, "language", m.language(), first);
         first = appendStringField(sb, "pmid", m.pmid(), first);
         first = appendStringField(sb, "publishedOn", m.publishedOn(), first);
+        if (m.retractionTargetPmids() != null) {
+            first = appendKey(sb, "retractionTargetPmids", first);
+            appendStringArray(sb, m.retractionTargetPmids());
+        }
         first = appendStringField(sb, "source", m.source(), first);
+        first = appendStringField(sb, "sourceIntegrity", m.sourceIntegrity(), first);
         first = appendStringField(sb, "sourceRecordId", m.sourceRecordId(), first);
         first = appendStringField(sb, "title", m.title(), first);
         if (m.trial() != null) {

@@ -31,6 +31,7 @@ public final class NewsEditorialDraft {
      * 仍走旧版拼接建稿，行为不变。
      */
     public static final String TEMPLATE_VERSION = "deterministic-v1";
+    public static final String LAUNCH_TEMPLATE_VERSION = "deterministic-v2";
 
     /** 单篇正文的字节预算：{@code t_news.content} 是 TEXT（64 KB），留出余量后按固定顺序截断。 */
     static final int CONTENT_BUDGET_BYTES = 60_000;
@@ -115,7 +116,15 @@ public final class NewsEditorialDraft {
                         Integer relevanceScore,
                         Integer researchValueScore,
                         String callId,
-                        String evidenceVerificationSha256) {
+                        String evidenceVerificationSha256,
+                        String headline) {
+        public Input(String contentType, JsonNode sections, List<NewsCurationModels.CurationClaim> claims,
+                     List<String> limitations, String source, String sourceRecordId, String sourceUrl,
+                     String materialTitle, Integer relevanceScore, Integer researchValueScore, String callId,
+                     String evidenceVerificationSha256) {
+            this(contentType, sections, claims, limitations, source, sourceRecordId, sourceUrl, materialTitle,
+                    relevanceScore, researchValueScore, callId, evidenceVerificationSha256, null);
+        }
     }
 
     public static Draft render(Input input) {
@@ -153,6 +162,11 @@ public final class NewsEditorialDraft {
     /** Chinese title: fixed frame + the most specific verified field, never raw model prose alone. */
     public static String title(Input input) {
         String frame = TYPE_LABEL.get(input.contentType());
+        if (input.headline() != null) {
+            String headline = compose(frame, input.headline());
+            require(headline != null, "DRAFT_HEADLINE_INVALID");
+            return headline;
+        }
         for (String detail : new String[]{titleDetail(input), firstSentence(input.materialTitle())}) {
             String composed = compose(frame, detail);
             if (composed != null) {

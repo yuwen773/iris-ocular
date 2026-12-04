@@ -68,6 +68,7 @@ import {
 import { queryKeys } from "@/lib/queryKeys"
 import { AdminNewsIssuePreview } from "./AdminNewsIssuePreview"
 import { AdminNewsCollectionSchedule } from "./AdminNewsCollectionSchedule"
+import { AdminNewsDailyCuration } from "./AdminNewsDailyCuration"
 
 type WorkbenchTab = "candidates" | "curation" | "tasks" | "sources" | "budgets" | "bench" | "issue"
 
@@ -1589,6 +1590,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
 
       <Tabs.Panel value="sources" className="admin-workbench__panel">
         <AdminNewsCollectionSchedule />
+        <AdminNewsDailyCuration />
         <section className="admin-workbench__sources" aria-label="信源开关与游标配置">
           {sourcesQuery.isPending ? (
             <p className="admin-workbench__note">正在加载信源配置…</p>

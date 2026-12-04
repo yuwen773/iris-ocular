@@ -6,12 +6,13 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { AdminNewsEditPage } from "./AdminNewsEditPage"
-import { getNews, listNewsRevisions, saveNews, uploadNewsCover } from "@/lib/adminApi"
+import { changeNewsStatusBatch, getNews, listNewsRevisions, saveNews, uploadNewsCover } from "@/lib/adminApi"
 
 vi.mock("@/lib/adminApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/adminApi")>()
   return {
     ...actual,
+    changeNewsStatusBatch: vi.fn(),
     getNews: vi.fn(),
     listNewsRevisions: vi.fn(),
     saveNews: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("@uiw/react-md-editor", () => ({
 
 afterEach(() => {
   cleanup()
+  vi.mocked(changeNewsStatusBatch).mockReset()
   vi.mocked(getNews).mockReset()
   vi.mocked(listNewsRevisions).mockReset()
   vi.mocked(saveNews).mockReset()
@@ -103,6 +105,95 @@ describe("AdminNewsEditPage 保存守卫", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }))
     await screen.findByRole("option", { name: "已发布" })
     expect(saveNews).toHaveBeenCalledWith(expect.objectContaining({ status: 3 }))
+  })
+
+  it("候选稿重新送审后，必须另写审核意见才能发布已提交版本", async () => {
+    const article = {
+      id: "9001",
+      title: "候选建稿文",
+      content: LEGACY_HTML,
+      summary: "冻结证据摘要，和正文前 30 个字不同",
+      status: 2,
+      curationCandidateId: "7001",
+      offlineReason: "旧的下架原因",
+    }
+    vi.mocked(getNews).mockResolvedValue(article)
+    vi.mocked(saveNews).mockImplementation(async () => {
+      vi.mocked(getNews).mockResolvedValue({ ...article, status: 3 })
+      return article.id
+    })
+    vi.mocked(changeNewsStatusBatch)
+      .mockResolvedValueOnce({ requested: 1, succeeded: 0, failed: 1, message: "须由另一位审发人发布" })
+      .mockImplementation(async () => {
+        vi.mocked(getNews).mockResolvedValue({ ...article, status: 1 })
+        return { requested: 1, succeeded: 1, failed: 0 }
+      })
+    renderPage("/admin/news/9001/edit")
+
+    const status = await screen.findByLabelText("发布状态")
+    const save = screen.getByRole("button", { name: "保存" })
+    fireEvent.change(status, { target: { value: "3" } })
+    fireEvent.click(save)
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false))
+    expect(saveNews).toHaveBeenCalledTimes(1)
+
+    fireEvent.change(status, { target: { value: "1" } })
+    fireEvent.click(save)
+    await screen.findByText("请输入本次发布的审核意见。")
+    expect(saveNews).toHaveBeenCalledTimes(1)
+    expect(changeNewsStatusBatch).not.toHaveBeenCalled()
+
+    const note = screen.getByLabelText<HTMLInputElement>("本次审核意见（必填）")
+    expect(note.value).toBe("")
+    fireEvent.change(note, { target: { value: "  已重新核对当前版本和冻结证据。  " } })
+    fireEvent.click(save)
+    await screen.findByText("须由另一位审发人发布")
+    expect(changeNewsStatusBatch).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText("已保存")).toBeNull()
+
+    fireEvent.click(save)
+    await waitFor(() => expect(changeNewsStatusBatch).toHaveBeenCalledTimes(2))
+    expect(changeNewsStatusBatch).toHaveBeenLastCalledWith([article.id], 1, "已重新核对当前版本和冻结证据。")
+    expect(saveNews).toHaveBeenCalledTimes(1)
+    await screen.findByLabelText("审核意见或下架原因")
+  })
+
+  it("候选稿发布保留在途编辑，未送审的改动不能随发布发送", async () => {
+    const article = {
+      id: "9001",
+      title: "候选建稿文",
+      content: LEGACY_HTML,
+      status: 3,
+      curationCandidateId: "7001",
+    }
+    vi.mocked(getNews).mockResolvedValue(article)
+    let finishPublish!: () => void
+    vi.mocked(changeNewsStatusBatch).mockImplementation(() => new Promise((resolve) => {
+      finishPublish = () => {
+        vi.mocked(getNews).mockResolvedValue({ ...article, status: 1 })
+        resolve({ requested: 1, succeeded: 1, failed: 0 })
+      }
+    }))
+    renderPage("/admin/news/9001/edit")
+
+    fireEvent.change(await screen.findByLabelText("发布状态"), { target: { value: "1" } })
+    fireEvent.change(screen.getByLabelText("本次审核意见（必填）"), { target: { value: "已核对证据" } })
+    const title = screen.getByLabelText<HTMLInputElement>("标题")
+    const save = screen.getByRole("button", { name: "保存" })
+    fireEvent.change(title, { target: { value: "未送审的标题" } })
+    fireEvent.click(save)
+    await screen.findByText("稿件有未保存的改动，请先保存并重新提交审核。")
+    expect(changeNewsStatusBatch).not.toHaveBeenCalled()
+    expect(saveNews).not.toHaveBeenCalled()
+
+    fireEvent.change(title, { target: { value: article.title } })
+    fireEvent.click(save)
+    await waitFor(() => expect(changeNewsStatusBatch).toHaveBeenCalledTimes(1))
+    fireEvent.change(title, { target: { value: "发布请求在途时改的标题" } })
+    finishPublish()
+    await screen.findByText(/保存期间的新修改尚未保存/)
+    expect(title.value).toBe("发布请求在途时改的标题")
+    expect(saveNews).not.toHaveBeenCalled()
   })
 
   it("旧 HTML 文章点「插入正文」后再保存，插入的封面不能被丢（P1-1 回归）", async () => {

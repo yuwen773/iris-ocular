@@ -62,6 +62,24 @@ class NewsModelProtocolTest {
     }
 
     @Test
+    void launchJointAcceptsAGroundedRegistryAbstentionWithoutChangingFrozenV4Validation() throws Exception {
+        var sample = snapshot("clinicaltrials-gov", "Registered trial", null, null,
+                "{\"overallStatus\":\"RECRUITING\",\"phases\":[\"PHASE1\"],\"studyType\":\"INTERVENTIONAL\"}");
+        var selection = new NewsModelProtocol.Selection("production", NewsModelProtocol.Prompt.P05, "qwen", null);
+        var prepared = protocol.prepare(selection, profile("https://dashscope.aliyuncs.com", "qwen-flash"),
+                "v1", sample, null, null, NewsEvidenceLedger.Overlay.empty(sample.materialRevisionId()), true);
+        String answer = """
+                {"relevanceScore":10,"researchValueScore":null,"recommendedType":"TRIAL_WATCH",
+                 "rationale":"登记题名未表明该试验研究眼科问题。","content":null}
+                """;
+        assertEquals("wp08b-v5", prepared.identity().promptVersion());
+        assertNotNull(protocol.validatedOutput(answer, prepared.identity(), sample, 2048));
+        var v4 = mapper.readValue(prepared.identityJson().replace("wp08b-v5", "wp08b-v4"),
+                NewsModelProtocol.Identity.class);
+        assertNull(protocol.validatedOutput(answer, v4, sample, 2048));
+    }
+
+    @Test
     void freezesPromptAndConfigSeparatelyAndRejectsInvalidStructuredOutput() {
         var snapshot = snapshot("pubmed", "Glaucoma cohort", null, null, null);
         var profile = profile("https://dashscope.aliyuncs.com", "qwen-flash");

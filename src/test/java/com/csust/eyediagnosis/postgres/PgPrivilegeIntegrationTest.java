@@ -105,7 +105,7 @@ class PgPrivilegeIntegrationTest {
             var rs = s.executeQuery("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
                     + " WHERE n.nspname = 'diagnosis' AND c.relkind IN ('r','p')");
             rs.next();
-            assertEquals(60, rs.getInt(1), "diagnosis schema must be intact after denied probes");
+            assertEquals(65, rs.getInt(1), "diagnosis schema must be intact after denied probes");
         }
     }
 

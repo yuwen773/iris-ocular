@@ -1,14 +1,84 @@
 import json
 from pathlib import Path
+from xml.etree.ElementTree import fromstring
 
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
+from iris_news_worker.adapters import europe_pmc, pubmed
 from iris_news_worker.contracts import Material
 from tools.export_schema import MODELS, build_schema
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "news"
+
+
+def test_europe_pmc_distinguishes_retracted_study_from_notice():
+    metadata = {"source": "MED", "id": "12345", "title": "Study title"}
+    assert europe_pmc._record({**metadata, "pubType": "journal article; retracted publication"}).source_integrity == "RETRACTED"
+    assert europe_pmc._record({**metadata, "pubType": "retraction notice"}).source_integrity == "NOTICE"
+    concern = europe_pmc._record({**metadata, "pubType": "expression of concern"})
+    assert concern.source_integrity == "NOTICE"
+    assert concern.retraction_target_pmids is None
+    assert europe_pmc._record({**metadata, "title": "Retraction discussed in title"}).source_integrity is None
+
+
+@pytest.mark.parametrize(("relation", "expected"), [
+    ("RetractionIn", "RETRACTED"),
+    ("RetractionOf", "NOTICE"),
+    ("ExpressionOfConcernIn", "CONCERN"),
+    ("ExpressionOfConcernFor", "NOTICE"),
+])
+def test_pubmed_integrity_uses_structured_relation(relation, expected):
+    entry = fromstring(f"""<PubmedArticle><MedlineCitation><PMID>12345</PMID>
+      <Article><ArticleTitle>Study title</ArticleTitle></Article>
+      <CommentsCorrectionsList><CommentsCorrections RefType="{relation}"/></CommentsCorrectionsList>
+    </MedlineCitation></PubmedArticle>""")
+    material = pubmed._record(entry)
+    assert material.source_integrity == expected
+    assert material.retraction_target_pmids is None
+
+
+def test_pubmed_notice_preserves_all_distinct_structured_retraction_targets():
+    entry = fromstring("""<PubmedArticle><MedlineCitation><PMID>42000012</PMID>
+      <Article><ArticleTitle>Retraction notice</ArticleTitle></Article>
+      <CommentsCorrectionsList>
+        <CommentsCorrections RefType="RetractionOf"><PMID>42000011</PMID></CommentsCorrections>
+        <CommentsCorrections RefType="RetractionOf"><PMID>42000010</PMID></CommentsCorrections>
+        <CommentsCorrections RefType="RetractionOf"><PMID>42000011</PMID></CommentsCorrections>
+        <CommentsCorrections RefType="RetractionOf"><PMID>42000012</PMID></CommentsCorrections>
+        <CommentsCorrections RefType="RetractionOf"><PMID>invalid</PMID></CommentsCorrections>
+        <CommentsCorrections RefType="ExpressionOfConcernFor"><PMID>42000009</PMID></CommentsCorrections>
+      </CommentsCorrectionsList>
+    </MedlineCitation></PubmedArticle>""")
+    material = pubmed._record(entry)
+    assert material.source_integrity == "NOTICE"
+    assert material.retraction_target_pmids == ["42000010", "42000011"]
+    assert material.content_digest() == "c667db43e901851fd369bd50e8b2c9cd78ebfef839476feb88ac89fc03e8c764"
+
+
+@pytest.mark.parametrize("changes", [
+    {"source": "europe-pmc"},
+    {"sourceIntegrity": "CONCERN"},
+    {"pmid": None},
+    {"retractionTargetPmids": ["42000012"]},
+    {"retractionTargetPmids": ["42000010", "42000010"]},
+    {"retractionTargetPmids": ["bad-pmid"]},
+    {"retractionTargetPmids": []},
+])
+def test_notice_contract_rejects_invalid_retraction_targets(changes):
+    payload = {
+        "source": "pubmed",
+        "sourceRecordId": "42000012",
+        "pmid": "42000012",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42000012/",
+        "title": "Retraction notice",
+        "sourceIntegrity": "NOTICE",
+        "retractionTargetPmids": ["42000010"],
+        **changes,
+    }
+    with pytest.raises(ValidationError):
+        Material.model_validate_json(json.dumps(payload))
 
 
 def load(relative: str):

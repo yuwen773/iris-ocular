@@ -621,6 +621,9 @@ export type UserNotificationType =
   | "DIAGNOSIS_RESTRICTED"
   | "REVIEW_DONE"
   | "FEEDBACK_REPLIED"
+  | "NEWS_EVIDENCE_WITHDRAWN"
+  | "NEWS_EVIDENCE_CONCERN"
+  | "NEWS_SOURCE_UNAVAILABLE"
 
 /**
  * 通知读模型（后端 `NotificationVO`）。

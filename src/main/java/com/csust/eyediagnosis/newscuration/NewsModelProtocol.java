@@ -8,10 +8,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,9 +26,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Versions frozen model input and application-owned structured output contracts. */
+@Slf4j
 public final class NewsModelProtocol {
 
     private static final String CURRENT_VERSION = "wp08b-v3";
+    private static final String PRIOR_LAUNCH_VERSION = "wp08b-v4";
+    static final String LAUNCH_VERSION = "wp08b-v5";
     /**
      * HTML 标签：模型自写正文与逐字引文都不许带标记（正文最终会按 HTML 渲染，引文只做文本转义）。
      *
@@ -113,12 +118,40 @@ public final class NewsModelProtocol {
     private final ObjectMapper mapper;
     private final Map<Prompt, Template> templates;
     private final Map<Prompt, Template> legacyTemplates;
+    private final Template launchJoint;
+    private final Template priorLaunchJoint;
 
     public NewsModelProtocol(ObjectMapper mapper) {
         this.mapper = mapper.copy().enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
                 DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
         templates = loadTemplates(CURRENT_VERSION);
         legacyTemplates = loadTemplates("wp08b-v1");
+        priorLaunchJoint = loadLaunchJoint(templates.get(Prompt.P05), PRIOR_LAUNCH_VERSION);
+        launchJoint = loadLaunchJoint(templates.get(Prompt.P05), LAUNCH_VERSION);
+    }
+
+    private Template loadLaunchJoint(Template base, String version) {
+        try (var stream = NewsModelProtocol.class.getResourceAsStream("/news/curation/" + version + "-p05.txt")) {
+            String instruction = new String(stream.readAllBytes(), StandardCharsets.UTF_8).trim();
+            ObjectNode schema = (ObjectNode) mapper.readTree(base.schemaJson());
+            for (Prompt generation : List.of(Prompt.P02, Prompt.P03, Prompt.P04)) {
+                var definition = (ObjectNode) schema.path("$defs").path(generation.name());
+                ((ObjectNode) definition.path("properties")).putObject("headline")
+                        .put("type", "string").put("minLength", 4).put("maxLength", 56);
+                ((ArrayNode) definition.path("required")).add("headline");
+            }
+            String schemaJson = json(schema);
+            String common = base.systemPrompt().substring(0, base.systemPrompt().indexOf('\n'));
+            if (LAUNCH_VERSION.equals(version)) {
+                common = common.replace("For a trial registry use TRIAL_REGISTRY_ONLY as the scoring rationale. ",
+                        "For a trial registry with content use TRIAL_REGISTRY_ONLY as the scoring rationale. ");
+            }
+            var factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
+            return new Template(common + "\n" + instruction + "\nJSON Schema: " + schemaJson,
+                    instruction, schemaJson, factory.getSchema(schema));
+        } catch (IOException ex) {
+            throw new IllegalStateException("Cannot load news model protocol " + version, ex);
+        }
     }
 
     private Map<Prompt, Template> loadTemplates(String version) {
@@ -156,6 +189,12 @@ public final class NewsModelProtocol {
 
     Prepared prepare(Selection selection, NewsModelProfile profile, String policy, EvidenceSnapshot snapshot,
                      NewsEditorialEvidence previous, Upstream upstream, NewsEvidenceLedger.Overlay overlay) {
+        return prepare(selection, profile, policy, snapshot, previous, upstream, overlay, false);
+    }
+
+    Prepared prepare(Selection selection, NewsModelProfile profile, String policy, EvidenceSnapshot snapshot,
+                     NewsEditorialEvidence previous, Upstream upstream, NewsEvidenceLedger.Overlay overlay,
+                     boolean launchPrompt) {
         if (!NewsModelProfile.identifier(policy, 64)) {
             throw new IllegalArgumentException("Invalid news policy version");
         }
@@ -168,7 +207,9 @@ public final class NewsModelProtocol {
         if (prompt.contentType != null && prompt.contentType != eligible) {
             throw new IllegalArgumentException("EDITORIAL_EVIDENCE_INSUFFICIENT");
         }
-        Template template = templates.get(prompt);
+        boolean launchJointPrompt = launchPrompt && prompt == Prompt.P05 && "production".equals(selection.namespace());
+        Template template = launchJointPrompt ? launchJoint : templates.get(prompt);
+        String version = launchJointPrompt ? LAUNCH_VERSION : CURRENT_VERSION;
         var user = mapper.createObjectNode();
         user.put("eligibleType", eligible.name());
         user.set("evidenceAttributes", mapper.valueToTree(evidence));
@@ -200,11 +241,11 @@ public final class NewsModelProtocol {
         if (size > profile.maxInputTokens()) {
             throw new IllegalArgumentException("MODEL_INPUT_EXCEEDS_RESERVED_ENVELOPE");
         }
-        String promptHash = sha256(json(List.of(CURRENT_VERSION, prompt.name(), template.systemPrompt(), userPrompt)));
+        String promptHash = sha256(json(List.of(version, prompt.name(), template.systemPrompt(), userPrompt)));
         String configHash = sha256(json(profile));
         Identity identity = new Identity(snapshot.materialRevisionId(), selection.namespace(), policy, prompt.stage,
                 profile.provider(), profile.servingPlatform(), profile.modelId(), profile.pricingVersion().version(),
-                prompt, CURRENT_VERSION, promptHash, configHash, upstream == null ? null : upstream.digest(), eligible, changes,
+                prompt, version, promptHash, configHash, upstream == null ? null : upstream.digest(), eligible, changes,
                 evidenceOverlay.sha256(), evidenceOverlay.attributes());
         String identityJson = json(identity);
         return new Prepared(identity, identityJson, sha256(identityJson), selection.profileKey(), profile, template, userPrompt);
@@ -235,15 +276,17 @@ public final class NewsModelProtocol {
     JsonNode validatedOutput(String raw, Identity identity, EvidenceSnapshot snapshot, int maxChars) {
         String version = identity.promptVersion();
         if (version == null || raw == null || raw.isBlank() || raw.length() > maxChars) {
-            return null;
+            return rejectOutput(identity, "EMPTY_OR_OVERSIZE");
         }
         Template contract = switch (version) {
             case CURRENT_VERSION -> templates.get(identity.prompt());
+            case LAUNCH_VERSION -> identity.prompt() == Prompt.P05 ? launchJoint : null;
+            case PRIOR_LAUNCH_VERSION -> identity.prompt() == Prompt.P05 ? priorLaunchJoint : null;
             case "wp08b-v1", "wp08b-v2" -> legacyTemplates.get(identity.prompt());
             default -> null;
         };
         if (contract == null) {
-            return null;
+            return rejectOutput(identity, "CONTRACT_VERSION");
         }
         // Replay uses the overlay frozen into this call's identity, never the current ledger:
         // revoking an attribute later must not silently change what an already-paid answer meant.
@@ -253,15 +296,19 @@ public final class NewsModelProtocol {
         try {
             root = mapper.readTree(raw);
         } catch (JsonProcessingException ex) {
-            return null;
-        }
-        if (root == null || !contract.schema().validate(root).isEmpty()
-                || !safeText(root, "clinicaltrials-gov".equals(snapshot.source()))) {
-            return null;
+            return rejectOutput(identity, "INVALID_JSON");
         }
         boolean registry = "clinicaltrials-gov".equals(snapshot.source());
-        if (registry && root.has("rationale") && !"TRIAL_REGISTRY_ONLY".equals(root.path("rationale").asText())) {
-            return null;
+        if (root == null || !contract.schema().validate(root).isEmpty()) {
+            return rejectOutput(identity, "SCHEMA");
+        }
+        boolean registryAbstention = registry && LAUNCH_VERSION.equals(version) && root.path("content").isNull();
+        if (!safeText(root, registry && !registryAbstention)) {
+            return rejectOutput(identity, "UNSAFE_TEXT");
+        }
+        if (registry && !registryAbstention && root.has("rationale")
+                && !"TRIAL_REGISTRY_ONLY".equals(root.path("rationale").asText())) {
+            return rejectOutput(identity, "REGISTRY_RATIONALE");
         }
         JsonNode content = switch (identity.stage()) {
             case SCREENING -> null;
@@ -270,13 +317,18 @@ public final class NewsModelProtocol {
         };
         if (content != null && !content.isNull()) {
             if (!identity.eligibleType().name().equals(content.path("contentType").asText())) {
-                return null;
+                return rejectOutput(identity, "CONTENT_TYPE");
             }
-            if (CURRENT_VERSION.equals(version) && !writtenInChinese(content, identity.eligibleType())) {
-                return null;
+            boolean launchVersion = usesLaunchHeadline(version);
+            if ((CURRENT_VERSION.equals(version) || launchVersion)
+                    && !writtenInChinese(content, identity.eligibleType())) {
+                return rejectOutput(identity, "PROSE_LANGUAGE");
+            }
+            if (launchVersion && !HAN.matcher(content.path("headline").asText()).find()) {
+                return rejectOutput(identity, "HEADLINE_LANGUAGE");
             }
             if (registry && !validTrialSections(content.path("sections"), identity, snapshot, overlay)) {
-                return null;
+                return rejectOutput(identity, "REGISTRY_FIELDS");
             }
             NewsEditorialEvidence trialEvidence = registry ? NewsEditorialEvidence.from(snapshot, mapper, overlay) : null;
             for (JsonNode claim : content.path("claims")) {
@@ -287,7 +339,7 @@ public final class NewsModelProtocol {
                             || !(value.equals(trialEvidence.trial().status())
                             || value.equals(trialEvidence.studyDesign().name())
                             || trialEvidence.trial().phases().contains(value))) {
-                        return null;
+                        return rejectOutput(identity, "REGISTRY_QUOTE");
                     }
                 }
                 String evidence = switch (claim.path("evidenceId").textValue()) {
@@ -298,11 +350,21 @@ public final class NewsModelProtocol {
                     default -> null;
                 };
                 if (evidence == null || !evidence.contains(claim.path("quote").textValue())) {
-                    return null;
+                    return rejectOutput(identity, "EXACT_QUOTE");
                 }
             }
         }
         return root;
+    }
+
+    private JsonNode rejectOutput(Identity identity, String reason) {
+        log.debug("News model response declined: revision={}, promptVersion={}, reason={}",
+                identity.materialRevisionId(), identity.promptVersion(), reason);
+        return null;
+    }
+
+    static boolean usesLaunchHeadline(String version) {
+        return LAUNCH_VERSION.equals(version) || PRIOR_LAUNCH_VERSION.equals(version);
     }
 
     /**
