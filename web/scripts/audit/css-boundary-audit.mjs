@@ -33,6 +33,7 @@ const topN = flags.has("--top") ? Number(args[args.indexOf("--top") + 1]) || 20 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const srcDir = resolve(positional[0] ?? join(WEB_ROOT, "src"))
 const asJson = flags.has("--json")
+const failOnMixed = flags.has("--fail-on-mixed")
 
 // ── 遍历 ────────────────────────────────────────────────────────────────
 function walk(dir, out = []) {
@@ -195,7 +196,7 @@ const result = {
 
 if (asJson) {
   console.log(JSON.stringify(result, null, 2))
-  process.exit(0)
+  process.exit(failOnMixed && mixed.length > 0 ? 1 : 0)
 }
 
 const pct = (a, b) => (b ? ((a / b) * 100).toFixed(2) : "0.00")
@@ -251,4 +252,8 @@ if (unknowns.length) {
 `)
   console.log(`${fmt(result.unknown.top)}
 `)
+}
+if (failOnMixed && mixed.length > 0) {
+  console.error(`css-boundary gate failed: found ${mixed.length} mixed utility + semantic className(s)`)
+  process.exit(1)
 }

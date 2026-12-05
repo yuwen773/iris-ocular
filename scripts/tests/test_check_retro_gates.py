@@ -81,10 +81,11 @@ class SteeringDocsTest(ContractGateTest):
         self.assertTrue(any("AGENTS.md: states V18" in e for e in errors))
         self.assertTrue(any("disagree on migration head" in e for e in errors))
 
-    def test_missing_controller_path_fails(self):
-        self.steering_tree(paths=())
+    def test_broken_steering_link_fails(self):
+        self.steering_tree()
+        self.write("CLAUDE.md", "See `docs/missing-file.md`\n")
         errors = steering_check(self.root)
-        self.assertTrue(any("missing controller paths" in e for e in errors))
+        self.assertTrue(any("broken path reference" in e for e in errors))
 
     def test_no_migrations_fail(self):
         self.steering_tree()
