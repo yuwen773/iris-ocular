@@ -73,12 +73,12 @@ class SurefireSkipGateTest(unittest.TestCase):
         self.write(P + "upload.state.UploadTaskMapperPostgresIntegrationTest", cases=3, skipped=3)
         self.write(P + "service.DiagnosisRunPostgresIntegrationTest", cases=8, skipped=8)
         self.write(P + "integration.AdminAnalyticsPostgresIntegrationTest", cases=1, skipped=1)
-        self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=13, skipped=13)
+        self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=14, skipped=14)
         self.write(P + "newsingestion.NewsCollectionSchedulePostgresTest", cases=6, skipped=6)
         self.write(P + "newscuration.NewsCurationPostgresTest", cases=18, skipped=18)
         self.write(P + "service.NewsEditorialPublishPostgresTest", cases=8, skipped=8)
         self.write(P + "newsworkbench.NewsWorkbenchPostgresTest", cases=13, skipped=13)
-        self.write(P + "newsworkbench.NewsCurationRuntimePostgresTest", cases=13, skipped=13)
+        self.write(P + "newsworkbench.NewsCurationRuntimePostgresTest", cases=17, skipped=17)
         self.write(P + "diagnosistask.CosDiagnosisTaskStorageTest", cases=1)
 
     def test_backend_unit_contract_passes_on_real_skip_shape(self):
@@ -208,16 +208,16 @@ class SurefireSkipGateTest(unittest.TestCase):
         self.write(P + "agent.service.ToolTerminalPersistencePostgresIntegrationTest", cases=1)
         self.write(P + "service.DiagnosisRunPostgresIntegrationTest", cases=8)
         self.write(P + "integration.AdminAnalyticsPostgresIntegrationTest", cases=1)
-        self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=13)
+        self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=14)
         self.write(P + "newsingestion.NewsCollectionSchedulePostgresTest", cases=6)
         self.write(P + "newscuration.NewsCurationPostgresTest", cases=18)
         self.write(P + "service.NewsEditorialPublishPostgresTest", cases=8)
         self.write(P + "newsworkbench.NewsWorkbenchPostgresTest", cases=13)
-        self.write(P + "newsworkbench.NewsCurationRuntimePostgresTest", cases=13)
+        self.write(P + "newsworkbench.NewsCurationRuntimePostgresTest", cases=17)
         self.write(P + "poc.CoordinationPostgresTest", cases=14)
         self.assertEqual(0, self.verdict(CONTRACTS["business"]))
 
-        self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=13, skipped=1)
+        self.write(P + "newsingestion.NewsIngestionPostgresTest", cases=14, skipped=1)
         self.assertEqual(1, self.verdict(CONTRACTS["business"]))
 
     def test_business_contract_requires_the_coordination_postgres_suite(self):

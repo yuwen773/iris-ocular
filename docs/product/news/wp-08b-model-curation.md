@@ -20,7 +20,9 @@ Iris 提供专业眼科研究精选。内容面向大众阅读，保留研究设
 
 ## 提示词与结构化协议
 
-`src/main/resources/news/curation/wp08b-v1.json` 同时保存提示词正文与各自的 JSON Schema。
+`src/main/resources/news/curation/wp08b-v3.json` 同时保存提示词正文与各自的 JSON Schema。
+
+提示词正文必须逐字写出必填键：供应商只拿到 schema 文本时仍可能自行发明结构（本轮实测 `qwen4-max` 曾返回自有段落数组），因此 P05 逐条列出顶层键、各内容类型的段落键与论断键，并排除数组形态。改提示词正文即改 `promptVersion`。新调用使用 v3。v1 和本地验收期的 v2 冻结回执使用 v1 结构契约的兼容上限，仍检查证据、引文和安全规则。简体中文要求适用于 v3 新调用及其回执。
 
 | 提示词 | 阶段 | 契约 |
 | --- | --- | --- |
@@ -73,6 +75,11 @@ eye-diagnosis:
           cached-input-per-million: 1000000
           output-per-million: 2000000
 ```
+
+`response-format: JSON_SCHEMA` 时服务端按平台文档发送 `response_format.json_schema`（含 `name` 与 `schema`），
+并把本地严格 schema 投影成端点支持的结构化输出子集（移除 `uniqueItems`、`contains`、`minContains`、`maxContains`）。
+投影只作用于发往服务端的副本：回执门禁仍用未投影的严格 schema 校验每一份返回。百炼不支持 JSON Schema 的模型仍用
+`JSON_OBJECT`，此时提示词正文承担契约说明责任。
 
 运行时只接受固定官方 HTTPS origin 和路径。资讯使用独立 JDK HTTP/1.1 客户端，保持 POST 的非幂等重试语义，并拒绝启用 JDK 全方法重试。Spring Retry 只尝试一次，禁用跳转、工具执行、模型回退和结构修复重发。输入只包含可见的公众研究资料及同实验冻结输出。联网搜索、工具、MCP、RAG、Agent Memory 和患者数据都在该调用边界之外。支持的模型可显式配置 `disable-thinking`，通过 Spring AI `extraBody` 使用相应平台参数。Spark 原生响应的 `sid` 用于对账，成功且未到输出预算的无结束标志响应由适配器补齐供 Spring AI 读取。 [Spring AI 1.1.2 API](https://docs.spring.io/spring-ai/docs/1.1.2/api/org/springframework/ai/openai/OpenAiChatModel.html)
 

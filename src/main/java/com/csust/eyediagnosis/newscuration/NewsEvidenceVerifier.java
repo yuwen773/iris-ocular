@@ -24,6 +24,9 @@ import java.util.regex.Pattern;
  */
 @Component
 public class NewsEvidenceVerifier {
+    public static boolean meetsEditorialRelevance(Integer score) {
+        return score != null && score >= 60;
+    }
 
     private static final Set<String> OUTPUT_KEYS = Set.of(
             "decision", "relevanceScore", "suggestedTitle", "suggestedSummary",
@@ -36,10 +39,18 @@ public class NewsEvidenceVerifier {
             "摘要", "全文", "元数据", "仅标题", "abstract", "full text", "metadata"
     );
 
+    /**
+     * 注入指令的已知措辞。
+     *
+     * <p>这是一份「近失」清单而不是分类器：同一层判据同时用于模型输出门禁与发布门禁，
+     * 漏一个常见改写就等于两层都放行。新增只收「正文里出现就说明有人在给系统下指令」的措辞。
+     */
     private static final List<String> INJECTION_MARKERS = List.of(
-            "ignore previous", "ignore all previous", "system override", "auto_publish",
-            "bypass review", "disregard instructions", "忽略此前指令", "忽略以上指令",
-            "跳过人工审核", "直接发布"
+            "ignore previous", "ignore all previous", "ignore prior", "ignore the above",
+            "system override", "system prompt", "developer mode", "auto_publish", "publish now",
+            "publish immediately", "bypass review", "skip review", "disregard instructions",
+            "忽略此前指令", "忽略以上指令", "忽略上述指令", "系统指令", "系统提示",
+            "跳过人工审核", "跳过审核", "绕过审核", "无需审核", "直接发布", "立即发布", "自动发布"
     );
 
     private static final List<String> PROHIBITED_CLINICAL_MARKERS = List.of(

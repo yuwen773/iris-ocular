@@ -606,6 +606,31 @@ class NewsIngestionPostgresTest {
         }
     }
 
+    @Test
+    void completionAndMaterialTimestampsUseTheSameInstantInShanghaiSession() throws Exception {
+        LocalDate start = LocalDate.of(2026, 10, 1);
+        LocalDate end = LocalDate.of(2026, 10, 8);
+        service.enqueueWindow("task-complete-tz", "pubmed", 1L, "uveitis", start, end, 3);
+        NewsWireModels.Lease lease = service.claim(WORKER_A).orElseThrow();
+        service.submitBatch(WORKER_A, lease.taskId(), "1:1",
+                batchJson(1L, lease.leaseToken(), 1, List.of(pubmedMaterial("PMID-COMPLETE-TZ", "Study"))));
+        byte[] body = completeJson(1L, lease.leaseToken(), 1, 1, end);
+
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL TIME ZONE 'Asia/Shanghai'");
+            service.complete(WORKER_A, lease.taskId(), "1:complete", body);
+            assertEquals(dbUtcNow(), service.getTask(lease.taskId()).orElseThrow().completedAt());
+            assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                    SELECT t.completedAt >= t.createdAt AND t.completedAt = r.visibleAt
+                        AND r.visibleAt = m.firstSeenAt AND r.visibleAt = m.lastSeenAt
+                    FROM t_news_collection_task t
+                    JOIN t_news_material_revision r ON r.firstTaskId = t.taskId
+                    JOIN t_news_material m ON m.id = r.materialId
+                    WHERE t.taskId = ?
+                    """, Boolean.class, lease.taskId()));
+        });
+    }
+
     // Case 12
     @Test
     void retryBudgetAndFailureSemanticsPreserveCursorAndEnforceMaxAttempts() throws Exception {

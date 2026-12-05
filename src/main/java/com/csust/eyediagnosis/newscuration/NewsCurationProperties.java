@@ -6,7 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Deployment and policy settings for WP-03 News Engine curation, paid-model call budgets,
@@ -46,4 +48,15 @@ public class NewsCurationProperties {
      * blank the run entry only proceeds if exactly one profile is configured.
      */
     private String runProfileKey;
+
+    /** Accounts whose editorial qualifications have been checked by the release owner. */
+    private Set<Long> reviewerIds = Set.of();
+    private Set<Long> onDutyIds = Set.of();
+
+    private boolean dailyBatchEnabled;
+    private LocalTime dailyBatchStart = LocalTime.of(9, 0);
+    private Set<String> dailyBatchSources = Set.of();
+    private Set<String> publicationSources = Set.of();
+    private boolean trialWatchEnabled;
+    private boolean launchPromptEnabled;
 }

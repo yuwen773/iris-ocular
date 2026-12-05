@@ -109,6 +109,7 @@ class NewsWorkbenchPostgresTest {
     private NewsLifecycleService lifecycleService;
     private NewsWorkbenchService workbenchService;
     private User adminActor;
+    private User reviewerActor;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -146,7 +147,8 @@ class NewsWorkbenchPostgresTest {
         jdbc.execute("DELETE FROM t_user");
         jdbc.execute("""
                 INSERT INTO t_user (id, userAccount, userPassword, userName, userRole)
-                VALUES (1001, 'admin_wb', 'hash', 'Workbench Admin', 'admin')
+                VALUES (1001, 'admin_wb', 'hash', 'Workbench Admin', 'admin'),
+                       (1002, 'reviewer_wb', 'hash', 'Workbench Reviewer', 'admin')
                 """);
 
         mapper = JsonConfig.createNewsProtocolObjectMapper();
@@ -177,7 +179,9 @@ class NewsWorkbenchPostgresTest {
 
         NewsMapper newsMapper = sqlSessionTemplate.getMapper(NewsMapper.class);
         NewsAuditMapper auditMapper = sqlSessionTemplate.getMapper(NewsAuditMapper.class);
-        lifecycleService = new NewsLifecycleService(newsMapper, auditMapper, jdbc, null, mapper);
+        curationProperties.setReviewerIds(java.util.Set.of(1002L));
+        curationProperties.setPublicationSources(java.util.Set.of("pubmed", "europe-pmc"));
+        lifecycleService = new NewsLifecycleService(newsMapper, auditMapper, jdbc, null, mapper, curationProperties);
 
         workbenchService = new NewsWorkbenchService(
                 jdbc, txManager, ingestionService, curationService, curationProperties, mapper);
@@ -186,6 +190,9 @@ class NewsWorkbenchPostgresTest {
         adminActor.setId(1001L);
         adminActor.setUserRole(AuthConstant.ADMIN_ROLE);
         adminActor.setUserName("Workbench Admin");
+        reviewerActor = new User();
+        reviewerActor.setId(1002L);
+        reviewerActor.setUserRole(AuthConstant.ADMIN_ROLE);
     }
 
     @Test
@@ -717,14 +724,14 @@ class NewsWorkbenchPostgresTest {
         News publish = new News();
         publish.setId(newsId);
         publish.setStatus(NewsStatus.PUBLISHED);
-        assertEquals(newsId, lifecycleService.applyEdit(publish, adminActor, "人工复核通过"));
+        assertEquals(newsId, lifecycleService.applyEdit(publish, reviewerActor, "人工复核通过"));
         assertEquals(Integer.valueOf(NewsStatus.PUBLISHED), jdbc.queryForObject(
                 "SELECT status + 0 FROM t_news WHERE id = ?", Integer.class, newsId));
 
         News retract = new News();
         retract.setId(newsId);
         retract.setStatus(NewsStatus.OFFLINE);
-        assertEquals(newsId, lifecycleService.applyEdit(retract, adminActor, "证据范围复核后暂时下架"));
+        assertEquals(newsId, lifecycleService.applyEdit(retract, reviewerActor, "证据范围复核后暂时下架"));
         assertEquals(Integer.valueOf(NewsStatus.OFFLINE), jdbc.queryForObject(
                 "SELECT status + 0 FROM t_news WHERE id = ?", Integer.class, newsId));
         assertEquals(3, jdbc.queryForObject(
@@ -778,7 +785,7 @@ class NewsWorkbenchPostgresTest {
         Thread publisher = new Thread(() -> {
             try {
                 new TransactionTemplate(txManager).execute(
-                        status -> lifecycleService.applyEdit(publish, adminActor, "并发发布"));
+                        status -> lifecycleService.applyEdit(publish, reviewerActor, "并发发布"));
             } catch (Throwable failure) {
                 publishOutcome.add(failure);
             }

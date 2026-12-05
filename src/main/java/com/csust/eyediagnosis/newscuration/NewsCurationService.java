@@ -2,6 +2,7 @@ package com.csust.eyediagnosis.newscuration;
 
 import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.newsingestion.NewsIngestionService;
+import com.csust.eyediagnosis.service.NewsLifecycleService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -62,6 +63,18 @@ public class NewsCurationService {
     private final NewsModelProtocol modelProtocol;
     private final NewsEvidenceLedgerStore ledger;
 
+    public NewsCurationService(JdbcTemplate jdbc,
+                               PlatformTransactionManager transactionManager,
+                               NewsCurationProperties properties,
+                               NewsCurationModelClient modelClient,
+                               NewsEvidenceVerifier verifier,
+                               NewsCurationPromptBuilder promptBuilder,
+                               ObjectMapper mapper) {
+        this(jdbc, transactionManager, properties, modelClient, verifier, promptBuilder, mapper, null);
+    }
+
+    private final NewsLifecycleService lifecycle;
+
     @Autowired
     public NewsCurationService(JdbcTemplate jdbc,
                                PlatformTransactionManager transactionManager,
@@ -69,7 +82,8 @@ public class NewsCurationService {
                                NewsCurationModelClient modelClient,
                                NewsEvidenceVerifier verifier,
                                NewsCurationPromptBuilder promptBuilder,
-                               @Qualifier("newsProtocolObjectMapper") ObjectMapper mapper) {
+                               @Qualifier("newsProtocolObjectMapper") ObjectMapper mapper,
+                               NewsLifecycleService lifecycle) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.properties = properties;
@@ -79,6 +93,7 @@ public class NewsCurationService {
         this.mapper = mapper;
         this.modelProtocol = new NewsModelProtocol(mapper);
         this.ledger = new NewsEvidenceLedgerStore(jdbc);
+        this.lifecycle = lifecycle;
     }
 
     public NewsCurationService(JdbcTemplate jdbc,
@@ -190,7 +205,7 @@ public class NewsCurationService {
         NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
         var prepared = modelProtocol.prepare(selection, profile, policy, snapshot, previousTrial(revision),
                 frozenUpstream(selection, revision.revisionId(), policy),
-                ledger.overlay(materialRevisionId));
+                ledger.overlay(materialRevisionId), properties.isLaunchPromptEnabled());
         Execution execution = executeCall(revision, snapshot, policy, dbUtcDate(), scope, prepared, retryCallId);
         var receipt = getCallReceipt(execution.callId()).orElseThrow();
         return new ModelRun(prepared.identity(), receipt, readFrozenOutput(execution.callId()), execution.replayed());
@@ -1432,6 +1447,9 @@ public class NewsCurationService {
 
     private MaterializedCandidate materializeInTransaction(String callId, String reviewer,
                                                            Long supersedesCandidateId, String reason) {
+        if (properties.isDailyBatchEnabled()) {
+            NewsEditorialQueue.lockAndReadPause(jdbc);
+        }
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT state, materialRevisionId, policyVersion, callIdentityJson, frozenResponseJson,
                        logicalCallSha256
@@ -1464,12 +1482,19 @@ public class NewsCurationService {
         if (identity.materialRevisionId() != revisionId) {
             throw new IllegalStateException("MODEL_CALL_IDENTITY_INVALID");
         }
+        NewsEvidenceWithdrawalGate.lock(jdbc);
         NewsEvidenceLedger.Overlay overlay = ledger.overlay(revisionId);
         if (!overlay.sha256().equals(identity.evidenceOverlaySha256())) {
             throw new IllegalStateException("EVIDENCE_VERIFICATION_STALE");
         }
         NewsIngestionService.VisibleRevision revision = requireVisibleRevision(revisionId);
         requireLatestRevision(revision);
+        if (NewsEvidenceWithdrawalGate.retracted(jdbc, revision.materialId())) {
+            throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_RETRACTED");
+        }
+        if (NewsEvidenceWithdrawalGate.isNotice(jdbc, revisionId)) {
+            throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_NOTICE");
+        }
         NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
         JsonNode validated = modelProtocol.validatedOutput(Objects.toString(row.get("frozenResponseJson")),
                 identity, snapshot, properties.getMaxResponseChars());
@@ -1480,7 +1505,9 @@ public class NewsCurationService {
         boolean hasContent = content.isObject();
         JsonNode sections = content.path("sections");
         String contentType = hasContent ? content.path("contentType").asText(null) : null;
-        String decision = hasContent ? NewsCurationModels.Decision.NEEDS_REVIEW.name()
+        int relevance = validated.path("relevanceScore").intValue();
+        boolean editoriallyRelevant = NewsEvidenceVerifier.meetsEditorialRelevance(relevance);
+        String decision = hasContent && editoriallyRelevant ? NewsCurationModels.Decision.NEEDS_REVIEW.name()
                 : NewsCurationModels.Decision.REJECT.name();
         String summary = hasContent ? switch (String.valueOf(contentType)) {
             case "RESEARCH_INSIGHT" -> sections.path("findings").asText(null);
@@ -1493,7 +1520,7 @@ public class NewsCurationService {
         List<NewsCurationModels.EvidenceViolation> violations = safetyViolations(content);
         String candidateStatus = !violations.isEmpty()
                 ? NewsCurationModels.CandidateStatus.REJECTED_EVIDENCE_VIOLATION.name()
-                : hasContent ? NewsCurationModels.CandidateStatus.CURATED_NEEDS_REVIEW.name()
+                : hasContent && editoriallyRelevant ? NewsCurationModels.CandidateStatus.CURATED_NEEDS_REVIEW.name()
                 : NewsCurationModels.CandidateStatus.CURATED_REJECTED.name();
 
         // Every candidate row of this revision is locked here, across all policy versions, so concurrent
@@ -1553,6 +1580,12 @@ public class NewsCurationService {
             throw new IllegalStateException("CANDIDATE_SUPERSEDE_TARGET_MISSING");
         }
 
+        if (properties.isDailyBatchEnabled()
+                && NewsCurationModels.CandidateStatus.CURATED_NEEDS_REVIEW.name().equals(candidateStatus)
+                && NewsEditorialQueue.pending(jdbc) >= NewsEditorialQueue.LIMIT) {
+            throw new IllegalStateException("EDITORIAL_QUEUE_FULL");
+        }
+
         String snapshotJson = promptBuilder.canonicalSnapshotJson(snapshot);
         String snapshotSha256 = Sha256.hexUtf8(snapshotJson);
         String overlayJson = writeJson(overlay.attributes());
@@ -1576,7 +1609,9 @@ public class NewsCurationService {
                 null, summary, null, contentType, writeJson(limitations), claimsJson,
                 violations.isEmpty() ? null : writeJson(violations), snapshotJson, snapshotSha256,
                 overlayJson, overlay.sha256(), reviewer,
-                NewsEditorialDraft.TEMPLATE_VERSION, hasContent ? writeJson(content) : null,
+                NewsModelProtocol.usesLaunchHeadline(identity.promptVersion())
+                        ? NewsEditorialDraft.LAUNCH_TEMPLATE_VERSION : NewsEditorialDraft.TEMPLATE_VERSION,
+                hasContent ? writeJson(content) : null,
                 validated.path("researchValueScore").isInt()
                         ? validated.path("researchValueScore").intValue() : null);
         if (newId == null) throw new IllegalStateException("CANDIDATE_INSERT_NO_ID");
@@ -1638,9 +1673,11 @@ public class NewsCurationService {
                             "PROHIBITED_CLINICAL_CLAIM", "content", marker)));
             NewsEvidenceVerifier.findPromptInjectionMarker(text).ifPresent(marker ->
                     violations.add(new NewsCurationModels.EvidenceViolation("PROMPT_INJECTION", "content", marker)));
-            NewsEvidenceVerifier.findUnsupportedTrialOutcome(text).ifPresent(marker ->
-                    violations.add(new NewsCurationModels.EvidenceViolation(
-                            "UNSUPPORTED_TRIAL_OUTCOME", "content", marker)));
+            if ("TRIAL_WATCH".equals(content.path("contentType").asText())) {
+                NewsEvidenceVerifier.findUnsupportedTrialOutcome(text).ifPresent(marker ->
+                        violations.add(new NewsCurationModels.EvidenceViolation(
+                                "UNSUPPORTED_TRIAL_OUTCOME", "content", marker)));
+            }
         }
         return List.copyOf(violations);
     }
@@ -1676,7 +1713,18 @@ public class NewsCurationService {
         NewsIngestionService.VisibleRevision revision = requireVisibleRevision(materialRevisionId);
         NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
         NewsEvidenceLedger.Request validated = NewsEvidenceLedger.validate(request, snapshot);
-        return ledger.append(materialRevisionId, validated, reviewer.trim());
+        return transactions.execute(tx -> {
+            NewsEvidenceWithdrawalGate.lock(jdbc);
+            var verification = ledger.append(materialRevisionId, validated, reviewer.trim());
+            if (lifecycle != null && validated.attribute() == NewsEvidenceLedger.Attribute.INTEGRITY) {
+                if ("RETRACTED".equals(validated.value())) {
+                    lifecycle.withdrawRetractedStudy(revision.materialId(), validated.evidenceUrl(), reviewer.trim());
+                } else if ("CONCERN".equals(validated.value())) {
+                    lifecycle.alertEvidenceConcern(materialRevisionId);
+                }
+            }
+            return verification;
+        });
     }
 
     /** Revokes one active verification; the row and its history are retained. */
@@ -1684,7 +1732,14 @@ public class NewsCurationService {
         if (verificationId <= 0 || reviewer == null || reviewer.isBlank()) {
             throw new IllegalArgumentException("Invalid evidence revocation");
         }
-        return ledger.revoke(verificationId, reviewer.trim(), note);
+        return transactions.execute(tx -> {
+            NewsEvidenceWithdrawalGate.lock(jdbc);
+            var verification = ledger.revoke(verificationId, reviewer.trim(), note);
+            if (lifecycle != null) {
+                lifecycle.withdrawRevokedEvidence(verification);
+            }
+            return verification;
+        });
     }
 
     /** Current active overlay digest; used by admin views to show what a candidate is bound to. */
@@ -1763,6 +1818,15 @@ public class NewsCurationService {
         } catch (IllegalArgumentException ex) {
             gateReason = ex.getMessage();
         }
+        if (NewsEvidenceWithdrawalGate.retracted(jdbc, revision.materialId())) {
+            eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
+            gateOpen = false;
+            gateReason = "INTEGRITY_RETRACTED";
+        } else if (NewsEvidenceWithdrawalGate.isNotice(jdbc, materialRevisionId)) {
+            eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
+            gateOpen = false;
+            gateReason = "INTEGRITY_NOTICE";
+        }
         String profileKey = null;
         boolean profileReady = false;
         try {
@@ -1800,7 +1864,7 @@ public class NewsCurationService {
                 currentLogical = modelProtocol.prepare(
                         new NewsModelProtocol.Selection("production", NewsModelProtocol.Prompt.P05, profileKey, null),
                         currentProfile, policy, snapshot, previousTrial(revision),
-                        null, overlay).logicalCallSha256();
+                        null, overlay, properties.isLaunchPromptEnabled()).logicalCallSha256();
             } catch (IllegalArgumentException | IllegalStateException notRunnableYet) {
                 currentLogical = null;
             }
@@ -1872,6 +1936,12 @@ public class NewsCurationService {
         requireInvocationBoundary();
         NewsIngestionService.VisibleRevision revision = requireVisibleRevision(materialRevisionId);
         requireLatestRevision(revision);
+        if (NewsEvidenceWithdrawalGate.retracted(jdbc, revision.materialId())) {
+            throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_RETRACTED");
+        }
+        if (NewsEvidenceWithdrawalGate.isNotice(jdbc, materialRevisionId)) {
+            throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_NOTICE");
+        }
         NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
         NewsEditorialEvidence evidence;
         try {

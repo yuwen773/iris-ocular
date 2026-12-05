@@ -1,6 +1,7 @@
 package com.csust.eyediagnosis.newsingestion;
 
 import com.csust.eyediagnosis.common.Sha256;
+import com.csust.eyediagnosis.service.NewsLifecycleService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -57,18 +58,28 @@ public class NewsIngestionService {
     private final TransactionTemplate auditedTaskTransactions;
     private final NewsIngestionProperties properties;
     private final NewsWireCodec codec;
+    private final NewsLifecycleService newsLifecycle;
+
+    public NewsIngestionService(JdbcTemplate jdbc,
+                                PlatformTransactionManager transactionManager,
+                                NewsIngestionProperties properties,
+                                NewsWireCodec codec) {
+        this(jdbc, transactionManager, properties, codec, null);
+    }
 
     @Autowired
     public NewsIngestionService(JdbcTemplate jdbc,
                                 PlatformTransactionManager transactionManager,
                                 NewsIngestionProperties properties,
-                                NewsWireCodec codec) {
+                                NewsWireCodec codec,
+                                NewsLifecycleService newsLifecycle) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.auditedTaskTransactions = new TransactionTemplate(transactionManager);
         this.auditedTaskTransactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_MANDATORY);
         this.properties = properties;
         this.codec = codec;
+        this.newsLifecycle = newsLifecycle;
     }
 
     public NewsIngestionService(JdbcTemplate jdbc, NewsIngestionProperties properties, NewsWireCodec codec) {
@@ -501,6 +512,9 @@ public class NewsIngestionService {
                             lastFailureCode = ?
                         WHERE taskId = ?
                         """, fail.code().name(), taskId);
+                if (newsLifecycle != null && fail.code().name().startsWith("SOURCE_")) {
+                    newsLifecycle.alertSourceUnavailable(task.source);
+                }
             }
 
             String responseJson = codec.writeFailureReceipt(new NewsWireModels.FailureReceipt(nextStatus));
@@ -891,12 +905,16 @@ public class NewsIngestionService {
                 .thenComparing(i -> i.sourceRecordId)
                 .thenComparing(i -> i.contentDigest));
 
+        List<NewsWireModels.Material> integritySignals = new ArrayList<>();
         for (int start = 0; start < revisionsSorted.size(); start += PROMOTE_CHUNK_SIZE) {
             List<StagedItem> chunk = revisionsSorted.subList(start, Math.min(start + PROMOTE_CHUNK_SIZE, revisionsSorted.size()));
             List<Object[]> revArgs = new ArrayList<>(chunk.size());
             for (StagedItem item : chunk) {
                 long materialId = materialIds.get(item.sourceRecordId);
                 NewsWireModels.Material m = codec.parseBatchRecordCanonical(item.canonicalJson);
+                if (newsLifecycle != null && m.sourceIntegrity() != null) {
+                    integritySignals.add(m);
+                }
                 revArgs.add(new Object[]{
                         materialId,
                         item.source,
@@ -943,6 +961,25 @@ public class NewsIngestionService {
                     SET latestRevisionId = ?
                     WHERE id = ?
                     """, latestUpdateArgs.subList(start, Math.min(start + PROMOTE_CHUNK_SIZE, latestUpdateArgs.size())));
+        }
+        for (NewsWireModels.Material material : integritySignals) {
+            if ("RETRACTED".equals(material.sourceIntegrity())) {
+                newsLifecycle.withdrawRetractedStudy(materialIds.get(material.sourceRecordId()), material.url(),
+                        "source:" + material.source());
+            } else if (material.retractionTargetPmids() != null) {
+                newsLifecycle.withdrawRetractionNotice(material.retractionTargetPmids(), material.url());
+            } else {
+                Long revisionId = jdbc.queryForObject("""
+                        SELECT id FROM t_news_material_revision
+                        WHERE source = ? AND sourceRecordId = ? AND contentDigest = ?
+                        """, Long.class, source, material.sourceRecordId(), NewsMaterialCanonicalizer.contentDigest(material));
+                if (jdbc.update("""
+                        INSERT INTO t_news_material_concern (materialRevisionId) VALUES (?)
+                        ON CONFLICT DO NOTHING
+                        """, revisionId) == 1) {
+                    newsLifecycle.alertEvidenceConcern(revisionId);
+                }
+            }
         }
     }
 

@@ -9,6 +9,9 @@
 *.json -text
 algorithm/eye_diagnosis_p1/tests/fixtures/** -text
 
+# P05 prompt identities hash the instruction text, including its internal line endings.
+src/main/resources/news/curation/*-p05.txt text eol=lf
+
 # Shell scripts must stay LF in the working copy on Windows too, otherwise the
 # shebang and every line break carry a stray CR and bash fails on them.
 *.sh text eol=lf

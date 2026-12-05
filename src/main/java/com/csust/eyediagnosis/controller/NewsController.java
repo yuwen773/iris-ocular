@@ -76,6 +76,7 @@ public class NewsController {
                                                         HttpServletRequest request){
         ThrowUtils.throwIf(newsQueryDTO==null, ErrorCode.PARAMS_ERROR);
         applyVisibilityScope(newsQueryDTO, request);
+        clampPaging(newsQueryDTO);
         // 获取分页相关数据
         long current = newsQueryDTO.getCurrent();
         long pageSize = newsQueryDTO.getPageSize();
@@ -93,6 +94,8 @@ public class NewsController {
                                                                 HttpServletRequest request){
         ThrowUtils.throwIf(newsQueryDTO==null, ErrorCode.PARAMS_ERROR);
         applyVisibilityScope(newsQueryDTO, request);
+        // 先收口再算缓存键：键里带着 pageSize，不收口的话同一页会散成任意多个缓存条目。
+        clampPaging(newsQueryDTO);
         // 获取分页相关数据
         long current = newsQueryDTO.getCurrent();
         long pageSize = newsQueryDTO.getPageSize();
@@ -190,6 +193,18 @@ public class NewsController {
      */
     private void applyVisibilityScope(NewsQueryDTO dto, HttpServletRequest request) {
         dto.setVisibleOnly(!isAdmin(request));
+    }
+
+    /**
+     * 公开列表的分页收口。
+     *
+     * <p>{@code current} / {@code pageSize} 都来自请求体且没有注解约束：不设上限时，
+     * 一次匿名调用就能把整张表连同逐行作者查询（{@code getNewsVOList} 每行一次 {@code t_user} 查询）拖出来。
+     * 上限沿用工作台的 100。
+     */
+    private static void clampPaging(NewsQueryDTO query) {
+        query.setCurrent(Math.max(1, query.getCurrent()));
+        query.setPageSize(Math.min(Math.max(1, query.getPageSize()), 100));
     }
 
     @GetMapping("/get/{id}")

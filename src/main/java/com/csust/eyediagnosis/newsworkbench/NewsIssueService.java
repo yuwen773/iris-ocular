@@ -39,6 +39,13 @@ public class NewsIssueService {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "请选择最多 31 天的刊物日期范围");
         }
 
+        // 刊物按「发布时间落在应用时区的哪一天」分刊：边界显式换算成瞬时点再比较。
+        // 直接绑 LocalDateTime 也能跑，但那是靠 JDBC 会话时区跟随 JVM 时区的隐式约定；
+        // 换一个把会话时区固定成 UTC 的部署（连接池 options / PgBouncer），整段窗口就会漂 8 小时。
+        // 这里与 DateRanges、AdminStats 的 +08 口径保持一致。
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.util.Date from = java.util.Date.from(startOn.atStartOfDay(zone).toInstant());
+        java.util.Date before = java.util.Date.from(endOn.plusDays(1).atStartOfDay(zone).toInstant());
         List<Article> articles = jdbc.query("""
                 SELECT n.id, n.publishTime, r.revisionNo, r.title, r.summary, m.id AS materialRevisionId,
                        m.source, m.sourceRecordId, m.pmid, m.doi
@@ -56,7 +63,7 @@ public class NewsIssueService {
                 rs.getString("source"), rs.getString("sourceRecordId"),
                 normalizePmid(rs.getString("pmid")), normalizeDoi(rs.getString("doi"))),
                 NewsStatus.PUBLIC_VISIBLE, NewsStatus.PUBLISHED,
-                startOn.atStartOfDay(), endOn.plusDays(1).atStartOfDay(), MAX_ARTICLES + 1);
+                from, before, MAX_ARTICLES + 1);
         if (articles.size() > MAX_ARTICLES) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "该窗口超过 500 篇资讯，请缩小日期范围");
         }
