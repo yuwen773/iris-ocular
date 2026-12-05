@@ -84,22 +84,35 @@ def _record(entry: Element) -> Material:
     integrity = None
     retraction_targets = None
     if citation is not None:
-        types = {node.text for node in citation.findall("Article/PublicationTypeList/PublicationType")}
+        types = {
+            node.text for node in citation.findall("Article/PublicationTypeList/PublicationType")
+        }
         related = citation.findall("CommentsCorrectionsList/CommentsCorrections")
         relations = {node.get("RefType") for node in related}
         if "RetractionOf" in relations:
             integrity = "NOTICE"
-            retraction_targets = sorted({
-                target
-                for node in related if node.get("RefType") == "RetractionOf"
-                if (target := _text(node, "PMID")) is not None
-                and target != pmid and fullmatch(PMID_PATTERN, target)
-            }) or None
+            retraction_targets = (
+                sorted(
+                    {
+                        target
+                        for node in related
+                        if node.get("RefType") == "RetractionOf"
+                        if (target := _text(node, "PMID")) is not None
+                        and target != pmid
+                        and fullmatch(PMID_PATTERN, target)
+                    }
+                )
+                or None
+            )
         elif relations & {"ExpressionOfConcernFor", "PartialRetractionOf"} or types & {
-            "Retraction of Publication", "Expression of Concern"
+            "Retraction of Publication",
+            "Expression of Concern",
         }:
             integrity = "NOTICE"
-        elif relations & {"ExpressionOfConcernIn", "PartialRetractionIn"} and "RetractionIn" not in relations:
+        elif (
+            relations & {"ExpressionOfConcernIn", "PartialRetractionIn"}
+            and "RetractionIn" not in relations
+        ):
             integrity = "CONCERN"
         elif "Retracted Publication" in types or "RetractionIn" in relations:
             integrity = "RETRACTED"

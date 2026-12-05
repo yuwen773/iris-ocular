@@ -52,8 +52,10 @@ def _integrity(data: dict, med_pmid: str | None) -> tuple[str | None, list[str] 
         kinds.add(kind)
         reference_id = relation.get("id")
         if (
-            med_pmid is not None and relation.get("source") == "MED"
-            and isinstance(reference_id, str) and re.fullmatch(PMID_PATTERN, reference_id)
+            med_pmid is not None
+            and relation.get("source") == "MED"
+            and isinstance(reference_id, str)
+            and re.fullmatch(PMID_PATTERN, reference_id)
             and reference_id != med_pmid
         ):
             if kind == "retraction of":
@@ -62,7 +64,9 @@ def _integrity(data: dict, med_pmid: str | None) -> tuple[str | None, list[str] 
                 types.add("retracted publication")
 
     if kinds & {"retraction of", "expression of concern for", "partial retraction of"} or types & {
-        "retraction of publication", "retraction notice", "expression of concern"
+        "retraction of publication",
+        "retraction notice",
+        "expression of concern",
     }:
         return "NOTICE", sorted(targets) or None
     if "retracted publication" in types:

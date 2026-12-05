@@ -15,57 +15,95 @@ CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "news"
 
 def test_europe_pmc_distinguishes_retracted_study_from_notice():
     metadata = {"source": "MED", "id": "12345", "title": "Study title"}
-    assert europe_pmc._record({**metadata, "pubType": "journal article; retracted publication"}).source_integrity == "RETRACTED"
-    assert europe_pmc._record({**metadata, "pubType": "retraction notice"}).source_integrity == "NOTICE"
+    assert (
+        europe_pmc._record(
+            {**metadata, "pubType": "journal article; retracted publication"}
+        ).source_integrity
+        == "RETRACTED"
+    )
+    assert (
+        europe_pmc._record({**metadata, "pubType": "retraction notice"}).source_integrity
+        == "NOTICE"
+    )
     concern = europe_pmc._record({**metadata, "pubType": "expression of concern"})
     assert concern.source_integrity == "NOTICE"
     assert concern.retraction_target_pmids is None
-    assert europe_pmc._record({**metadata, "title": "Retraction discussed in title"}).source_integrity is None
+    assert (
+        europe_pmc._record({**metadata, "title": "Retraction discussed in title"}).source_integrity
+        is None
+    )
 
 
 def test_europe_pmc_core_keeps_structured_retraction_direction():
     # Fields observed in the official Europe PMC core responses for both MED records.
-    notice = europe_pmc._record({
-        "source": "MED", "id": "40658644", "pmid": "40658644", "title": "Retraction notice",
-        "pubTypeList": {"pubType": ["Retraction of Publication", "Journal Article", "Retraction Notice"]},
-        "commentCorrectionList": {"commentCorrection": [
-            {"source": "MED", "id": "39527591", "type": "Retraction of", "orderIn": 1},
-        ]},
-    })
+    notice = europe_pmc._record(
+        {
+            "source": "MED",
+            "id": "40658644",
+            "pmid": "40658644",
+            "title": "Retraction notice",
+            "pubTypeList": {
+                "pubType": ["Retraction of Publication", "Journal Article", "Retraction Notice"]
+            },
+            "commentCorrectionList": {
+                "commentCorrection": [
+                    {"source": "MED", "id": "39527591", "type": "Retraction of", "orderIn": 1},
+                ]
+            },
+        }
+    )
     assert notice.source_integrity == "NOTICE"
     assert notice.retraction_target_pmids == ["39527591"]
-    original = europe_pmc._record({
-        "source": "MED", "id": "39527591", "pmid": "39527591", "title": "Original study",
-        "commentCorrectionList": {"commentCorrection": [
-            {"source": "MED", "id": "40658644", "type": "Retraction in", "orderIn": 1},
-        ]},
-    })
+    original = europe_pmc._record(
+        {
+            "source": "MED",
+            "id": "39527591",
+            "pmid": "39527591",
+            "title": "Original study",
+            "commentCorrectionList": {
+                "commentCorrection": [
+                    {"source": "MED", "id": "40658644", "type": "Retraction in", "orderIn": 1},
+                ]
+            },
+        }
+    )
     assert original.source_integrity == "RETRACTED"
     assert original.retraction_target_pmids is None
 
 
-@pytest.mark.parametrize("relation", [
-    {"source": "PMC", "id": "39527591", "type": "Retraction of"},
-    {"source": "MED", "type": "Retraction of"},
-    {"source": "MED", "id": "40658644", "type": "Retraction of"},
-    {"source": "MED", "id": "39527591", "type": "Partial Retraction of"},
-    {"source": "MED", "id": "39527591", "type": "Expression of concern for"},
-])
+@pytest.mark.parametrize(
+    "relation",
+    [
+        {"source": "PMC", "id": "39527591", "type": "Retraction of"},
+        {"source": "MED", "type": "Retraction of"},
+        {"source": "MED", "id": "40658644", "type": "Retraction of"},
+        {"source": "MED", "id": "39527591", "type": "Partial Retraction of"},
+        {"source": "MED", "id": "39527591", "type": "Expression of concern for"},
+    ],
+)
 def test_europe_pmc_unconfirmed_notice_has_no_retraction_targets(relation):
-    document = europe_pmc._record({
-        "source": "MED", "id": "40658644", "pmid": "40658644", "title": "Notice",
-        "commentCorrectionList": {"commentCorrection": [relation]},
-    })
+    document = europe_pmc._record(
+        {
+            "source": "MED",
+            "id": "40658644",
+            "pmid": "40658644",
+            "title": "Notice",
+            "commentCorrectionList": {"commentCorrection": [relation]},
+        }
+    )
     assert document.source_integrity == "NOTICE"
     assert document.retraction_target_pmids is None
 
 
-@pytest.mark.parametrize(("relation", "expected"), [
-    ("RetractionIn", "RETRACTED"),
-    ("RetractionOf", "NOTICE"),
-    ("ExpressionOfConcernIn", "CONCERN"),
-    ("ExpressionOfConcernFor", "NOTICE"),
-])
+@pytest.mark.parametrize(
+    ("relation", "expected"),
+    [
+        ("RetractionIn", "RETRACTED"),
+        ("RetractionOf", "NOTICE"),
+        ("ExpressionOfConcernIn", "CONCERN"),
+        ("ExpressionOfConcernFor", "NOTICE"),
+    ],
+)
 def test_pubmed_integrity_uses_structured_relation(relation, expected):
     entry = fromstring(f"""<PubmedArticle><MedlineCitation><PMID>12345</PMID>
       <Article><ArticleTitle>Study title</ArticleTitle></Article>
@@ -91,18 +129,24 @@ def test_pubmed_notice_preserves_all_distinct_structured_retraction_targets():
     material = pubmed._record(entry)
     assert material.source_integrity == "NOTICE"
     assert material.retraction_target_pmids == ["42000010", "42000011"]
-    assert material.content_digest() == "c667db43e901851fd369bd50e8b2c9cd78ebfef839476feb88ac89fc03e8c764"
+    assert (
+        material.content_digest()
+        == "c667db43e901851fd369bd50e8b2c9cd78ebfef839476feb88ac89fc03e8c764"
+    )
 
 
-@pytest.mark.parametrize("changes", [
-    {"source": "europe-pmc"},
-    {"sourceIntegrity": "CONCERN"},
-    {"pmid": None},
-    {"retractionTargetPmids": ["42000012"]},
-    {"retractionTargetPmids": ["42000010", "42000010"]},
-    {"retractionTargetPmids": ["bad-pmid"]},
-    {"retractionTargetPmids": []},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"source": "europe-pmc"},
+        {"sourceIntegrity": "CONCERN"},
+        {"pmid": None},
+        {"retractionTargetPmids": ["42000012"]},
+        {"retractionTargetPmids": ["42000010", "42000010"]},
+        {"retractionTargetPmids": ["bad-pmid"]},
+        {"retractionTargetPmids": []},
+    ],
+)
 def test_notice_contract_rejects_invalid_retraction_targets(changes):
     payload = {
         "source": "pubmed",

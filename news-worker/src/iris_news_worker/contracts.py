@@ -112,10 +112,15 @@ class Material(WireModel):
     abstract: Annotated[str, StringConstraints(min_length=1, max_length=12_000)] | None = None
     abstract_license: Literal["CC0", "CC-BY"] | None = None
     source_integrity: Literal["RETRACTED", "CONCERN", "NOTICE"] | None = None
-    retraction_target_pmids: Annotated[
-        list[Pmid],
-        Field(min_length=1, max_length=MAX_WINDOW_RECORDS, json_schema_extra={"uniqueItems": True}),
-    ] | None = None
+    retraction_target_pmids: (
+        Annotated[
+            list[Pmid],
+            Field(
+                min_length=1, max_length=MAX_WINDOW_RECORDS, json_schema_extra={"uniqueItems": True}
+            ),
+        ]
+        | None
+    ) = None
     trial: TrialDetails | None = None
 
     @field_validator("retraction_target_pmids")
@@ -153,7 +158,10 @@ class Material(WireModel):
     def check_abstract_license(self) -> Self:
         if (self.abstract is None) != (self.abstract_license is None):
             raise ValueError("Abstract and license must be present together")
-        if self.source_integrity is not None and self.source not in {Source.PUBMED, Source.EUROPE_PMC}:
+        if self.source_integrity is not None and self.source not in {
+            Source.PUBMED,
+            Source.EUROPE_PMC,
+        }:
             raise ValueError("Source does not provide literature integrity signals")
         if self.retraction_target_pmids is not None and (
             self.source_integrity != "NOTICE"
