@@ -113,8 +113,14 @@ jobs:
         run: python3 scripts/check_workflow_artifacts.py
       - name: Verify the architecture design document contract
         run: python3 scripts/check_design_doc.py
-      - name: Verify steering docs match migrations and controllers
+      - name: Verify steering docs and Flyway references
         run: python3 scripts/check_steering_docs.py
+      - name: Verify PostgreSQL, Flyway, and MyBatis Plus contracts
+        env:
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/check_pg_contracts.py --base "$MIGRATION_BASE"
+      - name: Verify mechanical web design-system rules
+        run: python3 scripts/check_web_design_rules.py
       - name: Verify the gRPC probability scale contract
         run: python3 scripts/check_probability_scale.py
       - name: Verify the shared Java SHA-256 implementation
@@ -831,6 +837,7 @@ jobs:
       - run: npm run test
       - run: npm run build
       - run: npm run lint
+      - run: npm run check:css-boundary -- --fail-on-mixed
       - run: npm run check:e2e-fixme
       - run: npm run check:gate-tests
 
