@@ -706,7 +706,7 @@ class NewsWorkbenchPostgresTest {
 
         Long newsId = lifecycleService.createDraftFromCandidate(candidate.candidateId(), adminActor, true);
         Map<String, Object> draft = jdbc.queryForMap(
-                "SELECT title, summary, content, status + 0 AS status FROM t_news WHERE id = ?", newsId);
+                "SELECT title, summary, content, status + 0 AS status, currentRevisionNo FROM t_news WHERE id = ?", newsId);
         String title = String.valueOf(draft.get("title"));
         String content = String.valueOf(draft.get("content"));
         assertTrue(title.startsWith("研究解析："), title);
@@ -724,7 +724,8 @@ class NewsWorkbenchPostgresTest {
         News publish = new News();
         publish.setId(newsId);
         publish.setStatus(NewsStatus.PUBLISHED);
-        assertEquals(newsId, lifecycleService.applyEdit(publish, reviewerActor, "人工复核通过"));
+        int reviewedRevision = ((Number) draft.get("currentRevisionNo")).intValue();
+        assertEquals(newsId, lifecycleService.applyEdit(publish, reviewerActor, "人工复核通过", reviewedRevision));
         assertEquals(Integer.valueOf(NewsStatus.PUBLISHED), jdbc.queryForObject(
                 "SELECT status + 0 FROM t_news WHERE id = ?", Integer.class, newsId));
 
@@ -751,6 +752,8 @@ class NewsWorkbenchPostgresTest {
         NewsWorkbenchModels.MaterializedCandidateVO candidate =
                 workbenchService.materializeCandidate(frozen.receipt().callId(), adminActor);
         Long newsId = lifecycleService.createDraftFromCandidate(candidate.candidateId(), adminActor, true);
+        int reviewedRevision = jdbc.queryForObject(
+                "SELECT currentRevisionNo FROM t_news WHERE id = ?", Integer.class, newsId);
         long peerId = workbenchService.listEvidenceVerifications(revision).stream()
                 .filter(row -> row.active() && "PEER_REVIEW".equals(row.attribute()))
                 .findFirst().orElseThrow().id();
@@ -785,7 +788,7 @@ class NewsWorkbenchPostgresTest {
         Thread publisher = new Thread(() -> {
             try {
                 new TransactionTemplate(txManager).execute(
-                        status -> lifecycleService.applyEdit(publish, reviewerActor, "并发发布"));
+                        status -> lifecycleService.applyEdit(publish, reviewerActor, "并发发布", reviewedRevision));
             } catch (Throwable failure) {
                 publishOutcome.add(failure);
             }
