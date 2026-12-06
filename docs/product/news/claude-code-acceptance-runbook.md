@@ -53,7 +53,7 @@
 
 - 优先用 [运行时 PostgreSQL 专项](../../../src/test/java/com/csust/eyediagnosis/newsworkbench/NewsCurationRuntimePostgresTest.java) 的受控模型输出验证候选到公开读取的后端链路。若工作台已有一条具备真实证据绑定的验收候选，登录后从「精选候选」查看证据，建稿并提交待审核，由复核者核对来源、许可、适用范围和结论后发布。第 4 节的成功回执也可作为本项输入。
 - 在独立匿名会话检查资讯列表和详情，在管理员侧核对刊物预览、发布修订和审计。下架后重查匿名列表、详情和缓存读路径，并核对历史修订留存。**通过条件**为待审稿不可公开，发布后按证据快照可追溯，撤回后不再公开。
-- [浏览器发布专项](../../../web/e2e/news-engine-live.spec.ts) 会实际修改指定的本地验收候选。以 `IRIS_LIVE_E2E=1` 启用，注入验收账号、密码、首屏候选表中唯一且与建议标题完全一致的 `IRIS_LIVE_E2E_TITLE` 和刊物日期 `IRIS_LIVE_E2E_DATE`，同时设置 `E2E_BASE_URL` 指向回环前端，再从 `web/` 运行 `npm.cmd run test:e2e -- e2e/news-engine-live.spec.ts`。缺合格候选时保留后端证据，浏览器发布项记 `NOT_RUN`。独立记录参与复核的人数。
+- [浏览器发布专项](../../../web/e2e/news-engine-live.spec.ts) 会实际修改指定的本地验收候选。以 `IRIS_LIVE_E2E=1` 启用，注入采编账号 `IRIS_LIVE_E2E_ACCOUNT` / `IRIS_LIVE_E2E_PASSWORD`、独立审发账号 `IRIS_LIVE_E2E_REVIEWER_ACCOUNT` / `IRIS_LIVE_E2E_REVIEWER_PASSWORD`（审发人须有发布和撤回资格）、首屏候选表中唯一且与建议标题完全一致的 `IRIS_LIVE_E2E_TITLE` 和刊物日期 `IRIS_LIVE_E2E_DATE`，同时设置 `E2E_BASE_URL` 指向回环前端，再从 `web/` 运行 `npm.cmd run test:e2e -- e2e/news-engine-live.spec.ts`。缺合格候选时保留后端证据，浏览器发布项记 `NOT_RUN`。独立记录参与复核的人数。
 
 ## 4. 可选的 DashScope 真实精选
 

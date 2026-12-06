@@ -1,6 +1,7 @@
 package com.csust.eyediagnosis.newsingestion;
 
 import com.csust.eyediagnosis.common.Sha256;
+import com.csust.eyediagnosis.newscuration.NewsEvidenceWithdrawalGate;
 import com.csust.eyediagnosis.service.NewsLifecycleService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -906,14 +907,18 @@ public class NewsIngestionService {
                 .thenComparing(i -> i.contentDigest));
 
         List<NewsWireModels.Material> integritySignals = new ArrayList<>();
+        boolean hasStudyIdentifiers = false;
         for (int start = 0; start < revisionsSorted.size(); start += PROMOTE_CHUNK_SIZE) {
             List<StagedItem> chunk = revisionsSorted.subList(start, Math.min(start + PROMOTE_CHUNK_SIZE, revisionsSorted.size()));
             List<Object[]> revArgs = new ArrayList<>(chunk.size());
             for (StagedItem item : chunk) {
                 long materialId = materialIds.get(item.sourceRecordId);
                 NewsWireModels.Material m = codec.parseBatchRecordCanonical(item.canonicalJson);
-                if (newsLifecycle != null && m.sourceIntegrity() != null) {
-                    integritySignals.add(m);
+                if (newsLifecycle != null) {
+                    hasStudyIdentifiers |= m.pmid() != null || m.doi() != null;
+                    if (m.sourceIntegrity() != null) {
+                        integritySignals.add(m);
+                    }
                 }
                 revArgs.add(new Object[]{
                         materialId,
@@ -973,6 +978,9 @@ public class NewsIngestionService {
                         SELECT id FROM t_news_material_revision
                         WHERE source = ? AND sourceRecordId = ? AND contentDigest = ?
                         """, Long.class, source, material.sourceRecordId(), NewsMaterialCanonicalizer.contentDigest(material));
+                if ("CONCERN".equals(material.sourceIntegrity())) {
+                    NewsEvidenceWithdrawalGate.lock(jdbc);
+                }
                 if (jdbc.update("""
                         INSERT INTO t_news_material_concern (materialRevisionId) VALUES (?)
                         ON CONFLICT DO NOTHING
@@ -980,6 +988,11 @@ public class NewsIngestionService {
                     newsLifecycle.alertEvidenceConcern(revisionId);
                 }
             }
+        }
+        if (hasStudyIdentifiers && integritySignals.stream().noneMatch(material ->
+                "RETRACTED".equals(material.sourceIntegrity()) || material.retractionTargetPmids() != null)) {
+            // A normal revision can complete the PMID or DOI link to a previously recorded retraction.
+            newsLifecycle.withdrawConfirmedRetractions();
         }
     }
 

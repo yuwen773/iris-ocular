@@ -36,7 +36,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -289,8 +289,20 @@ class NewsCurationRuntimePostgresTest {
         changed.setTitle("尝试发布未提交过的标题");
         changed.setStatus(NewsStatus.PUBLISHED);
         assertThrows(BusinessException.class, () -> lifecycleService.applyEdit(changed, reviewer, "试图同时改稿"));
-        BatchResultVO published = lifecycleService.changeStatusBatch(
-                List.of(newsId), NewsStatus.PUBLISHED, "证据、引文与医学表述已复核，同意发布", reviewer);
+        int reviewedRevision = currentRevision(newsId);
+        News resubmitted = new News();
+        resubmitted.setId(newsId);
+        resubmitted.setStatus(NewsStatus.PENDING_REVIEW);
+        resubmitted.setTitle("新送审标题");
+        lifecycleService.applyEdit(resubmitted, admin, null);
+        assertEquals(0, lifecycleService.changeStatusBatch(List.of(newsId), NewsStatus.PUBLISHED,
+                "旧版本已核对", reviewer, Map.of(newsId, reviewedRevision)).getSucceeded());
+        assertEquals(0, lifecycleService.changeStatusBatch(List.of(newsId), NewsStatus.PUBLISHED,
+                "缺少送审版本", reviewer).getSucceeded());
+        assertEquals(NewsStatus.PENDING_REVIEW,
+                jdbc.queryForObject("SELECT status FROM t_news WHERE id = ?", Integer.class, newsId));
+
+        BatchResultVO published = approveCurrentRevision(newsId, "证据、引文与医学表述已复核，同意发布");
         assertEquals(1, published.getSucceeded());
         Map<String, Object> publishedRow = jdbc.queryForMap(
                 "SELECT status, publishedRevisionNo FROM t_news WHERE id = ?", newsId);
@@ -313,8 +325,7 @@ class NewsCurationRuntimePostgresTest {
                 List.of(newsId), NewsStatus.PUBLISHED, "尝试直接恢复公开", reviewer).getSucceeded());
         assertEquals(1, lifecycleService.changeStatusBatch(
                 List.of(newsId), NewsStatus.PENDING_REVIEW, null, admin).getSucceeded());
-        assertEquals(1, lifecycleService.changeStatusBatch(
-                List.of(newsId), NewsStatus.PUBLISHED, "重新复核发布", reviewer).getSucceeded());
+        assertEquals(1, approveCurrentRevision(newsId, "重新复核发布").getSucceeded());
         long evidenceId = jdbc.queryForObject("""
                 SELECT id FROM t_news_evidence_verification WHERE materialRevisionId = ? AND attribute = 'CONTENT_SCOPE'
                 """, Long.class, revision);
@@ -328,8 +339,9 @@ class NewsCurationRuntimePostgresTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pubmed", "europe-pmc"})
-    void officialNoticeWithdrawsCrossSourceStudyAndProtectsTargetsThatArriveLater(String noticeSource) throws Exception {
+    @CsvSource({"pubmed, false", "europe-pmc, true"})
+    void officialNoticeWithdrawsCrossSourceStudyAndProtectsTargetsThatArriveLater(
+            String noticeSource, boolean studyArrivesAfterNotice) throws Exception {
         String title = "Published ophthalmology study";
         String doi = "10.1000/iris.runtime.01";
         Map<String, Object> publishedMaterial = openMaterial("42000009", title);
@@ -341,18 +353,26 @@ class NewsCurationRuntimePostgresTest {
         var run = workbenchService.runCuration(revision, admin);
         var candidate = workbenchService.materializeCandidate(run.callId(), admin);
         long newsId = lifecycleService.createDraftFromCandidate(candidate.candidateId(), admin, true);
-        assertEquals(1, lifecycleService.changeStatusBatch(List.of(newsId), NewsStatus.PUBLISHED,
-                "已核对授权研究资料与论断", reviewer).getSucceeded());
+        assertEquals(1, approveCurrentRevision(newsId, "已核对授权研究资料与论断").getSucceeded());
         long previousEpoch = jdbc.queryForObject("SELECT epoch FROM t_news_cache_epoch", Long.class);
 
-        ingestMaterial("europe-pmc", "MED:42000010", "source-alias", Map.of(
+        Map<String, Object> studyAlias = Map.of(
                 "source", "europe-pmc", "sourceRecordId", "MED:42000010", "pmid", "42000010", "doi", doi,
-                "url", "https://europepmc.org/article/MED/42000010", "title", title));
+                "url", "https://europepmc.org/article/MED/42000010", "title", title);
+        if (!studyArrivesAfterNotice) {
+            ingestMaterial("europe-pmc", "MED:42000010", "source-alias", studyAlias);
+        }
         long concern = ingestMaterial("europe-pmc", "MED:42000013", "concern-notice", Map.of(
                 "source", "europe-pmc", "sourceRecordId", "MED:42000013", "pmid", "42000013",
                 "url", "https://europepmc.org/article/MED/42000013", "title", "Expression of concern",
                 "sourceIntegrity", "NOTICE"));
         assertEquals("INTEGRITY_NOTICE", curationService.describeRevision(concern).gateReason());
+        long flaggedStudy = ingestMaterial("europe-pmc", "MED:42000014", "flagged-study", Map.of(
+                "source", "europe-pmc", "sourceRecordId", "MED:42000014", "pmid", "42000014",
+                "url", "https://europepmc.org/article/MED/42000014", "title", "Study with an integrity concern",
+                "sourceIntegrity", "CONCERN"));
+        assertEquals("INTEGRITY_CONCERN", curationService.describeRevision(flaggedStudy).gateReason());
+        assertThrows(IllegalStateException.class, () -> curationService.runAdminCuration(flaggedStudy, "test-reviewer"));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM t_news_material_concern WHERE materialRevisionId = ?", Integer.class, concern));
         assertEquals(NewsStatus.PUBLISHED, jdbc.queryForObject("SELECT status FROM t_news WHERE id = ?", Integer.class, newsId));
@@ -372,6 +392,11 @@ class NewsCurationRuntimePostgresTest {
         assertEquals("INTEGRITY_NOTICE", curationService.describeRevision(notice).gateReason());
         assertEquals(noticeUrl, jdbc.queryForObject(
                 "SELECT evidenceUrl FROM t_news_retraction_notice_target WHERE targetPmid = '42000011'", String.class));
+        if (studyArrivesAfterNotice) {
+            assertEquals(NewsStatus.PUBLISHED,
+                    jdbc.queryForObject("SELECT status FROM t_news WHERE id = ?", Integer.class, newsId));
+            ingestMaterial("europe-pmc", "MED:42000010", "source-alias", studyAlias);
+        }
         assertEquals("INTEGRITY_RETRACTED", curationService.describeRevision(revision).gateReason());
         assertEquals(NewsStatus.OFFLINE, jdbc.queryForObject("SELECT status FROM t_news WHERE id = ?", Integer.class, newsId));
         assertEquals(previousEpoch + 1, jdbc.queryForObject("SELECT epoch FROM t_news_cache_epoch", Long.class));
@@ -387,6 +412,15 @@ class NewsCurationRuntimePostgresTest {
                 "url", "https://europepmc.org/article/MED/42000011", "title", "Original arrived after its retraction notice"));
         assertEquals("INTEGRITY_RETRACTED", curationService.describeRevision(late).gateReason());
         assertFalse(curationService.describeRevision(late).curatable());
+    }
+
+    private int currentRevision(long newsId) {
+        return jdbc.queryForObject("SELECT currentRevisionNo FROM t_news WHERE id = ?", Integer.class, newsId);
+    }
+
+    private BatchResultVO approveCurrentRevision(long newsId, String note) {
+        return lifecycleService.changeStatusBatch(List.of(newsId), NewsStatus.PUBLISHED, note, reviewer,
+                Map.of(newsId, currentRevision(newsId)));
     }
 
     @Test
@@ -450,8 +484,7 @@ class NewsCurationRuntimePostgresTest {
 
         long newsId = lifecycleService.createDraftFromCandidate(curationService.describeRevision(eligible).candidateId(),
                 admin, true);
-        assertEquals(1, lifecycleService.changeStatusBatch(List.of(newsId), NewsStatus.PUBLISHED,
-                "释放待审队列容量", reviewer).getSucceeded());
+        assertEquals(1, approveCurrentRevision(newsId, "释放待审队列容量").getSucceeded());
         assertEquals(9, batch.status(admin).pending());
         batch.runDay(day.plusDays(4));
         assertEquals("FAULT", batch.status(admin).latest().status());
@@ -462,6 +495,28 @@ class NewsCurationRuntimePostgresTest {
         assertThrows(BusinessException.class, () -> batch.setPaused(false, onDuty));
         batch.runDay(day.plusDays(5));
         assertEquals(12, modelClient.invocations.get());
+    }
+
+    @Test
+    void dailyBatchSkipsEvidenceThatChangesDuringAModelCall() throws Exception {
+        curationProperties.setDailyBatchEnabled(true);
+        curationProperties.setDailyBatchSources(Set.of("pubmed"));
+        var batch = new NewsCurationDailyBatch(jdbc, txManager, curationProperties, curationService);
+        long staleRevision = ingest("pubmed", "PMID-DAILY-STALE", "Retinal research cohort");
+        fullyVerify(staleRevision);
+        long affectedEvidence = jdbc.queryForObject("""
+                SELECT id FROM t_news_evidence_verification WHERE materialRevisionId = ? AND attribute = 'CONTENT_SCOPE'
+                """, Long.class, staleRevision);
+        modelClient.enqueue(req -> {
+            curationService.revokeEvidence(affectedEvidence, "admin:1002", "资料在模型运行期间被撤销");
+            return success(JOINT_INSIGHT_JSON, 420, 180, 960L, "req-daily-stale");
+        });
+        var day = LocalDate.of(2026, 11, 1);
+        batch.runDay(day);
+        assertEquals("COMPLETE", batch.status(admin).latest().status());
+        assertEquals(0, batch.status(admin).latest().sent());
+        assertNull(batch.status(admin).pauseReason());
+        assertNull(curationService.describeRevision(staleRevision).candidateId());
     }
 
     @Test

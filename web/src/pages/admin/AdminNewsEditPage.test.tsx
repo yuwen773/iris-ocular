@@ -115,6 +115,7 @@ describe("AdminNewsEditPage 保存守卫", () => {
       summary: "冻结证据摘要，和正文前 30 个字不同",
       status: 2,
       curationCandidateId: "7001",
+      currentRevisionNo: 4,
       offlineReason: "旧的下架原因",
     }
     vi.mocked(getNews).mockResolvedValue(article)
@@ -153,7 +154,7 @@ describe("AdminNewsEditPage 保存守卫", () => {
 
     fireEvent.click(save)
     await waitFor(() => expect(changeNewsStatusBatch).toHaveBeenCalledTimes(2))
-    expect(changeNewsStatusBatch).toHaveBeenLastCalledWith([article.id], 1, "已重新核对当前版本和冻结证据。")
+    expect(changeNewsStatusBatch).toHaveBeenLastCalledWith([article.id], 1, "已重新核对当前版本和冻结证据。", { [article.id]: 4 })
     expect(saveNews).toHaveBeenCalledTimes(1)
     await screen.findByLabelText("审核意见或下架原因")
   })
@@ -165,6 +166,7 @@ describe("AdminNewsEditPage 保存守卫", () => {
       content: LEGACY_HTML,
       status: 3,
       curationCandidateId: "7001",
+      currentRevisionNo: 4,
     }
     vi.mocked(getNews).mockResolvedValue(article)
     let finishPublish!: () => void

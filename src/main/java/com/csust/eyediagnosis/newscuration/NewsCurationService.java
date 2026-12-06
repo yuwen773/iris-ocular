@@ -1495,6 +1495,9 @@ public class NewsCurationService {
         if (NewsEvidenceWithdrawalGate.isNotice(jdbc, revisionId)) {
             throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_NOTICE");
         }
+        if (NewsEvidenceWithdrawalGate.hasUnreviewedConcern(jdbc, revision.materialId(), revisionId)) {
+            throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_CONCERN");
+        }
         NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
         JsonNode validated = modelProtocol.validatedOutput(Objects.toString(row.get("frozenResponseJson")),
                 identity, snapshot, properties.getMaxResponseChars());
@@ -1826,6 +1829,10 @@ public class NewsCurationService {
             eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
             gateOpen = false;
             gateReason = "INTEGRITY_NOTICE";
+        } else if (NewsEvidenceWithdrawalGate.hasUnreviewedConcern(jdbc, revision.materialId(), materialRevisionId)) {
+            eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
+            gateOpen = false;
+            gateReason = "INTEGRITY_CONCERN";
         }
         String profileKey = null;
         boolean profileReady = false;
@@ -1941,6 +1948,9 @@ public class NewsCurationService {
         }
         if (NewsEvidenceWithdrawalGate.isNotice(jdbc, materialRevisionId)) {
             throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_NOTICE");
+        }
+        if (NewsEvidenceWithdrawalGate.hasUnreviewedConcern(jdbc, revision.materialId(), materialRevisionId)) {
+            throw new IllegalStateException("EVIDENCE_GATE_SKIP:INTEGRITY_CONCERN");
         }
         NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
         NewsEditorialEvidence evidence;

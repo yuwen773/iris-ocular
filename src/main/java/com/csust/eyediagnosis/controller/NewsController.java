@@ -262,7 +262,7 @@ public class NewsController {
         ThrowUtils.throwIf(statusRequest==null, ErrorCode.PARAMS_ERROR);
         BatchResultVO result = newsLifecycleService.changeStatusBatch(
                 statusRequest.getIds(), statusRequest.getStatus(), statusRequest.getNote(),
-                userService.getLoginUser(request));
+                userService.getLoginUser(request), statusRequest.getReviewedRevisions());
         evictNewsListCache();
         return ResultUtils.success(result);
     }
@@ -301,7 +301,7 @@ public class NewsController {
         // 更新、审计留痕。编辑页的「保存草稿 / 发布」按钮会一并送 status；
         // note（审核意见/下架原因）可选透传。返回落库后的 id，供新增后回填路由。
         Long newsId = newsLifecycleService.applyEdit(
-                news, userService.getLoginUser(request), newsUpdateDTO.getNote());
+                news, userService.getLoginUser(request), newsUpdateDTO.getNote(), newsUpdateDTO.getReviewedRevisionNo());
         ThrowUtils.throwIf(newsId == null, ErrorCode.OPERATION_ERROR);
         evictNewsListCache();
         return ResultUtils.success(newsId);

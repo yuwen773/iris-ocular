@@ -237,6 +237,7 @@ function NewsEditor(props: {
       note: initial.offlineReason ?? undefined,
     }
   })
+  const [reviewedRevisionNo] = useState(initial?.currentRevisionNo)
   /** 旧文章的原始 HTML；正文未改时原样提交，避免有损往返。 */
   const [legacyHtml] = useState<string | null>(() => {
     const raw = initial?.content ?? ""
@@ -411,7 +412,8 @@ function NewsEditor(props: {
       let savedId: string
       if (publishingCandidate) {
         // 状态入口只发布已送审的版本，保留其正文和证据摘要。
-        const result = await changeNewsStatusBatch([newsId], NEWS_STATUS_PUBLISHED, note)
+        const reviewedRevisions = reviewedRevisionNo == null ? undefined : { [newsId]: reviewedRevisionNo }
+        const result = await changeNewsStatusBatch([newsId], NEWS_STATUS_PUBLISHED, note, reviewedRevisions)
         if (result.succeeded !== 1) {
           setActionError({ code: null, text: result.message ?? "发布未完成，请核对稿件状态后重试。" })
           return

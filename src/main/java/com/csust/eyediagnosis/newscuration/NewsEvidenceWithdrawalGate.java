@@ -16,17 +16,21 @@ public final class NewsEvidenceWithdrawalGate {
 
     public static boolean retracted(JdbcTemplate jdbc, long materialId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM t_news_material_retraction WHERE materialId = ?)
-                    OR EXISTS (SELECT 1 FROM v_news_retraction_notice_material WHERE materialId = ?)
-                    OR EXISTS (SELECT 1 FROM t_news_material_revision r
-                        WHERE r.materialId = ? AND (
-                            EXISTS (SELECT 1 FROM t_news_material_revision origin
-                                JOIN t_news_material_retraction t ON t.materialId = origin.materialId
-                                WHERE origin.pmid = r.pmid)
-                            OR EXISTS (SELECT 1 FROM t_news_material_revision origin
-                                JOIN t_news_material_retraction t ON t.materialId = origin.materialId
-                                WHERE lower(origin.doi) = lower(r.doi))))
-                """, Boolean.class, materialId, materialId, materialId));
+                SELECT EXISTS (SELECT 1 FROM v_news_retracted_material WHERE materialId = ?)
+                """, Boolean.class, materialId));
+    }
+
+    public static boolean hasUnreviewedConcern(JdbcTemplate jdbc, long materialId, long revisionId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM t_news_material m
+                      JOIN t_news_material_revision r ON r.materialId = m.id AND r.id IN (?, m.latestRevisionId)
+                      JOIN t_news_material_concern c ON c.materialRevisionId = r.id
+                    WHERE m.id = ? AND r.canonicalJson::jsonb ->> 'sourceIntegrity' = 'CONCERN'
+                      AND NOT EXISTS (SELECT 1 FROM t_news_evidence_verification v
+                        WHERE v.materialRevisionId = r.id AND v.attribute = 'INTEGRITY'
+                          AND v.value = 'VERIFIED' AND v.revokedAt IS NULL))
+                """, Boolean.class, revisionId, materialId));
     }
 
     public static boolean isNotice(JdbcTemplate jdbc, long revisionId) {

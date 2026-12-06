@@ -171,7 +171,7 @@ export function AdminNewsPage(): ReactElement {
   // 单行与批量走同一套确认——批量下架的不可逆代价和单行一样。
   const [statusTarget, setStatusTarget] = useState<
     | { kind: "row"; row: AdminNews; status: number }
-    | { kind: "batch"; ids: string[]; status: number }
+    | { kind: "batch"; ids: string[]; status: number; reviewedRevisions?: Record<string, number> }
     | null
   >(null)
   // 下架原因：后端只在 note 非空时写 offlineReason，留空就等于没记原因。
@@ -255,7 +255,9 @@ export function AdminNewsPage(): ReactElement {
     setActionError(null)
     setActionNote(null)
     try {
-      const result = await changeNewsStatusBatch([id], status, note)
+      const result = status === NEWS_STATUS_PUBLISHED && row.currentRevisionNo != null
+        ? await changeNewsStatusBatch([id], status, note, { [id]: row.currentRevisionNo })
+        : await changeNewsStatusBatch([id], status, note)
       const failed = result.failed ?? 0
       if (failed > 0) {
         // 非法迁移由后端逐条裁决：这里如实回执，不假装成功。
@@ -311,7 +313,14 @@ export function AdminNewsPage(): ReactElement {
     if (selectedIds.length === 0) return
     if (status === NEWS_STATUS_DRAFT || status === NEWS_STATUS_OFFLINE
         || (status === NEWS_STATUS_PUBLISHED && batchPublishNeedsNote())) {
-      setStatusTarget({ kind: "batch", ids: [...selectedIds], status })
+      const reviewedRevisions = status === NEWS_STATUS_PUBLISHED
+        ? Object.fromEntries((listQuery.data?.records ?? []).flatMap(({ id, currentRevisionNo }) =>
+          id != null && selectedIds.includes(id) && currentRevisionNo != null
+            ? [[id, currentRevisionNo]]
+            : [],
+        ))
+        : undefined
+      setStatusTarget({ kind: "batch", ids: [...selectedIds], status, reviewedRevisions })
       setStatusNote("")
       return
     }
@@ -348,7 +357,9 @@ export function AdminNewsPage(): ReactElement {
     }
     await runBatch(
       `批量${NEWS_STATUS_ACTION[target.status].verb}`,
-      () => changeNewsStatusBatch(target.ids, target.status, note),
+      () => target.reviewedRevisions
+        ? changeNewsStatusBatch(target.ids, target.status, note, target.reviewedRevisions)
+        : changeNewsStatusBatch(target.ids, target.status, note),
     )
   }
 

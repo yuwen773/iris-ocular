@@ -177,6 +177,11 @@ public class NewsLifecycleService {
      */
     @Transactional
     public Long applyEdit(News patch, User actor, String note) {
+        return applyEdit(patch, actor, note, null);
+    }
+
+    @Transactional
+    public Long applyEdit(News patch, User actor, String note, Integer reviewedRevisionNo) {
         ThrowUtils.throwIf(patch == null, ErrorCode.PARAMS_ERROR);
         if (patch.getId() == null) {
             return create(patch, actor, note);
@@ -192,7 +197,7 @@ public class NewsLifecycleService {
         Integer to = patch.getStatus();
         boolean structured = isStructuredArticle(current);
         if (structured) {
-            enforceStructuredEditorialWorkflow(current, patch, actor, note);
+            enforceStructuredEditorialWorkflow(current, patch, actor, note, reviewedRevisionNo);
         }
         if (to != null) {
             ThrowUtils.throwIf(!isAllowed(from, to),
@@ -442,6 +447,12 @@ public class NewsLifecycleService {
      */
     @Transactional
     public BatchResultVO changeStatusBatch(List<Long> newsIds, Integer status, String note, User actor) {
+        return changeStatusBatch(newsIds, status, note, actor, null);
+    }
+
+    @Transactional
+    public BatchResultVO changeStatusBatch(List<Long> newsIds, Integer status, String note, User actor,
+                                          Map<Long, Integer> reviewedRevisions) {
         ThrowUtils.throwIf(!NewsStatus.isValid(status), ErrorCode.PARAMS_ERROR,
                 "非法目标状态: " + NewsStatus.label(status));
         List<Long> targets = normalizeIds(newsIds);
@@ -453,7 +464,8 @@ public class NewsLifecycleService {
                 News patch = new News();
                 patch.setId(id);
                 patch.setStatus(status);
-                Long applied = applyEdit(patch, actor, note);
+                Integer reviewedRevisionNo = reviewedRevisions == null ? null : reviewedRevisions.get(id);
+                Long applied = applyEdit(patch, actor, note, reviewedRevisionNo);
                 if (applied == null) {
                     failedIds.add(String.valueOf(id));
                     reasons.add(id + "：状态未变更");
@@ -569,7 +581,8 @@ public class NewsLifecycleService {
                 """, Boolean.class, current.getCurationCandidateId()));
     }
 
-    private void enforceStructuredEditorialWorkflow(News current, News patch, User actor, String note) {
+    private void enforceStructuredEditorialWorkflow(News current, News patch, User actor, String note,
+                                                     Integer reviewedRevisionNo) {
         int from = current.getStatus();
         Integer to = patch.getStatus();
         Long operator = actor == null ? null : actor.getId();
@@ -596,6 +609,11 @@ public class NewsLifecycleService {
             ThrowUtils.throwIf(operator == null || operator.equals(current.getSubmittedById())
                             || !curationProperties.getReviewerIds().contains(operator),
                     ErrorCode.NO_AUTH_ERROR, "AI 稿件须由采编人之外的专业审发人发布");
+            ThrowUtils.throwIf(reviewedRevisionNo == null || !reviewedRevisionNo.equals(current.getCurrentRevisionNo()),
+                    ErrorCode.PARAMS_ERROR, "送审稿件版本已变化或未提供，请刷新并核对当前版本后重新审发");
+            ThrowUtils.throwIf(fieldChanged(patch.getCoverImg(), current.getCoverImg())
+                            || (patch.getFeatured() != null && !Objects.equals(patch.getFeatured(), current.getFeatured())),
+                    ErrorCode.PARAMS_ERROR, "请核对已送审版本，发布时不能同时修改封面或精选状态");
         } else if (from == NewsStatus.PENDING_REVIEW && contentChanged) {
             ThrowUtils.throwIf(to == null || (to != NewsStatus.DRAFT && to != NewsStatus.PENDING_REVIEW),
                     ErrorCode.PARAMS_ERROR, "改动待审核稿件后须重新提交审核");
@@ -641,6 +659,9 @@ public class NewsLifecycleService {
                 ErrorCode.PARAMS_ERROR, "原研究已确认撤稿");
         ThrowUtils.throwIf(NewsEvidenceWithdrawalGate.isNotice(jdbc, candidate.materialRevisionId),
                 ErrorCode.PARAMS_ERROR, "撤稿或关注声明不可作为研究稿件发布");
+        ThrowUtils.throwIf(NewsEvidenceWithdrawalGate.hasUnreviewedConcern(jdbc, candidate.materialId,
+                        candidate.materialRevisionId),
+                ErrorCode.PARAMS_ERROR, "原研究有待核实的完整性信号");
         ThrowUtils.throwIf(candidate.contentType != null
                         && !NewsEvidenceVerifier.meetsEditorialRelevance(candidate.relevanceScore),
                 ErrorCode.PARAMS_ERROR, "候选未达到眼科选题相关性门槛");
@@ -943,13 +964,14 @@ public class NewsLifecycleService {
         withdrawConfirmedRetractions();
     }
 
-    private void withdrawConfirmedRetractions() {
+    @Transactional
+    public void withdrawConfirmedRetractions() {
+        lockEvidenceWithdrawal();
         List<Long> articles = jdbc.queryForList("""
                 SELECT n.id FROM t_news n
                   JOIN t_news_curation_candidate c ON c.id = n.curationCandidateId
                 WHERE n.status = ? AND n.isDelete = 0
-                  AND (EXISTS (SELECT 1 FROM t_news_material_retraction r WHERE r.materialId = c.materialId)
-                    OR EXISTS (SELECT 1 FROM v_news_retraction_notice_material r WHERE r.materialId = c.materialId))
+                  AND EXISTS (SELECT 1 FROM v_news_retracted_material r WHERE r.materialId = c.materialId)
                 ORDER BY n.id
                 """, Long.class, NewsStatus.PUBLISHED);
         for (long article : articles) {

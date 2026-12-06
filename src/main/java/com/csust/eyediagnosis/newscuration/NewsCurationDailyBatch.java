@@ -73,6 +73,9 @@ public class NewsCurationDailyBatch {
                 try {
                     run = curation.runAdminCuration(revisionId, ACTOR);
                 } catch (IllegalStateException ex) {
+                    if (materialNoLongerEligible(ex)) {
+                        continue;
+                    }
                     if (!"BUDGET_EXHAUSTED".equals(ex.getMessage())) {
                         throw ex;
                     }
@@ -234,15 +237,28 @@ public class NewsCurationDailyBatch {
     }
 
     private void enqueue(LocalDate day, String callId) {
-        transactions.executeWithoutResult(tx -> {
-            if (NewsEditorialQueue.lockAndReadPause(jdbc) != null || !hasCapacity(day)) {
-                return;
+        try {
+            transactions.executeWithoutResult(tx -> {
+                if (NewsEditorialQueue.lockAndReadPause(jdbc) != null || !hasCapacity(day)) {
+                    return;
+                }
+                var candidate = curation.materializeCandidate(callId, ACTOR);
+                if (candidate.created() && "CURATED_NEEDS_REVIEW".equals(candidate.status())) {
+                    jdbc.update("UPDATE t_news_curation_daily_batch SET sent = sent + 1 WHERE batchDay = ?", day);
+                }
+            });
+        } catch (IllegalStateException ex) {
+            if (!materialNoLongerEligible(ex)) {
+                throw ex;
             }
-            var candidate = curation.materializeCandidate(callId, ACTOR);
-            if (candidate.created() && "CURATED_NEEDS_REVIEW".equals(candidate.status())) {
-                jdbc.update("UPDATE t_news_curation_daily_batch SET sent = sent + 1 WHERE batchDay = ?", day);
-            }
-        });
+        }
+    }
+
+    private static boolean materialNoLongerEligible(IllegalStateException problem) {
+        String code = problem.getMessage();
+        return "MATERIAL_REVISION_SUPERSEDED".equals(code)
+                || "EVIDENCE_VERIFICATION_STALE".equals(code)
+                || (code != null && code.startsWith("EVIDENCE_GATE_SKIP:"));
     }
 
     private void finish(LocalDate day, String status, String reason) {

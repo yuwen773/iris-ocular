@@ -27,10 +27,15 @@ test.describe("资讯引擎 · 真实 Spring 业务链路", () => {
     test.setTimeout(180_000)
     const account = process.env.IRIS_LIVE_E2E_ACCOUNT ?? ""
     const password = process.env.IRIS_LIVE_E2E_PASSWORD ?? ""
+    const reviewerAccount = process.env.IRIS_LIVE_E2E_REVIEWER_ACCOUNT ?? ""
+    const reviewerPassword = process.env.IRIS_LIVE_E2E_REVIEWER_PASSWORD ?? ""
     const title = process.env.IRIS_LIVE_E2E_TITLE ?? ""
     const day = process.env.IRIS_LIVE_E2E_DATE ?? new Date().toISOString().slice(0, 10)
     expect(account, "IRIS_LIVE_E2E_ACCOUNT 未设置").not.toBe("")
     expect(password, "IRIS_LIVE_E2E_PASSWORD 未设置").not.toBe("")
+    expect(reviewerAccount, "IRIS_LIVE_E2E_REVIEWER_ACCOUNT 未设置").not.toBe("")
+    expect(reviewerPassword, "IRIS_LIVE_E2E_REVIEWER_PASSWORD 未设置").not.toBe("")
+    expect(reviewerAccount, "审发人必须与采编人独立").not.toBe(account)
     expect(title, "IRIS_LIVE_E2E_TITLE 未设置").not.toBe("")
     await page.setViewportSize({ width: 1440, height: 960 })
 
@@ -78,20 +83,31 @@ test.describe("资讯引擎 · 真实 Spring 业务链路", () => {
     await expect(articleLink).toHaveCount(0)
     await expectPublicDetailMissing()
 
+    const reviewerContext = await browser.newContext({
+      baseURL: new URL(page.url()).origin,
+      viewport: { width: 1440, height: 960 },
+    })
+    const reviewerPage = await reviewerContext.newPage()
+    await reviewerPage.goto("/login")
+    await reviewerPage.locator("#account").fill(reviewerAccount)
+    await reviewerPage.locator("#password").fill(reviewerPassword)
+    await reviewerPage.getByRole("button", { name: "登录" }).click()
+    await reviewerPage.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 })
+
     // —— 发布：管理端资讯台账行菜单 → 审核意见 → 确认 ——
-    await page.goto("/admin/news")
-    const rowMenu = page.locator('[data-news-id="' + newsId + '"]')
+    await reviewerPage.goto("/admin/news")
+    const rowMenu = reviewerPage.locator('[data-news-id="' + newsId + '"]')
       .getByRole("button", { name: /^更多资讯操作：/ })
     await expect(rowMenu).toBeVisible({ timeout: 20_000 })
     await rowMenu.click()
-    await page.getByRole("menuitem", { name: "发布资讯" }).click()
+    await reviewerPage.getByRole("menuitem", { name: "发布资讯" }).click()
     // 精选资讯的发布必须当场写审核意见：没有这一栏，发布请求会被后端逐条拒绝。
-    const reviewNote = page.getByLabel("审核意见（会写进审核留痕，必填）")
+    const reviewNote = reviewerPage.getByLabel("审核意见（会写进审核留痕，必填）")
     await expect(reviewNote).toBeVisible({ timeout: 10_000 })
     await reviewNote.fill("联调复核：来源、许可、适用范围与结论已逐项核对冻结证据快照，予以发布。")
-    await page.getByRole("button", { name: "确认发布" }).click()
+    await reviewerPage.getByRole("button", { name: "确认发布" }).click()
     // 回执是发布真的生效的证据；只等菜单消失/出现会把失败的发布判成成功。
-    await expect(page.getByText(/已发布：\d+ 篇已更新/)).toBeVisible({ timeout: 20_000 })
+    await expect(reviewerPage.getByText(/已发布：\d+ 篇已更新/)).toBeVisible({ timeout: 20_000 })
 
     // —— 公开读取：独立匿名会话（通过条件二）——
     expect(await openPublicList()).toContain(newsId)
@@ -107,25 +123,25 @@ test.describe("资讯引擎 · 真实 Spring 业务链路", () => {
     await expect(anon.getByText("原始资料", { exact: false })).toBeVisible()
 
     // —— 刊物展示：只列证据可追溯的已发布资讯 ——
-    await page.goto("/admin/news-workbench?tab=issue")
-    await page.getByLabel("开始发布日期").fill(day)
-    await page.getByLabel("结束发布日期").fill(day)
-    await page.getByRole("button", { name: "生成预览" }).click()
-    const issueSection = page.getByRole("region", { name: "资讯刊物预览" })
+    await reviewerPage.goto("/admin/news-workbench?tab=issue")
+    await reviewerPage.getByLabel("开始发布日期").fill(day)
+    await reviewerPage.getByLabel("结束发布日期").fill(day)
+    await reviewerPage.getByRole("button", { name: "生成预览" }).click()
+    const issueSection = reviewerPage.getByRole("region", { name: "资讯刊物预览" })
     await expect(issueSection.getByText(title, { exact: false }).first()).toBeVisible({
       timeout: 20_000,
     })
     await expect(issueSection.getByRole("status").first()).toContainText("篇已发布资讯")
 
     // —— 撤回：下架并记录原因 ——
-    await page.goto("/admin/news")
+    await reviewerPage.goto("/admin/news")
     await rowMenu.click()
-    await page.getByRole("menuitem", { name: "下架资讯" }).click()
-    await page.getByLabel("下架原因（会写进审核留痕）").fill("联调收尾：验证撤回链路后下架。")
-    await page.getByRole("button", { name: "确认下架" }).click()
+    await reviewerPage.getByRole("menuitem", { name: "下架资讯" }).click()
+    await reviewerPage.getByLabel("下架原因（会写进审核留痕）").fill("联调收尾：验证撤回链路后下架。")
+    await reviewerPage.getByRole("button", { name: "确认下架" }).click()
     // 断言回执而不是「已下架」三个字：筛选下拉里常驻一个同名选项，
     // 直接查文本会让这条断言在什么都没发生时也通过。
-    await expect(page.getByText(/已下架：\d+ 篇已更新/)).toBeVisible({ timeout: 20_000 })
+    await expect(reviewerPage.getByText(/已下架：\d+ 篇已更新/)).toBeVisible({ timeout: 20_000 })
 
     // —— 撤回后匿名公开读路径消失（通过条件三：列表、详情两条都要）——
     expect(await openPublicList()).not.toContain(newsId)
@@ -134,6 +150,7 @@ test.describe("资讯引擎 · 真实 Spring 业务链路", () => {
     await anon.goto(`/news/${newsId}`)
     await expect(anon.getByText(/这条资讯没能读出来|没有这条资讯/)).toBeVisible({ timeout: 20_000 })
 
+    await reviewerContext.close()
     await anonContext.close()
   })
 })

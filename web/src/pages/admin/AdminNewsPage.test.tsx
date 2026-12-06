@@ -81,7 +81,7 @@ describe("AdminNewsPage 状态迁移入口", () => {
 
   it("待审核的候选资讯发布：必须当场写审核意见，空意见时确认按钮禁用", async () => {
     serveRows([
-      { id: "9003", title: "待审资讯标题", status: 3, curationCandidateId: "7003" },
+      { id: "9003", title: "待审资讯标题", status: 3, curationCandidateId: "7003", currentRevisionNo: 4 },
     ])
     vi.mocked(changeNewsStatusBatch).mockResolvedValue({
       requested: 1,
@@ -108,6 +108,7 @@ describe("AdminNewsPage 状态迁移入口", () => {
         ["9003"],
         1,
         "已核对来源、许可与证据快照，予以发布。",
+        { "9003": 4 },
       ),
     )
     // 回执是发布真的生效的证据；只看弹层收起会把失败判成成功。
