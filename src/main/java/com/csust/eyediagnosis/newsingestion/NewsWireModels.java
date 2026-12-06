@@ -74,8 +74,16 @@ public final class NewsWireModels {
             String doi,
             String abstractText,
             String abstractLicense,
-            TrialDetails trial
+            TrialDetails trial,
+            String sourceIntegrity,
+            List<String> retractionTargetPmids
     ) {
+        public Material(String source, String sourceRecordId, String url, String title, String language,
+                        String publishedOn, LocalDate updatedOn, String pmid, String doi, String abstractText,
+                        String abstractLicense, TrialDetails trial) {
+            this(source, sourceRecordId, url, title, language, publishedOn, updatedOn, pmid, doi, abstractText,
+                    abstractLicense, trial, null, null);
+        }
     }
 
     public record Batch(

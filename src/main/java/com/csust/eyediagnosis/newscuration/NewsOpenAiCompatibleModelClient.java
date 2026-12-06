@@ -1,13 +1,17 @@
 package com.csust.eyediagnosis.newscuration;
 
+import com.csust.eyediagnosis.config.JsonConfig;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.ChargedFailure;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.DefinitiveFailure;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.ModelCallOutcome;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.ModelCallRequest;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.Succeeded;
 import com.csust.eyediagnosis.newscuration.NewsCurationModels.UnknownOutcome;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -37,6 +41,7 @@ import java.net.http.HttpClient;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
@@ -45,6 +50,11 @@ import java.util.function.Function;
 public class NewsOpenAiCompatibleModelClient implements NewsCurationModelClient, AutoCloseable {
 
     private static final int MAX_RESPONSE_BYTES = 262_144;
+    private static final String PROVIDER_SCHEMA_NAME = "iris_news_prompt";
+    /** Keywords the OpenAI-compatible structured-output subset rejects; the local schema keeps enforcing them. */
+    private static final Set<String> UNSUPPORTED_SCHEMA_KEYWORDS =
+            Set.of("uniqueItems", "contains", "minContains", "maxContains");
+    private static final ObjectMapper SCHEMA_MAPPER = JsonConfig.createNewsProtocolObjectMapper();
     private static final NewsCurationModelClient DISABLED = new DisabledNewsCurationModelClient();
     private final ObjectMapper mapper;
     private final Map<String, Channel> channels = new LinkedHashMap<>();
@@ -110,7 +120,7 @@ public class NewsOpenAiCompatibleModelClient implements NewsCurationModelClient,
         if (profile.responseFormat() == NewsModelProfile.Format.JSON_OBJECT) {
             builder.responseFormat(new ResponseFormat(ResponseFormat.Type.JSON_OBJECT, null));
         } else if (profile.responseFormat() == NewsModelProfile.Format.JSON_SCHEMA && schema != null) {
-            builder.responseFormat(new ResponseFormat(ResponseFormat.Type.JSON_SCHEMA, schema));
+            builder.responseFormat(providerSchemaFormat(schema));
         }
         if (profile.providerCapabilities().disableThinking() && profile.servingPlatform() == NewsModelProfile.Platform.DEEPSEEK) {
             builder.extraBody(Map.of("thinking", Map.of("type", "disabled")));
@@ -118,6 +128,58 @@ public class NewsOpenAiCompatibleModelClient implements NewsCurationModelClient,
             builder.extraBody(Map.of("enable_thinking", false));
         }
         return builder.build();
+    }
+
+    /**
+     * Builds the provider-enforced structured-output request.
+     *
+     * <p>Spring AI's {@code ResponseFormat(Type.JSON_SCHEMA, schema)} drops the schema on the wire (the field is
+     * {@code @JsonIgnore}d), so a profile asking for JSON Schema used to send a bare
+     * {@code response_format.type} that OpenAI-compatible endpoints reject. The schema is therefore carried in the
+     * nested {@code json_schema} object the platforms actually document.</p>
+     *
+     * <p>The schema sent to the provider is a projection of the frozen protocol schema: keywords the
+     * OpenAI-compatible structured-output subset does not implement are removed, while the strict local schema keeps
+     * validating every received output. A provider that ignores a keyword therefore only ever weakens its own
+     * enforcement, never the receipt gate.</p>
+     */
+    private static ResponseFormat providerSchemaFormat(String schema) {
+        JsonNode parsed;
+        try {
+            parsed = SCHEMA_MAPPER.readTree(schema);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("MODEL_SCHEMA_UNREADABLE");
+        }
+        JsonNode projected = projectSupportedKeywords(parsed);
+        Map<String, Object> body = SCHEMA_MAPPER.convertValue(projected, new TypeReference<>() {
+        });
+        return ResponseFormat.builder()
+                .type(ResponseFormat.Type.JSON_SCHEMA)
+                .jsonSchema(ResponseFormat.JsonSchema.builder()
+                        .name(PROVIDER_SCHEMA_NAME)
+                        .schema(body)
+                        .strict(false)
+                        .build())
+                .build();
+    }
+
+    /** Removes schema keywords the OpenAI-compatible structured-output subset rejects. */
+    private static JsonNode projectSupportedKeywords(JsonNode node) {
+        if (node.isObject()) {
+            ObjectNode projected = SCHEMA_MAPPER.createObjectNode();
+            node.properties().forEach(entry -> {
+                if (!UNSUPPORTED_SCHEMA_KEYWORDS.contains(entry.getKey())) {
+                    projected.set(entry.getKey(), projectSupportedKeywords(entry.getValue()));
+                }
+            });
+            return projected;
+        }
+        if (node.isArray()) {
+            ArrayNode projected = SCHEMA_MAPPER.createArrayNode();
+            node.forEach(child -> projected.add(projectSupportedKeywords(child)));
+            return projected;
+        }
+        return node;
     }
 
     @Override
@@ -138,10 +200,32 @@ public class NewsOpenAiCompatibleModelClient implements NewsCurationModelClient,
                     options(profile, request.outputSchema())));
             return classify(profile, response, elapsed(started));
         } catch (RuntimeException ex) {
-            return classify(profile, null, elapsed(started));
+            // 连接阶段就失败（DNS / 拒绝连接 / TLS 握手 / 连接超时）时请求根本没发出去，
+            // 供应商不可能计费：记成「结果未知」会把这次逻辑调用一直挂在人工对账上。
+            ModelCallOutcome connectFailure = connectFailure(ex, elapsed(started));
+            return connectFailure != null ? connectFailure : classify(profile, null, elapsed(started));
         } finally {
             wire.remove();
         }
+    }
+
+    /**
+     * 只认「请求还没发出去」的传输失败。
+     *
+     * <p>连接超时用 JDK HttpClient 的 {@code HttpConnectTimeoutException} 判：它与读超时（{@code HttpTimeoutException}）
+     * 是两个类型，后者必须继续记成结果未知——请求可能已经到达模型。连接被重置同理，不在本方法白名单里。
+     */
+    private static ModelCallOutcome connectFailure(RuntimeException error, int latency) {
+        for (Throwable cause = error; cause != null && cause.getCause() != cause; cause = cause.getCause()) {
+            if (cause instanceof java.net.UnknownHostException
+                    || cause instanceof java.net.ConnectException
+                    || cause instanceof java.net.NoRouteToHostException
+                    || cause instanceof java.net.http.HttpConnectTimeoutException
+                    || cause instanceof javax.net.ssl.SSLHandshakeException) {
+                return new DefinitiveFailure("MODEL_CONNECT_FAILED", null, null, false, latency);
+            }
+        }
+        return null;
     }
 
     private ModelCallOutcome classify(NewsModelProfile profile, ChatResponse response, int latency) {

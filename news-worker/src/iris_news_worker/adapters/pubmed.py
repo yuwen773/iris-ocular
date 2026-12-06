@@ -1,6 +1,7 @@
 from calendar import month_abbr, month_name
 from collections.abc import AsyncIterator
 from datetime import date
+from re import fullmatch
 from xml.etree.ElementTree import Element, ParseError
 
 from defusedxml import ElementTree
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 from iris_news_worker.adapters.fields import PAGE_SIZE, date_range, object_field, required_text
 from iris_news_worker.contracts import (
     MAX_WINDOW_RECORDS,
+    PMID_PATTERN,
     CollectionWindow,
     FailureCode,
     Material,
@@ -79,6 +81,41 @@ def _record(entry: Element) -> Material:
         raise WorkerError(FailureCode.BAD_SOURCE_DATA)
     pmid = required_text(_text(record, "PMID"))
     revision = _publication_date(None if citation is None else citation.find("DateRevised"))
+    integrity = None
+    retraction_targets = None
+    if citation is not None:
+        types = {
+            node.text for node in citation.findall("Article/PublicationTypeList/PublicationType")
+        }
+        related = citation.findall("CommentsCorrectionsList/CommentsCorrections")
+        relations = {node.get("RefType") for node in related}
+        if "RetractionOf" in relations:
+            integrity = "NOTICE"
+            retraction_targets = (
+                sorted(
+                    {
+                        target
+                        for node in related
+                        if node.get("RefType") == "RetractionOf"
+                        if (target := _text(node, "PMID")) is not None
+                        and target != pmid
+                        and fullmatch(PMID_PATTERN, target)
+                    }
+                )
+                or None
+            )
+        elif relations & {"ExpressionOfConcernFor", "PartialRetractionOf"} or types & {
+            "Retraction of Publication",
+            "Expression of Concern",
+        }:
+            integrity = "NOTICE"
+        elif (
+            relations & {"ExpressionOfConcernIn", "PartialRetractionIn"}
+            and "RetractionIn" not in relations
+        ):
+            integrity = "CONCERN"
+        elif "Retracted Publication" in types or "RetractionIn" in relations:
+            integrity = "RETRACTED"
     return Material(
         source=Source.PUBMED,
         source_record_id=pmid,
@@ -89,6 +126,8 @@ def _record(entry: Element) -> Material:
         updated_on=date.fromisoformat(revision) if revision is not None else None,
         pmid=pmid,
         doi=doi,
+        source_integrity=integrity,
+        retraction_target_pmids=retraction_targets,
     )
 
 

@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.io.Serializable;
+import java.util.Map;
 
 /**
  * 批量改发布状态的请求体：目标文章 id + 目标状态 + 审核意见（可空）。
@@ -25,6 +26,9 @@ public class NewsBatchStatusDTO extends BatchIdsRequest implements Serializable 
      * 审核意见 / 下架原因（转下架时会写进 offlineReason）
      */
     private String note;
+
+    /** 审发结构化稿件时，每篇稿件对应的已核对送审修订号。 */
+    private Map<Long, Integer> reviewedRevisions;
 
     private static final long serialVersionUID = 1L;
 }

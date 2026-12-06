@@ -17,6 +17,8 @@
 | 资讯采集窗口（Collection Window） | 为单个信源和采集条件版本指定的日期范围，全部批次确认后才推进游标 | `contracts/news/` / `newsingestion/` |
 | 采集游标（Collection Cursor） | 按 `(source, sourceConfigVersion)` 独立维护的已提交日期上界，只随连续已完成的窗口单调前进，回填不回退 | `t_news_source_cursor` / `NewsIngestionService.java` |
 | 资讯精选候选（News Curation Candidate） | 仅针对可见 `t_news_material_revision` 产出并绑定不可变证据快照的精选候选结果；需通过证据/许可/临床/防注入门禁，不自动写入 `t_news` | `V41` / `newscuration/` |
+| 资讯每日精选批次 | 每个业务日期运行一次，将新候选送入编辑队列，受每日供稿量和待审积压共同限制 | `NewsCurationDailyBatch` |
+| 资讯证据撤回 | 原研究确认撤稿或必要的已绑定证据核验被正式撤销时，停止公开并保留发布与下架修订 | `NewsLifecycleService` |
 | 资讯内容修订（News Revision） | 编辑建稿、审批、发布、封面更新与软删时产出的不可变内容快照与证据摘要绑定记录，按 `(newsId, revisionNo)` 顺序持久化 | `V42` / `NewsLifecycleService` |
 | 资讯刊物预览（News Issue Preview） | 管理员按资讯发布日期生成的只读报告，依据已发布修订的 PMID 或 DOI 聚合，保留各条发布修订的溯源 | `newsworkbench/NewsIssueService.java` |
 | 资讯列表缓存纪元（News List Cache Epoch） | 持久化单调递增的缓存失效纪元；写事务提交前推进并于 `afterCommit()` 同步 Redis 世代，若 Redis 失效失败则读侧凭数据库纪元降级穿透并自愈 | `V42` / `NewsListCacheService` |

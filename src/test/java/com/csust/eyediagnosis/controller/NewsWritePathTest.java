@@ -49,7 +49,7 @@ class NewsWritePathTest {
         @SuppressWarnings("unchecked")
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(valueOps);
-        when(lifecycle.applyEdit(any(News.class), any(), any())).thenReturn(123L);
+        when(lifecycle.applyEdit(any(News.class), any(), any(), any())).thenReturn(123L);
 
         NewsController controller = new NewsController();
         ReflectionTestUtils.setField(controller, "newsLifecycleService", lifecycle);
@@ -66,7 +66,7 @@ class NewsWritePathTest {
 
         ArgumentCaptor<News> patch = ArgumentCaptor.forClass(News.class);
         ArgumentCaptor<String> note = ArgumentCaptor.forClass(String.class);
-        verify(lifecycle).applyEdit(patch.capture(), any(), note.capture());
+        verify(lifecycle).applyEdit(patch.capture(), any(), note.capture(), any());
         assertEquals(Integer.valueOf(3), patch.getValue().getStatus());
         assertEquals("请复核数据出处", note.getValue());
     }

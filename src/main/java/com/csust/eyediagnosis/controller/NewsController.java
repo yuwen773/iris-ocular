@@ -76,6 +76,7 @@ public class NewsController {
                                                         HttpServletRequest request){
         ThrowUtils.throwIf(newsQueryDTO==null, ErrorCode.PARAMS_ERROR);
         applyVisibilityScope(newsQueryDTO, request);
+        clampPaging(newsQueryDTO);
         // 获取分页相关数据
         long current = newsQueryDTO.getCurrent();
         long pageSize = newsQueryDTO.getPageSize();
@@ -93,6 +94,8 @@ public class NewsController {
                                                                 HttpServletRequest request){
         ThrowUtils.throwIf(newsQueryDTO==null, ErrorCode.PARAMS_ERROR);
         applyVisibilityScope(newsQueryDTO, request);
+        // 先收口再算缓存键：键里带着 pageSize，不收口的话同一页会散成任意多个缓存条目。
+        clampPaging(newsQueryDTO);
         // 获取分页相关数据
         long current = newsQueryDTO.getCurrent();
         long pageSize = newsQueryDTO.getPageSize();
@@ -192,6 +195,18 @@ public class NewsController {
         dto.setVisibleOnly(!isAdmin(request));
     }
 
+    /**
+     * 公开列表的分页收口。
+     *
+     * <p>{@code current} / {@code pageSize} 都来自请求体且没有注解约束：不设上限时，
+     * 一次匿名调用就能把整张表连同逐行作者查询（{@code getNewsVOList} 每行一次 {@code t_user} 查询）拖出来。
+     * 上限沿用工作台的 100。
+     */
+    private static void clampPaging(NewsQueryDTO query) {
+        query.setCurrent(Math.max(1, query.getCurrent()));
+        query.setPageSize(Math.min(Math.max(1, query.getPageSize()), 100));
+    }
+
     @GetMapping("/get/{id}")
     @Operation(summary ="获取新闻详情")
     public BaseResponse<NewsVO> getNewsVO(@PathVariable("id") Long id, HttpServletRequest request){
@@ -247,7 +262,7 @@ public class NewsController {
         ThrowUtils.throwIf(statusRequest==null, ErrorCode.PARAMS_ERROR);
         BatchResultVO result = newsLifecycleService.changeStatusBatch(
                 statusRequest.getIds(), statusRequest.getStatus(), statusRequest.getNote(),
-                userService.getLoginUser(request));
+                userService.getLoginUser(request), statusRequest.getReviewedRevisions());
         evictNewsListCache();
         return ResultUtils.success(result);
     }
@@ -286,7 +301,7 @@ public class NewsController {
         // 更新、审计留痕。编辑页的「保存草稿 / 发布」按钮会一并送 status；
         // note（审核意见/下架原因）可选透传。返回落库后的 id，供新增后回填路由。
         Long newsId = newsLifecycleService.applyEdit(
-                news, userService.getLoginUser(request), newsUpdateDTO.getNote());
+                news, userService.getLoginUser(request), newsUpdateDTO.getNote(), newsUpdateDTO.getReviewedRevisionNo());
         ThrowUtils.throwIf(newsId == null, ErrorCode.OPERATION_ERROR);
         evictNewsListCache();
         return ResultUtils.success(newsId);

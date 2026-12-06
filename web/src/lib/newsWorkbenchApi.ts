@@ -8,6 +8,25 @@
 import type { Risk } from "./domain"
 import { request, toPage, type Page, type RawPage } from "./http"
 
+export type DailyCurationStatus = {
+  enabled: boolean
+  pending: number
+  queueLimit: number
+  pauseReason?: string | null
+  latest?: { day: string; status: string; sent: number; reason?: string | null } | null
+  canManage: boolean
+}
+
+export function getDailyCuration() {
+  return request<DailyCurationStatus>("/admin/news-workbench/daily-curation")
+}
+
+export function setDailyCurationPaused(paused: boolean) {
+  return request<DailyCurationStatus>(`/admin/news-workbench/daily-curation/${paused ? "pause" : "resume"}`, {
+    method: "POST",
+  })
+}
+
 function num(value: unknown, fallback = 0): number {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : fallback

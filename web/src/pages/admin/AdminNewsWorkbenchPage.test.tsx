@@ -9,6 +9,7 @@ import { createNewsFromCandidate } from "@/lib/adminApi"
 import {
   enqueueWorkbenchTask,
   getCollectionSchedule,
+  getDailyCuration,
   getWorkbenchCandidateDetail,
   getWorkbenchOverview,
   getNewsIssuePreview,
@@ -46,6 +47,7 @@ vi.mock("@/lib/newsWorkbenchApi", async (importOriginal) => {
     ...actual,
     getWorkbenchOverview: vi.fn(),
     getCollectionSchedule: vi.fn(),
+    getDailyCuration: vi.fn(),
     getNewsIssuePreview: vi.fn(),
     listWorkbenchCandidates: vi.fn(),
     getWorkbenchCandidateDetail: vi.fn(),
@@ -84,6 +86,7 @@ function renderWorkbench(initialEntry = "/admin/news-workbench") {
 }
 
 beforeEach(() => {
+  vi.mocked(getDailyCuration).mockResolvedValue({ enabled: false, pending: 0, queueLimit: 10, canManage: false })
   vi.mocked(getCollectionSchedule).mockResolvedValue({
     ingestionEnabled: false,
     scheduleEnabled: false,
@@ -464,6 +467,7 @@ it("shows disabled automatic collection and empty worker telemetry in the source
   renderWorkbench("/admin/news-workbench?tab=sources")
   expect(await screen.findByText("调度未运行")).toBeTruthy()
   expect(screen.getByText("尚无已认证的领取记录")).toBeTruthy()
+  expect(await screen.findByRole("region", { name: "每日精选供稿" })).toBeTruthy()
 })
 
 afterEach(() => {

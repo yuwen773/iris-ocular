@@ -61,6 +61,9 @@ public class NewsUpdateDTO implements Serializable {
      */
     private String note;
 
+    /** 审发结构化稿件时，由审发人核对的送审修订号。 */
+    private Integer reviewedRevisionNo;
+
     /** WP-04 精选候选 id（仅创建或核验候选来源资讯时使用，已绑定后不可篡改） */
     private Long curationCandidateId;
 
