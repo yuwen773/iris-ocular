@@ -500,7 +500,7 @@ class NewsCurationRuntimePostgresTest {
     @Test
     void dailyBatchSkipsEvidenceThatChangesDuringAModelCall() throws Exception {
         curationProperties.setDailyBatchEnabled(true);
-        curationProperties.setDailyBatchSources(Set.of("pubmed"));
+        curationProperties.setDailyBatchSources(Set.of("europe-pmc", "pubmed"));
         var batch = new NewsCurationDailyBatch(jdbc, txManager, curationProperties, curationService);
         long staleRevision = ingest("pubmed", "PMID-DAILY-STALE", "Retinal research cohort");
         fullyVerify(staleRevision);
@@ -513,6 +513,7 @@ class NewsCurationRuntimePostgresTest {
         });
         var day = LocalDate.of(2026, 11, 1);
         batch.runDay(day);
+        assertEquals(1, modelClient.invocations.get());
         assertEquals("COMPLETE", batch.status(admin).latest().status());
         assertEquals(0, batch.status(admin).latest().sent());
         assertNull(batch.status(admin).pauseReason());
