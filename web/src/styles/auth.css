@@ -1,375 +1,1080 @@
 /* ==========================================================================
-   认证壳 · 蓝青光学品牌背景（Visual Completion U6）
+   认证页 · P06 母版
    --------------------------------------------------------------------------
-   认证页是用户端品牌体验：钴蓝 / 银蓝 / 冰青光学画布 + Layered Glass 表单，
-   与首页同一品牌。全部背景是静态/轻量 CSS 光学资产——不引第二个 GPU 渲染器。
+   顶栏（字标 + 返回首页）＋ 左品牌叙事 / 右玻璃卡。登录与注册共用一张卡，
+   分段控件按路由切换。
+
+   视觉由三层叠出来：
+   1. 全幅棱镜光带 —— 大尺寸 conic 环带 + 遮罩 + 模糊，近似母版的玻璃绸带；
+   2. 三维示意台 —— 沿用首页 P04 的透视 + translateZ 分层，构图换成
+      「观片设备 + 浮起的能力清单」，不复刻首页三卡；
+   3. 玻璃卡 —— Glisse Glass 打底，内部控件全部走 Glisse 与设计令牌。
 
    本文件自带 `.auth-auth` 前缀与独立语境类（.is-light / .is-dark），
-   不消费 app.css 里旧「暗房验光台」（.auth）的任何样式；
-   表单结构类（.form / .field）仍来自 app.css，控件外观在这里按
-   品牌语境重画（提高特异度，不写 outline: none）。
+   不消费 app.css 里旧「暗房验光台」（.auth）的任何样式；字段的结构类
+   （.form / .field）仍来自 app.css，控件外观在这里按品牌语境重画。
    ========================================================================== */
 
 .auth-auth {
   position: relative;
   min-height: 100svh;
   display: flex;
-  overflow: hidden;
+  flex-direction: column;
+  overflow-x: clip;
+  overflow-y: visible;
   isolation: isolate;
-  /* 画布语境令牌：一套给浅色（银蓝画布），一套给深色（午夜蓝画布）。 */
-  /* 画布取品牌令牌，不另写字面量（DESIGN.md §2.1.1）；第二档是同一画布
-     混入 6% 钴蓝的浅一档，与品牌画布改色同步。 */
-  --aa-canvas: var(--brand-canvas);
-  --aa-canvas-2: color-mix(in srgb, var(--brand-canvas) 94%, var(--brand-primary) 6%);
-  --aa-text: var(--brand-text);
-  --aa-muted: var(--brand-muted);
-  --aa-line: var(--brand-line);
-  --aa-glass-bg: var(--brand-glass-layered);
-  --aa-glass-edge: var(--brand-glass-layered-edge);
-  --aa-glass-inner: var(--brand-glass-layered-inner);
-  --aa-glass-blur: var(--brand-glass-layered-blur);
-  --aa-field-bg: rgba(255, 255, 255, 0.62);
-  --aa-field-line: rgba(22, 35, 58, 0.18);
-  --aa-field-line-hover: rgba(22, 35, 58, 0.34);
-  --aa-field-text: var(--brand-text);
-  --aa-field-placeholder: rgba(22, 35, 58, 0.4);
-  --aa-shadow: var(--brand-shadow);
-  background:
-    radial-gradient(46% 42% at 76% 16%, rgba(36, 87, 201, 0.10), transparent 70%),
-    radial-gradient(60% 52% at 16% 88%, rgba(0, 111, 130, 0.07), transparent 66%),
-    linear-gradient(168deg, var(--aa-canvas) 0%, var(--aa-canvas-2) 100%);
-  color: var(--aa-text);
+  --aa-ink: var(--auth-ink-blue-100);
+  --aa-muted: var(--auth-blue-100);
+  --aa-line: var(--auth-blue-18);
+  --aa-card: var(--auth-white-60);
+  --aa-card-edge: var(--auth-white-90);
+  --aa-card-inner: var(--auth-white-55);
+  --aa-field: var(--auth-white-66);
+  --aa-field-active: var(--auth-white-88);
+  --aa-field-edge: var(--auth-white-92);
+  --aa-shadow: var(--auth-blue-50);
+  --aa-seg-track: var(--auth-white-52);
+  --aa-seg-thumb: var(--brand-primary);
+  --aa-seg-label: var(--auth-blue-100-2);
+  --aa-seg-selected: var(--auth-white);
+  --aa-radius-card: 32px;
+  color: var(--aa-ink);
   font-family: var(--font-sans);
+  background:
+    radial-gradient(62% 54% at 80% 22%, var(--auth-blue-44), transparent 72%),
+    radial-gradient(52% 48% at 10% 8%, var(--auth-white-92), transparent 70%),
+    linear-gradient(158deg, var(--auth-ink-100) 0%, var(--auth-blue-100-3) 42%, var(--auth-blue-100-4) 72%, var(--auth-blue-100-5) 100%);
 }
 
 .auth-auth.is-dark {
-  --aa-canvas: var(--brand-canvas);
-  --aa-canvas-2: color-mix(in srgb, var(--brand-canvas) 92%, var(--brand-cyan) 8%);
-  --aa-line: var(--brand-line);
-  --aa-field-bg: rgba(255, 255, 255, 0.05);
-  --aa-field-line: rgba(191, 220, 255, 0.26);
-  --aa-field-line-hover: rgba(191, 220, 255, 0.46);
-  --aa-field-text: var(--brand-text);
-  --aa-field-placeholder: rgba(169, 187, 211, 0.55);
+  --aa-ink: var(--auth-blue-100-6);
+  --aa-muted: var(--auth-blue-100-7);
+  --aa-line: var(--auth-blue-18-2);
+  --aa-card: var(--auth-ink-blue-66);
+  --aa-card-edge: var(--auth-white-16);
+  --aa-card-inner: var(--auth-white-7);
+  --aa-field: var(--auth-white-6);
+  --aa-field-active: var(--auth-white-11);
+  --aa-field-edge: var(--auth-blue-24);
+  --aa-shadow: var(--auth-black-55);
+  --aa-seg-track: var(--auth-ink-blue-45);
+  --aa-seg-thumb: var(--auth-blue-100-8);
+  --aa-seg-label: var(--auth-blue-82);
+  --aa-seg-selected: var(--auth-white);
   background:
-    radial-gradient(46% 42% at 76% 16%, rgba(133, 181, 255, 0.13), transparent 70%),
-    radial-gradient(60% 52% at 16% 88%, rgba(96, 215, 230, 0.08), transparent 66%),
-    linear-gradient(168deg, var(--aa-canvas) 0%, var(--aa-canvas-2) 100%);
+    radial-gradient(62% 54% at 80% 22%, var(--auth-blue-26), transparent 72%),
+    radial-gradient(52% 48% at 10% 8%, var(--auth-ink-blue-55), transparent 70%),
+    linear-gradient(158deg, var(--auth-ink-blue-100-2) 0%, var(--auth-ink-blue-100-3) 48%, var(--auth-ink-blue-100-4) 100%);
 }
 
-/* ── 光学背景层 ─────────────────────────────────────────────── */
+/* ── 全幅棱镜光带 ─────────────────────────────────────────────
+   母版是一整条绕过画面的玻璃绸带。这里用两个巨型椭圆环带近似：
+   宽的那层做乳白绸带的体量，窄的那层做色散边。遮罩只留环带，其余挖空。 */
 
-.auth-auth__optics {
+.auth-atmosphere {
   position: absolute;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-/* 纤维光场（React Bits · Threads）：铺满整块画布，压在内容之下。 */
-.auth-auth__optics > .threads-container {
+.auth-atmosphere__ring {
   position: absolute;
-  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 196deg,
+    transparent 0deg 22deg,
+    var(--auth-sky-90) 52deg,
+    var(--auth-indigo-86) 92deg,
+    var(--auth-pink-72) 126deg,
+    var(--auth-amber-66) 158deg,
+    var(--auth-sky-60) 190deg,
+    transparent 224deg 360deg
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent 78%,
+    var(--auth-black-55) 81%,
+    var(--auth-black) 84%,
+    var(--auth-black-40) 87%,
+    transparent 90%
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent 78%,
+    var(--auth-black-55) 81%,
+    var(--auth-black) 84%,
+    var(--auth-black-40) 87%,
+    transparent 90%
+  );
 }
 
-/* 纤维之上覆一层画布薄纱：正文压在亮纤维上时仍然可读。
-   左侧（叙事栏）最淡，右侧（玻璃卡）放开，让 bolder 的那一半不被压平。
-   只在纤维层上场时生效——降级到纯 CSS 光学资产时没有亮纤维要压。 */
-.auth-auth__optics--fibers::after {
+/* 绸带体量：更宽的环带、更大的模糊，负责柔和的乳白/淡紫过渡。 */
+.auth-atmosphere__ring--back {
+  left: -36%;
+  top: -70%;
+  width: 158%;
+  height: 200%;
+  transform: rotate(-28deg);
+  filter: blur(30px);
+  opacity: 0.5;
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent 58%,
+    var(--auth-black-50) 68%,
+    var(--auth-black) 80%,
+    transparent 92%
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent 58%,
+    var(--auth-black-50) 68%,
+    var(--auth-black) 80%,
+    transparent 92%
+  );
+}
+
+/* 色散边：较窄的亮环，压在绸带体量上，给出清晰的棱镜边。 */
+.auth-atmosphere__ring--front {
+  left: -22%;
+  top: -42%;
+  width: 122%;
+  height: 158%;
+  transform: rotate(-16deg);
+  filter: blur(1.5px);
+  opacity: 0.68;
+}
+
+.auth-atmosphere__bands {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.auth-auth.is-dark .auth-atmosphere__bands {
+  opacity: 0.45;
+}
+
+/* 一层横扫画面的宽色散雾：让右上与中段的光带有体量，而不只是一根细边。 */
+.auth-atmosphere::after {
   content: "";
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--aa-canvas) 66%, transparent) 0%,
-      color-mix(in srgb, var(--aa-canvas) 28%, transparent) 40%,
-      transparent 64%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--aa-canvas) 22%, transparent) 0%,
-      transparent 34%
-    );
-}
-
-/* 品牌光带的一笔：静态渐变横贯右上，方向感与首页光学带同源。 */
-.auth-auth__wash {
-  position: absolute;
-  top: 14%;
-  right: -8%;
-  width: 62%;
-  height: 2px;
+  left: -12%;
+  top: 4%;
+  width: 124%;
+  height: 48%;
+  transform: rotate(-9deg);
   background: linear-gradient(
-    90deg,
-    transparent,
-    var(--brand-primary) 34%,
-    var(--brand-cyan) 72%,
-    transparent
+    100deg,
+    transparent 0%,
+    var(--auth-sky-20) 24%,
+    var(--auth-indigo-24) 44%,
+    var(--auth-amber-16) 62%,
+    transparent 82%
   );
-  opacity: 0.55;
+  filter: blur(44px);
 }
 
-/* 虹膜同心环：品牌侧写。糊进玻璃后只剩柔和的环。 */
-.auth-auth__iris {
+.auth-atmosphere.is-dark .auth-atmosphere__ring,
+.auth-auth.is-dark .auth-atmosphere__ring {
+  opacity: 0.3;
+}
+
+/* 右上角那束斜向高光。 */
+.auth-atmosphere__flare {
   position: absolute;
-  right: 4%;
-  top: 44%;
-  width: min(700px, 64vw);
-  aspect-ratio: 1;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(
-      circle at 50% 50%,
-      var(--brand-outline) 0 1px,
-      transparent 1px 30px
-    ),
-    radial-gradient(
-      circle at 50% 50%,
-      rgba(36, 87, 201, 0.10),
-      transparent 60%
-    );
-  -webkit-mask-image: radial-gradient(circle, #000 22%, transparent 74%);
-  mask-image: radial-gradient(circle, #000 22%, transparent 74%);
+  right: -16%;
+  top: -20%;
+  width: 78%;
+  height: 56%;
+  transform: rotate(-7deg);
+  background: linear-gradient(
+    104deg,
+    transparent 4%,
+    var(--auth-sky-55) 30%,
+    var(--auth-indigo-60) 48%,
+    var(--auth-amber-46) 64%,
+    transparent 88%
+  );
+  filter: blur(30px);
+  -webkit-mask: linear-gradient(118deg, transparent 0%, var(--auth-black) 32%, var(--auth-black) 66%, transparent 92%);
+  mask: linear-gradient(118deg, transparent 0%, var(--auth-black) 32%, var(--auth-black) 66%, transparent 92%);
+  opacity: 0.8;
 }
 
-.auth-auth.is-dark .auth-auth__iris {
-  background:
-    repeating-radial-gradient(
-      circle at 50% 50%,
-      rgba(183, 211, 255, 0.12) 0 1px,
-      transparent 1px 30px
-    ),
-    radial-gradient(
-      circle at 50% 50%,
-      rgba(133, 181, 255, 0.10),
-      transparent 60%
-    );
+.auth-auth.is-dark .auth-atmosphere__flare {
+  opacity: 0.36;
 }
 
-/* 一束缓慢漂移的品牌光：唯一的氛围动效，仅 Brand 场景，
-   不绑定也不暗示任何业务事件；reduced-motion 当场停。 */
-.auth-auth__beam {
+.auth-auth.is-dark .auth-atmosphere::after {
+  opacity: 0.4;
+}
+
+/* 左侧薄纱：正文压在亮光带上时仍然可读。 */
+.auth-atmosphere__veil {
   position: absolute;
-  left: -18%;
-  top: 30%;
-  width: 64%;
-  height: 34%;
-  background: radial-gradient(
-    52% 58% at 50% 50%,
-    rgba(36, 87, 201, 0.09),
-    transparent 72%
-  );
-  animation: auth-drift 26s var(--ease) infinite alternate;
+  inset: 0;
+  background:
+    radial-gradient(56% 62% at 26% 52%, var(--auth-white-78), transparent 72%),
+    linear-gradient(90deg, var(--auth-white-34), transparent 58%);
 }
 
-.auth-auth.is-dark .auth-auth__beam {
-  background: radial-gradient(
-    52% 58% at 50% 50%,
-    rgba(133, 181, 255, 0.11),
-    transparent 72%
-  );
+.auth-auth.is-dark .auth-atmosphere__veil {
+  background:
+    radial-gradient(56% 62% at 26% 52%, var(--auth-ink-blue-62), transparent 74%),
+    linear-gradient(90deg, var(--auth-ink-blue-40), transparent 58%);
 }
 
-@keyframes auth-drift {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(9%, -7%, 0);
-  }
-}
+/* ── 顶栏 ───────────────────────────────────────────────────── */
 
-@media (prefers-reduced-motion: reduce) {
-  .auth-auth__beam {
-    animation: none;
-  }
-}
-
-/* ── 布局：双栏，左叙事右表单 ───────────────────────────────── */
-
-.auth-auth__grid {
+.auth-top {
   position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: clamp(26px, 3.6vw, 48px) var(--gutter);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
-  gap: clamp(36px, 5vw, 88px);
-  align-items: stretch;
-}
-
-.auth-auth__aside {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: clamp(30px, 5vh, 56px);
-  padding-block: 4px;
-}
-
-.auth-auth__brand {
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  min-height: 76px;
+  padding: 0 clamp(20px, 3.4vw, 52px);
+  border-bottom: 1px solid var(--auth-white-62);
+  background: var(--auth-white-56);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 1px 0 var(--auth-blue-5);
 }
 
-.auth-auth__code {
-  font-size: 11px;
-  letter-spacing: 0.18em;
+.auth-auth.is-dark .auth-top {
+  border-bottom-color: var(--auth-white-8);
+  background: var(--auth-ink-blue-60);
+}
+
+.auth-top__brand {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.auth-top__brand .wordmark {
+  gap: 13px;
+}
+
+.auth-top__brand .wordmark__iris {
+  width: 38px;
+  height: 38px;
+}
+
+.auth-top__brand .wordmark__zh {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.auth-top__home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  color: var(--aa-ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--fast);
+}
+
+.auth-top__home svg {
   color: var(--aa-muted);
+  transition: color var(--fast);
 }
 
-.auth-auth__statement-wrap {
-  display: grid;
-  gap: 20px;
-  max-width: 440px;
+.auth-top__home:hover {
+  color: var(--brand-primary);
 }
 
-.auth-auth__statement {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: clamp(26px, 3vw, 38px);
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  color: var(--aa-text);
+.auth-top__home:hover svg {
+  color: var(--brand-primary);
 }
 
-.auth-auth__statement-en {
-  margin: -4px 0 0;
-  font-family: var(--font-brand);
-  font-size: clamp(17px, 1.45vw, 21px);
-  line-height: 1.45;
-  letter-spacing: 0.005em;
-  color: var(--aa-muted);
+.auth-top__home:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
 }
 
-.auth-auth__note {
-  margin: 0;
-  max-width: 34em;
-  font-size: 12.5px;
-  line-height: 1.8;
-  color: var(--aa-muted);
-}
+/* ── 布局：左叙事，右玻璃卡 ─────────────────────────────────── */
 
-/* 证据说明：一句话，不用规格牌。 */
-.auth-auth__trust-line {
-  margin: 0;
-  max-width: 34em;
-  padding-top: 16px;
-  border-top: 1px solid var(--aa-line);
-  font-size: 12.5px;
-  line-height: 1.8;
-  color: var(--aa-muted);
-}
-
-/* ── 表单面板：Layered Glass ────────────────────────────────── */
-
-.auth-auth__panel {
+.auth-main {
+  position: relative;
+  z-index: 1;
+  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
-}
-
-.auth-auth__stack {
   width: 100%;
-  max-width: 440px;
-  display: grid;
-  gap: 14px;
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: clamp(18px, 3vh, 40px) clamp(20px, 3.4vw, 52px) clamp(24px, 3.6vh, 48px);
 }
 
-.auth-auth__glass {
+.auth-main__grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(430px, 552px);
+  gap: clamp(32px, 4.2vw, 76px);
+  align-items: center;
+}
+
+.auth-hero {
+  min-width: 0;
+  max-width: 712px;
+}
+
+.auth-hero__title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(40px, 4.5vw, 66px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: var(--aa-ink);
+}
+
+.auth-hero__sub {
+  margin: 20px 0 0;
+  max-width: 37em;
+  font-size: clamp(14.5px, 1.1vw, 17px);
+  line-height: 1.88;
+  color: var(--aa-muted);
+}
+
+/* ── 三维示意台 ───────────────────────────────────────────────
+   母版是一台立在玻璃托上的观片设备，右侧浮着能力清单。这里沿用首页
+   P04 的透视分层：同一组 rotateY/rotateX，靠 translateZ 拉开前后。 */
+
+.auth-demo {
+  margin: clamp(16px, 2.8vh, 30px) 0 0;
+  max-width: 730px;
+}
+
+.auth-demo__scene {
   position: relative;
   width: 100%;
-  padding: 30px 32px 32px;
-  border: 1px solid var(--aa-glass-edge);
-  border-radius: var(--radius-xl);
-  background: var(--aa-glass-bg);
-  backdrop-filter: blur(var(--aa-glass-blur)) saturate(130%);
-  -webkit-backdrop-filter: blur(var(--aa-glass-blur)) saturate(130%);
-  box-shadow: var(--aa-shadow);
+  aspect-ratio: 720 / 462;
+  perspective: 1050px;
+  perspective-origin: 46% 42%;
 }
 
-/* 内侧高光：玻璃的「厚度」层。 */
-.auth-auth__glass::before {
+.auth-demo__halo {
+  position: absolute;
+  inset: 4% -4% -2%;
+  border-radius: 50%;
+  background: radial-gradient(
+    58% 54% at 48% 48%,
+    color-mix(in srgb, var(--brand-primary) 20%, transparent),
+    transparent 72%
+  );
+  filter: blur(14px);
+}
+
+.auth-demo__ribbon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 玻璃托：转到水平面的椭圆，底下一层钴蓝柔光。 */
+.auth-demo__plinth {
+  position: absolute;
+  left: 0;
+  bottom: -1%;
+  width: 96%;
+  height: 29%;
+  border-radius: 50%;
+  transform: rotateX(74deg) rotateZ(-4deg);
+  background: radial-gradient(
+    closest-side,
+    var(--auth-white-98) 24%,
+    var(--auth-blue-82-2) 52%,
+    var(--auth-blue-42) 74%,
+    transparent 90%
+  );
+  border: 1px solid var(--auth-white-85);
+  box-shadow:
+    inset 0 0 0 1px var(--auth-blue-50-2),
+    0 30px 54px -22px color-mix(in srgb, var(--brand-primary) 44%, transparent);
+}
+
+/* 托盘的第二层内圈：母版的玻璃托是多层叠出来的，不是一条描边。 */
+.auth-demo__plinth::before {
+  content: "";
+  position: absolute;
+  inset: 18% 9%;
+  border-radius: 50%;
+  border: 1px solid var(--auth-white-90);
+  background: var(--auth-white-34);
+  box-shadow:
+    inset 0 -6px 16px var(--auth-blue-32),
+    0 0 26px var(--auth-white-50);
+}
+
+/* 托盘外沿的色散环：与首页 P04 的地环同源，让示意台落在光上而不是浮在白底上。 */
+.auth-demo__plinth::after {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 205deg,
+    transparent 0deg 24deg,
+    var(--auth-sky-92) 54deg,
+    var(--auth-indigo-90) 92deg,
+    var(--auth-pink-80) 126deg,
+    var(--auth-amber-66-2) 158deg,
+    var(--auth-sky-56) 196deg,
+    transparent 240deg 360deg
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent 86%,
+    var(--auth-black) 92%,
+    var(--auth-black) 97%,
+    transparent 100%
+  );
+  mask: radial-gradient(closest-side, transparent 86%, var(--auth-black) 92%, var(--auth-black) 97%, transparent 100%);
+  filter: blur(1.5px);
+  opacity: 0.88;
+}
+
+.auth-auth.is-dark .auth-demo__plinth::after {
+  opacity: 0.45;
+}
+
+/* 色散环：绕在示意台外的一圈棱镜边，母版那条绸带的替身。 */
+.auth-demo__orbit {
+  position: absolute;
+  left: -3%;
+  top: -4%;
+  width: 106%;
+  height: 102%;
+  border-radius: 50%;
+  transform: rotateZ(-13deg) rotateY(-8deg) translateZ(-40px);
+  background: conic-gradient(
+    from 198deg,
+    transparent 0deg 30deg,
+    var(--auth-sky-92-2) 62deg,
+    var(--auth-indigo-88) 100deg,
+    var(--auth-pink-70) 134deg,
+    var(--auth-amber-60) 166deg,
+    transparent 202deg 360deg
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent 79%,
+    var(--auth-black-60) 82%,
+    var(--auth-black) 85%,
+    transparent 90%
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent 79%,
+    var(--auth-black-60) 82%,
+    var(--auth-black) 85%,
+    transparent 90%
+  );
+  opacity: 0.82;
+}
+
+.auth-demo__orbit--glow {
+  filter: blur(20px);
+  opacity: 0.5;
+  -webkit-mask: radial-gradient(closest-side, transparent 68%, var(--auth-black) 80%, transparent 94%);
+  mask: radial-gradient(closest-side, transparent 68%, var(--auth-black) 80%, transparent 94%);
+}
+
+.auth-auth.is-dark .auth-demo__orbit {
+  opacity: 0.4;
+}
+
+.auth-auth.is-dark .auth-demo__ribbon {
+  opacity: 0.12;
+}
+
+.auth-auth.is-dark .auth-demo__device {
+  border-color: var(--auth-white-24);
+  background: linear-gradient(155deg, var(--auth-white-18), var(--auth-blue-10));
+  box-shadow:
+    0 46px 74px -28px var(--auth-black-60),
+    inset 0 1px 0 var(--auth-white-30);
+}
+
+.auth-auth.is-dark .auth-demo__device::before {
+  background: linear-gradient(158deg, var(--auth-white-18), var(--auth-blue-32-2));
+  box-shadow: 0 22px 30px -16px var(--auth-black-60);
+}
+
+.auth-auth.is-dark .auth-demo__plinth {
+  opacity: 0.3;
+}
+
+.auth-demo__rig {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateY(-14deg) rotateX(2.5deg);
+  transform-origin: 46% 52%;
+}
+
+/* 观片设备：构图的后层，清单卡压在它上面。 */
+.auth-demo__device {
+  position: absolute;
+  left: 3%;
+  top: 9%;
+  width: 48%;
+  height: 80%;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 22px;
+  border: 1px solid var(--auth-white-96);
+  background: linear-gradient(155deg, var(--auth-white-86), var(--auth-blue-60));
+  box-shadow:
+    0 46px 74px -28px color-mix(in srgb, var(--brand-scrim) 48%, transparent),
+    inset 0 1px 0 var(--auth-white),
+    inset 0 -1px 0 var(--auth-white-60);
+  transform: translateZ(0) rotateY(4deg) rotateZ(-1.8deg);
+  transform-style: preserve-3d;
+}
+
+/* 设备侧厚：同一块深色板往右下错一点，给平板一点体量。 */
+.auth-demo__device::before {
+  content: "";
+  position: absolute;
+  inset: 6px -11px -11px 7px;
+  z-index: -1;
+  border-radius: 24px;
+  background: linear-gradient(158deg, var(--auth-white-70), var(--auth-blue-42-2) 70%);
+  box-shadow: 0 22px 30px -16px var(--auth-ink-blue-50);
+  transform: translateZ(-24px);
+}
+
+.auth-demo__screen {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--auth-ink-blue-100-5);
+  box-shadow:
+    inset 0 0 0 1px var(--auth-white-16),
+    inset 0 2px 12px var(--auth-black-55);
+}
+
+.auth-demo__chrome {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 4px 8px 0;
+}
+
+.auth-demo__chrome i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--auth-white-36);
+}
+
+.auth-demo__chrome em {
+  margin-left: auto;
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--auth-white-18);
+}
+
+.auth-demo__img {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: block;
+  object-fit: cover;
+}
+
+.auth-demo__thumb {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 16%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 2px solid var(--brand-primary);
+  border-radius: 8px;
+  box-shadow: 0 8px 16px var(--auth-black-42);
+}
+
+/* 背后那圈玻璃环带：只露出一截边，让设备像是穿过一道棱镜环。 */
+.auth-demo__ring {
+  position: absolute;
+  left: -5%;
+  top: 4%;
+  width: 108%;
+  height: 74%;
+  border-radius: 50%;
+  transform-style: preserve-3d;
+}
+
+.auth-demo__ring--back {
+  background: conic-gradient(
+    from 206deg,
+    transparent 0deg 26deg,
+    var(--auth-sky-85) 62deg,
+    var(--auth-indigo-80) 104deg,
+    var(--auth-pink-62) 144deg,
+    var(--auth-amber-50) 176deg,
+    var(--auth-sky-46) 208deg,
+    transparent 250deg 360deg
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent 88%,
+    var(--auth-black-60) 92%,
+    var(--auth-black) 96%,
+    transparent 100%
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent 88%,
+    var(--auth-black-60) 92%,
+    var(--auth-black) 96%,
+    transparent 100%
+  );
+  filter: blur(1.5px);
+  transform: translateZ(-200px) rotateZ(-9deg);
+  opacity: 0.75;
+}
+
+/* 能力清单：整卡压住平板右半，translateZ 拉到最前，和母版一样把
+   三层关系讲清楚 —— 环带在后、平板居中、清单在前。 */
+.auth-demo__panel {
+  position: absolute;
+  left: 36%;
+  top: 30%;
+  width: 47%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 19px;
+  border: 1px solid var(--auth-white-94);
+  background: linear-gradient(155deg, var(--auth-white-97), var(--auth-blue-93));
+  box-shadow:
+    0 48px 62px -34px color-mix(in srgb, var(--brand-scrim) 52%, transparent),
+    0 12px 22px -10px var(--auth-ink-blue-20),
+    0 2px 5px var(--auth-ink-blue-8),
+    inset 0 1px 0 var(--auth-white);
+  transform: translateZ(150px) rotateY(10deg) rotateZ(0.8deg);
+  transform-style: preserve-3d;
+}
+
+/* 玻璃侧厚：往左后错一档，卡片才有板状体量。 */
+.auth-demo__panel::before {
+  content: "";
+  position: absolute;
+  inset: 8px 8px -7px -7px;
+  z-index: -1;
+  border-radius: 21px;
+  background: linear-gradient(150deg, var(--auth-blue-96), var(--auth-blue-76));
+  box-shadow: 0 18px 26px -18px var(--auth-ink-blue-55-2);
+  transform: translateZ(-20px);
+}
+
+.auth-auth.is-dark .auth-demo__ring--back {
+  opacity: 0.34;
+}
+
+/* 后层卡：平板右上角后面的一张，缩放更小、位置更靠后。 */
+.auth-demo__rear {
+  position: absolute;
+  left: 44%;
+  top: 2%;
+  width: 42%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 13px;
+  border-radius: 15px;
+  border: 1px solid var(--auth-white-90);
+  background: linear-gradient(158deg, var(--auth-white-86), var(--auth-blue-78));
+  box-shadow:
+    0 34px 52px -26px color-mix(in srgb, var(--brand-scrim) 52%, transparent),
+    inset 0 1px 0 var(--auth-white);
+  transform: translateZ(-150px) rotateY(5deg) rotateZ(-1.2deg);
+  transform-style: preserve-3d;
+  opacity: 0.92;
+}
+
+.auth-demo__rear-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--aa-muted);
+}
+
+.auth-demo__rear-head svg {
+  color: var(--brand-primary);
+  opacity: 0.8;
+}
+
+.auth-demo__rear-line {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-text) 13%, transparent);
+}
+
+.auth-demo__rear-line.is-short {
+  width: 64%;
+}
+
+.auth-demo__rear-note {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--aa-muted);
+  opacity: 0.8;
+}
+
+.auth-auth.is-dark .auth-demo__rear {
+  border-color: var(--auth-white-18);
+  background: linear-gradient(158deg, var(--auth-ink-blue-95), var(--auth-ink-blue-95-2));
+  box-shadow:
+    0 30px 46px -28px var(--auth-black-65),
+    inset 0 1px 0 var(--auth-white-14);
+}
+
+.auth-auth.is-dark .auth-demo__panel {
+  border-color: var(--auth-white-24);
+  background: linear-gradient(155deg, var(--auth-ink-blue-98), var(--auth-ink-blue-97));
+  box-shadow:
+    0 48px 62px -34px var(--auth-black-72),
+    inset 0 1px 0 var(--auth-white-20);
+}
+
+.auth-auth.is-dark .auth-demo__panel::before {
+  background: linear-gradient(150deg, var(--auth-blue-90), var(--auth-ink-blue-92));
+  box-shadow: 0 18px 26px -18px var(--auth-black-70);
+}
+
+/* 托盘前沿：只留前半圈，从设备底部前面横过去，补上前景那一层。 */
+.auth-demo__lip {
+  position: absolute;
+  left: 0;
+  bottom: 1%;
+  width: 96%;
+  height: 25%;
+  border-radius: 50%;
+  border: 1px solid var(--auth-white-92);
+  background: radial-gradient(
+    closest-side,
+    transparent 58%,
+    var(--auth-blue-40) 74%,
+    var(--auth-white-80) 92%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(to bottom, transparent 0 40%, var(--auth-black) 58%);
+  mask: linear-gradient(to bottom, transparent 0 40%, var(--auth-black) 58%);
+  transform: translateZ(120px) rotateX(74deg) rotateZ(-4deg);
+  filter: blur(0.3px);
+  opacity: 0.9;
+}
+
+.auth-auth.is-dark .auth-demo__lip {
+  opacity: 0.35;
+}
+
+.auth-demo__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: var(--auth-white-58);
+  box-shadow:
+    inset 0 0 0 1px var(--auth-white-72),
+    0 1px 2px var(--auth-ink-blue-6);
+  color: var(--aa-ink);
+  font-size: 13.5px;
+}
+
+.auth-demo__row.is-active {
+  background: linear-gradient(150deg, var(--auth-white-94), var(--auth-blue-76-2));
+}
+
+.auth-auth.is-dark .auth-demo__row {
+  background: var(--auth-white-9);
+  box-shadow: inset 0 0 0 1px var(--auth-white-14);
+}
+
+.auth-auth.is-dark .auth-demo__row.is-active {
+  background: linear-gradient(150deg, var(--auth-blue-28), var(--auth-blue-20));
+}
+
+.auth-demo__row-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
+  color: var(--brand-primary);
+}
+
+.auth-demo__row-label {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.auth-demo__row > svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--aa-muted);
+  opacity: 0.7;
+}
+
+.auth-demo__progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+}
+
+.auth-demo__progress-fill {
+  flex: none;
+  width: 58%;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--brand-primary), var(--brand-cyan));
+}
+
+.auth-demo__progress em {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  color: var(--aa-muted);
+  text-transform: uppercase;
+}
+
+.auth-demo__caption {
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--aa-muted);
+}
+
+/* ── 三条信任说明 ───────────────────────────────────────────── */
+
+.auth-trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  max-width: 690px;
+  margin: clamp(12px, 2.2vh, 24px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-trust__item {
+  padding: 0 clamp(12px, 1.6vw, 22px);
+  border-left: 1px solid var(--aa-line);
+}
+
+.auth-trust__item:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.auth-trust__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand-primary);
+}
+
+.auth-trust__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--aa-ink);
+}
+
+.auth-trust__detail {
+  display: block;
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--aa-muted);
+}
+
+/* ── 玻璃卡 ─────────────────────────────────────────────────── */
+
+.auth-panel {
+  position: relative;
+  min-width: 0;
+}
+
+.auth-card {
+  position: relative;
+  border-radius: var(--aa-radius-card);
+}
+
+/* 登录与注册共用一张卡：桌面锁定到较高形态的高度，切换时卡片不跟着
+   内容伸缩、整列不上下跳。内容更高时仍以内容为准。 */
+@media (min-width: 1001px) {
+  .auth-card {
+    min-height: 678px;
+  }
+}
+
+.auth-card__glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 1px solid var(--aa-card-edge);
+  border-radius: inherit;
+  background: var(--aa-card);
+  -webkit-backdrop-filter: blur(28px) saturate(1.28);
+  backdrop-filter: blur(28px) saturate(1.28);
+  box-shadow:
+    0 48px 96px -46px var(--aa-shadow),
+    inset 0 1px 0 var(--auth-white-92);
+}
+
+.auth-card__glass::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: linear-gradient(180deg, var(--aa-glass-inner) 0%, transparent 48%);
+  background: linear-gradient(180deg, var(--aa-card-inner) 0%, transparent 46%);
   pointer-events: none;
 }
 
-/* 不支持 backdrop-filter：退到更实的静态表面（品牌 fallback 令牌）。 */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .auth-auth__glass {
+  .auth-card__glass {
     background: var(--brand-glass-fallback);
   }
 }
 
-.auth-auth__glass .overline {
-  color: var(--brand-primary);
-}
-
-.auth-auth__title {
-  margin: 12px 0 0;
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-size: 30px;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: var(--aa-text);
-}
-
-.auth-auth__sub {
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.75;
-  color: var(--aa-muted);
-}
-
-.auth-auth__foot {
-  margin: 0;
+.auth-card__inner {
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--aa-muted);
+  flex-direction: column;
+  padding: clamp(26px, 2.4vw, 34px) clamp(24px, 2.4vw, 34px) clamp(20px, 2vw, 26px);
 }
 
-.auth-auth__foot::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: var(--radius-circle);
-  background: var(--brand-primary);
-  flex: none;
+/* 分段控件：母版是整宽胶囊，选中段实心品牌色。 */
+
+.auth-card .lg-segmented {
+  width: 100%;
+  --lg-control-size: 52px;
+  --lg-tab-height: 52px;
+  --lg-tab-inset: 0px;
+  --lg-thumb-inset: 3px;
+  --lg-segment-track: var(--aa-seg-track);
+  --lg-segment-thumb: var(--aa-seg-thumb);
+  --lg-segment-label: var(--aa-seg-label);
+  --lg-tab-selected: var(--aa-seg-selected);
+  --lg-field-glass: var(--auth-white-34);
+  --lg-field-outline: var(--auth-white-72);
+  --lg-field-shade: var(--auth-ink-blue-8-2);
 }
 
-/* ── 玻璃上的表单控件（覆盖 app.css 的 .form/.field/.btn 仪器外观）── */
+.auth-card .lg-segmented .lg-tab {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: var(--lg-tab-height);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
 
-.auth-auth .form {
-  gap: 18px;
-  margin-top: 26px;
+/* Glisse 的标签层默认按内容收缩；母版要求两段各占一半，必须把这一层
+   也拉满整条轨道。负 margin 是库给抬起透镜预留的出血位，宽度仍按 100%
+   计算，两侧 padding 正好抵掉。 */
+.auth-card .lg-segmented .lg-tab-labels {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.auth-card .lg-segmented .lg-tab[data-selected],
+.auth-card .lg-segmented .lg-tab-copy[data-selected] {
+  color: var(--aa-seg-selected);
+  font-weight: 600;
+}
+
+.auth-auth.is-dark .auth-card .lg-segmented {
+  --lg-field-glass: var(--auth-white-6);
+  --lg-field-outline: var(--auth-white-14);
+}
+
+/* ── 表单 ───────────────────────────────────────────────────── */
+
+.auth-auth .auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 24px;
+  /* 切换登录 / 注册只换表单：给一个短入场，明确是同一张卡换了内容。 */
+  animation: auth-form-in 200ms var(--ease) both;
+}
+
+@keyframes auth-form-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-auth .auth-form {
+    animation: none;
+  }
+}
+
+.auth-auth .auth-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .auth-auth .field__label {
-  /* 品牌层不再借用仪器标签语法：常规中英混排，不做全大写 tracking。 */
   font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0.01em;
   text-transform: none;
-  color: var(--aa-muted);
+  color: var(--aa-ink);
 }
 
-/* 字段说明：静态信息，不是链接——目前没有自助找回，别造一个收件箱。 */
 .auth-auth .field__hint {
   margin: 0;
   font-size: 12px;
@@ -377,122 +1082,410 @@
   color: var(--aa-muted);
 }
 
-.auth-auth .field__input {
-  height: 48px;
-  padding-inline: 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--aa-field-line);
-  background: var(--aa-field-bg);
-  color: var(--aa-field-text);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
-  transition:
-    border-color var(--fast),
-    background var(--fast),
-    box-shadow var(--fast);
+.auth-auth .auth-input {
+  width: 100%;
+  max-width: none;
+  height: 54px;
+  --lg-control-size: 54px;
+  --lg-field-glass: var(--aa-field);
+  --lg-field-glass-active: var(--aa-field-active);
+  --lg-field-outline: var(--aa-field-edge);
+  --lg-field-shade: var(--auth-blue-10-2);
+  --lg-field-inner: var(--auth-white-32);
+  --lg-field-saturate: 1.4;
+  --lg-foreground: var(--aa-ink);
+  --lg-placeholder: color-mix(in srgb, var(--aa-muted) 78%, transparent);
+  border-radius: 14px;
 }
 
-.auth-auth .field__input::placeholder {
-  color: var(--aa-field-placeholder);
-  letter-spacing: 0.04em;
+.auth-auth .auth-input input {
+  font-size: 14px;
+  letter-spacing: 0.01em;
 }
 
-.auth-auth .field__input:hover {
-  border-color: var(--aa-field-line-hover);
-}
-
-.auth-auth .field__input:focus {
-  border-color: var(--brand-primary);
-  background: color-mix(in srgb, var(--aa-field-bg) 88%, #ffffff);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 22%, transparent);
-}
-
-.auth-auth .field__input[aria-invalid="true"] {
-  border-color: var(--risk-critical);
-}
-
-/* 主按钮：Brand 主操作 = 钴蓝（§4.1），胶囊圆角。 */
-.auth-auth .btn {
-  height: 50px;
-  border-radius: var(--radius-pill);
-  background: var(--brand-primary);
-  color: var(--brand-primary-fg);
-  font-weight: 600;
-}
-
-.auth-auth .btn:hover {
-  background: color-mix(in srgb, var(--brand-primary) 86%, #ffffff);
-}
-
-.auth-auth .btn:disabled {
-  opacity: 0.55;
-}
-
-/* 浅色画布上实心钴蓝的焦点环换墨色，否则白字环不可见（同 news.css 的处理）。 */
-.auth-auth .btn:focus-visible {
-  outline: 2px solid var(--brand-text);
-  outline-offset: 3px;
-}
-
-.auth-auth .form__meta {
+.auth-auth .auth-input .lg-input-icon {
   color: var(--aa-muted);
 }
 
-.auth-auth .form__meta a {
+.auth-auth .auth-input[data-focus-ring] {
+  --lg-ring: var(--brand-primary);
+}
+
+.auth-auth .auth-input:has(input[aria-invalid="true"]) {
+  --lg-field-outline: var(--risk-critical);
+}
+
+.auth-eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--aa-muted);
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    color var(--fast);
+}
+
+.auth-eye:hover {
+  background: var(--brand-soft);
+  color: var(--aa-ink);
+}
+
+.auth-eye:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* 记住我 / 忘记密码：服务端会话策略暂未开放「记住我」，控件禁用并给出说明；
+   没有自助找回接口，所以只写联系管理员，不造链接。 */
+
+.auth-remember {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.auth-remember__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--aa-ink);
+  cursor: default;
+}
+
+.auth-remember__note {
+  font-size: 12px;
+  color: var(--aa-muted);
+  text-align: right;
+}
+
+.auth-auth .lg-checkbox:disabled {
+  opacity: 0.55;
+}
+
+.auth-auth .auth-submit {
+  width: 100%;
+  height: 54px;
+  margin-top: 2px;
+  border-radius: 27px;
+  background-image: linear-gradient(180deg, var(--auth-blue-100-9) 0%, var(--auth-blue-100-10) 58%, var(--auth-blue-100-11) 100%);
+  box-shadow:
+    0 16px 28px -16px var(--auth-blue-72),
+    inset 0 1px 0 var(--auth-white-30);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.auth-auth .auth-submit:hover:not(:disabled) {
+  background-image: linear-gradient(180deg, var(--auth-blue-100-12) 0%, var(--auth-blue-100-13) 58%, var(--auth-blue-100-14) 100%);
+}
+
+.auth-auth .auth-submit > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 浅色画布上实心钴蓝的焦点环换墨色，否则白字环不可见。 */
+.auth-auth .auth-submit:focus-visible {
+  outline: 2px solid var(--aa-ink);
+  outline-offset: 3px;
+}
+
+.auth-auth.is-dark .auth-submit:focus-visible {
+  outline-color: var(--auth-white);
+}
+
+/* ── 次要按钮 / 其他方式 / 协议 ─────────────────────────────── */
+
+.auth-secondary {
+  width: 100%;
+  height: 52px;
+  margin-top: 12px;
+  border: 1px solid var(--auth-white-94);
+  border-radius: 26px;
+  background: var(--auth-white-70);
+  color: var(--aa-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow:
+    0 8px 18px -12px var(--auth-blue-40-2),
+    inset 0 1px 0 var(--auth-white);
+  transition:
+    background var(--fast),
+    border-color var(--fast);
+}
+
+.auth-secondary:hover {
+  border-color: var(--auth-white);
+  background: var(--auth-white-86);
+}
+
+.auth-secondary:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
+}
+
+.auth-auth.is-dark .auth-secondary {
+  border-color: var(--auth-white-16);
+  background: var(--auth-white-8);
+  box-shadow: inset 0 1px 0 var(--auth-white-12);
+}
+
+.auth-auth.is-dark .auth-secondary:hover {
+  background: var(--auth-white-14);
+}
+
+.auth-methods {
+  margin-top: 20px;
+}
+
+.auth-methods__divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--aa-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.auth-methods__divider::before,
+.auth-methods__divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--aa-line) 45%, var(--aa-line) 55%, transparent);
+}
+
+.auth-methods__list {
+  display: flex;
+  justify-content: center;
+  gap: clamp(32px, 4vw, 64px);
+  margin-top: 14px;
+}
+
+.auth-method {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 110px;
+  text-align: center;
+  cursor: not-allowed;
+}
+
+.auth-method__chip {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--auth-white-96);
+  border-radius: 50%;
+  background: var(--auth-white-72);
   color: var(--brand-primary);
-  border-bottom-color: color-mix(in srgb, var(--brand-primary) 40%, transparent);
+  box-shadow:
+    0 8px 18px -12px var(--auth-blue-40-2),
+    inset 0 1px 0 var(--auth-white);
 }
 
-.auth-auth .form__meta a:hover {
-  color: color-mix(in srgb, var(--brand-primary) 78%, #000);
+.auth-auth.is-dark .auth-method__chip {
+  border-color: var(--auth-white-18);
+  background: var(--auth-white-8);
+  box-shadow: inset 0 1px 0 var(--auth-white-12);
 }
 
-/* ── 窄屏：单列，叙事收拢 ───────────────────────────────────── */
+.auth-method__label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--aa-ink);
+  white-space: nowrap;
+}
 
-@media (max-width: 900px) {
-  .auth-auth {
-    /* 只裁横向：装饰光带 `right: -8%` 会把手机/平板页撑出 30–60px 横向滚动。
-       纵向保持 visible——窄屏内容比一屏高时不能把它裁掉。 */
-    overflow-x: clip;
-    overflow-y: visible;
+.auth-method__note {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--aa-muted);
+  opacity: 0.8;
+}
+
+.auth-legal {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  font-size: 11px;
+  line-height: 1.65;
+  text-align: center;
+  color: var(--aa-muted);
+}
+
+.auth-legal svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.auth-legal b {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--aa-muted) 72%, var(--aa-ink));
+}
+
+/* ── 响应式 ─────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .auth-main__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 500px);
+    gap: 34px;
   }
 
-  .auth-auth__grid {
-    grid-template-columns: 1fr;
-    gap: 28px;
+  .auth-hero__title {
+    font-size: clamp(36px, 4.2vw, 52px);
+  }
+
+  .auth-demo__scene {
+    aspect-ratio: 620 / 380;
+  }
+}
+
+/* 平板竖屏：单列，先给表单；示意与信任条让位，避免把登录卡推到首屏外。 */
+@media (max-width: 1000px) {
+  .auth-main {
     padding-top: 22px;
   }
 
-  .auth-auth__aside {
-    gap: 22px;
+  .auth-main__grid {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 560px;
+    gap: 26px;
   }
 
-  .auth-auth__statement-wrap {
-    gap: 14px;
+  .auth-hero {
+    max-width: none;
   }
 
-  .auth-auth__statement {
-    font-size: 24px;
+  .auth-hero__sub {
+    margin-top: 14px;
   }
 
-  .auth-auth__glass {
-    padding: 24px 22px 26px;
+  .auth-demo,
+  .auth-trust {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .auth-top {
+    min-height: 64px;
+    padding: 0 18px;
   }
 
-  .auth-auth__title {
-    font-size: 26px;
+  .auth-top__brand .wordmark__iris {
+    width: 32px;
+    height: 32px;
+  }
+
+  .auth-top__brand .wordmark__zh {
+    font-size: 22px;
+  }
+
+  .auth-top__home {
+    font-size: 13.5px;
+  }
+
+  .auth-main {
+    padding: 16px 16px 26px;
+  }
+
+  .auth-main__grid {
+    gap: 20px;
+  }
+
+  .auth-hero__title {
+    font-size: clamp(30px, 9vw, 38px);
+  }
+
+  .auth-hero__sub {
+    font-size: 13.5px;
+    line-height: 1.75;
+  }
+
+  .auth-card {
+    border-radius: 24px;
+  }
+
+  .auth-card__inner {
+    padding: 20px 18px 18px;
+  }
+
+  .auth-card .lg-segmented {
+    --lg-control-size: 46px;
+    --lg-tab-height: 46px;
+  }
+
+  .auth-card .lg-segmented .lg-tab {
+    font-size: 15px;
+  }
+
+  .auth-auth .auth-form {
+    gap: 13px;
+    margin-top: 18px;
+  }
+
+  .auth-auth .auth-input {
+    height: 50px;
+    --lg-control-size: 50px;
+  }
+
+  .auth-auth .auth-submit {
+    height: 50px;
+  }
+
+  .auth-secondary {
+    height: 48px;
+    margin-top: 10px;
+  }
+
+  .auth-methods {
+    margin-top: 16px;
+  }
+
+  .auth-method {
+    width: 100px;
+  }
+
+  .auth-method__chip {
+    width: 44px;
+    height: 44px;
+  }
+
+  .auth-legal {
+    margin-top: 14px;
+    font-size: 10.5px;
   }
 }
 
 /* R2 分层状态落到认证玻璃卡时，跟随蓝青品牌面而不是根级纸面色。 */
 .auth-auth.is-light {
-  --surface-2: var(--aa-field-bg);
-  --hr: var(--aa-field-line);
-  --hr-strong: var(--aa-field-line-hover);
+  --surface-2: var(--aa-field);
+  --hr: var(--aa-line);
+  --hr-strong: color-mix(in srgb, var(--aa-line) 70%, var(--aa-ink));
 }
 
 .auth-auth.is-dark {
-  --surface-2: var(--aa-field-bg);
-  --hr: var(--aa-field-line);
-  --hr-strong: var(--aa-field-line-hover);
+  --surface-2: var(--aa-field);
+  --hr: var(--aa-line);
+  --hr-strong: color-mix(in srgb, var(--aa-line) 70%, var(--auth-white));
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import {
   BrowserRouter, createRoutesFromElements, matchRoutes, Navigate,
   Route, useLocation, useNavigate, useRoutes,
@@ -53,6 +53,10 @@ const NotificationsPage = lazy(() =>
 )
 const LoginPage = lazy(() =>
   import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage })),
+)
+// 认证壳与两个页面同属一个分包：首屏不为未登录入口多付体积。
+const AuthLayout = lazy(() =>
+  import("@/components/AuthLayout").then((m) => ({ default: m.AuthLayout })),
 )
 const RegisterPage = lazy(() =>
   import("@/pages/RegisterPage").then((m) => ({ default: m.RegisterPage })),
@@ -111,8 +115,15 @@ const DesignHeroComparePage = DESIGN_PREVIEW_ENABLED
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation()
+  const previous = useRef(pathname)
 
   useEffect(() => {
+    const wasAuth = previous.current === "/login" || previous.current === "/register"
+    const isAuth = pathname === "/login" || pathname === "/register"
+    previous.current = pathname
+    // 登录 / 注册是同一页的两种形态，切形态不把已经滚到表单的人弹回顶部。
+    if (wasAuth && isAuth) return
+
     if (hash) {
       const node = document.getElementById(hash.slice(1))
       if (node) {
@@ -180,8 +191,11 @@ const appRoutes = createRoutesFromElements(
     <Route path="/records/:id" handle={{ title: "判读详情 · Iris", scene: "clinical" }} element={<RecordDetailPage />} />
     <Route path="/feedback" handle={{ title: "使用反馈 · Iris", scene: "clinical" }} element={<FeedbackPage />} />
     <Route path="/notifications" handle={{ title: "通知 · Iris", scene: "clinical" }} element={<NotificationsPage />} />
-    <Route path="/login" handle={{ title: "登录 · Iris" }} element={<LoginPage />} />
-    <Route path="/register" handle={{ title: "注册 · Iris" }} element={<RegisterPage />} />
+    {/* 登录与注册共用一套壳：切换只换表单，顶栏、三维示意与玻璃卡保持挂载。 */}
+    <Route element={<AuthLayout />}>
+      <Route path="/login" handle={{ title: "登录 · Iris" }} element={<LoginPage />} />
+      <Route path="/register" handle={{ title: "注册 · Iris" }} element={<RegisterPage />} />
+    </Route>
 
     <Route
       path="/admin" handle={{ title: "管理后台 · Iris" }}
@@ -254,7 +268,13 @@ function AppRoutes() {
   }, [title])
 
   // 路由顶层段作为入场过渡键：管理后台内子页切换保持侧栏不动，公开路由切换柔和过渡。
-  const routeStageKey = location.pathname.startsWith("/admin") ? "/admin" : location.pathname
+  // 登录 / 注册是同一页的两种形态，也必须共用同一个键，避免整页重挂。
+  const isAuthRoute = location.pathname === "/login" || location.pathname === "/register"
+  const routeStageKey = location.pathname.startsWith("/admin")
+    ? "/admin"
+    : isAuthRoute
+      ? "/auth"
+      : location.pathname
 
   return (
     <RouteBoundary>
