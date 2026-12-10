@@ -51,7 +51,7 @@ import {
 } from "@/components/agent/CapabilityCards"
 import { IrisPageLoading } from "@/components/system/IrisStates"
 import { markAgentIntroSeen, shouldShowAgentIntro } from "@/lib/agentIntro"
-import { scrollBehavior, useLastNonNull } from "@/lib/motion"
+import { prefersReducedMotion, scrollBehavior, useLastNonNull } from "@/lib/motion"
 
 /**
  * 断点：1280px 以下会话导航与资源面板都改成抽屉。
@@ -73,6 +73,23 @@ export function AgentPage() {
     shouldShowAgentIntro(location.search),
   )
   const [introDismissed, setIntroDismissed] = useState(false)
+  const [introLeaving, setIntroLeaving] = useState(false)
+  // 过渡页让渡到工作区的那 140ms 必须是可取消的：用户在动画里离开页面时，
+  // 计时器不能把首句发送带进已经卸载的页面。
+  const introExit = useRef<{ timer: number; resolve: () => void } | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      const pending = introExit.current
+      if (pending) {
+        window.clearTimeout(pending.timer)
+        pending.resolve()
+        introExit.current = null
+      }
+    }
+  }, [])
 
   // 与 useAgentStream 的 messages 单一数据源：历史加载也走 setMessages
   const stream = useAgentStream()
@@ -510,6 +527,17 @@ export function AgentPage() {
         threadIdRef.current === threadAtSend &&
         userKeyRef.current === userAtSend &&
         historySeq.current === historyAtSend
+      setIntroLeaving(true)
+      if (!prefersReducedMotion()) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(() => {
+            introExit.current = null
+            resolve()
+          }, 140)
+          introExit.current = { timer, resolve }
+        })
+      }
+      if (!mounted.current) return true
       setIntroDismissed(true)
       const ok = await handleSend(text, files)
       if (!ok && belongsToCurrentSession()) {
@@ -809,6 +837,7 @@ export function AgentPage() {
           }
           onBack={handleGoHome}
           onSelectCapability={handleIntroCapability}
+          leaving={introLeaving}
         />
       ) : (
         <>

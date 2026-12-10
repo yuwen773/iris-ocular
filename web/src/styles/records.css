@@ -1223,6 +1223,27 @@ a.records__row:focus-visible {
 
 .records-table__row {
   transition: background var(--fast);
+  animation: iris-list-in var(--motion-fast) var(--ease) both;
+}
+
+.records-table__row:nth-child(2),
+.records-card:nth-child(2) {
+  animation-delay: 10ms;
+}
+
+.records-table__row:nth-child(3),
+.records-card:nth-child(3) {
+  animation-delay: 18ms;
+}
+
+.records-table__row:nth-child(4),
+.records-card:nth-child(4) {
+  animation-delay: 26ms;
+}
+
+.records-table__row:nth-child(5),
+.records-card:nth-child(5) {
+  animation-delay: 34ms;
 }
 
 .records-table__row:hover {
@@ -1347,6 +1368,7 @@ a.records__row:focus-visible {
   height: 100%;
   border-radius: inherit;
   background: var(--brand-primary);
+  transition: width var(--base);
 }
 
 .records-reading .risk-tag {
@@ -1461,6 +1483,7 @@ a.records__row:focus-visible {
   border-radius: var(--radius-panel-sm);
   background: var(--brand-surface);
   box-shadow: var(--brand-shadow);
+  animation: iris-list-in var(--motion-fast) var(--ease) both;
 }
 
 .records-card__main {
@@ -2794,6 +2817,7 @@ a.records__row:focus-visible {
   position: fixed;
   top: 50%;
   left: 50%;
+  z-index: 85;
   display: grid;
   width: min(960px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);

@@ -1,55 +1,160 @@
-import "@/styles/records.css"
+import "@/styles/profile.css"
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react"
-import { ArrowRight, ArrowUpRight } from "lucide-react"
-import { useNavigate, Link } from "react-router-dom"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react"
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Camera,
+  Check,
+  ChevronRight,
+  CircleUserRound,
+  Database,
+  LogOut,
+  MessageSquareText,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  UserRound,
+} from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { describeError, listMyDiagnoses, updateProfile, uploadAvatar } from "@/lib/api"
-import { highRiskCell, loadServerStats, resolveScopedStats, statsLabels } from "@/lib/records"
+import { Button, Input } from "glisse"
+
+import { DisclaimerBar } from "@/components/DisclaimerBar"
+import { EmptyFrame } from "@/components/EmptyFrame"
+import { RiskTag } from "@/components/RiskTag"
+import { useFault } from "@/components/fault"
+import { SegmentedKeyboard } from "@/components/ui/segmented"
+import { useTheme } from "@/components/theme-provider"
+import {
+  describeError,
+  listMyDiagnoses,
+  updateProfile,
+  uploadAvatar,
+} from "@/lib/api"
 import {
   confidencePercent,
   formatTimestamp,
-  summaryProbabilityReading,
   severityLabel,
   severityRisk,
+  summaryProbabilityReading,
 } from "@/lib/domain"
-import { queryKeys } from "@/lib/queryKeys"
 import { faultFromError, infoFault, validationFault } from "@/lib/faults"
+import { queryKeys } from "@/lib/queryKeys"
+import {
+  highRiskCell,
+  loadServerStats,
+  resolveScopedStats,
+} from "@/lib/records"
+import { useSession } from "@/lib/session"
 import {
   ACCEPTED_PICTURE_TYPES,
   UPLOAD_LIMIT_HINT,
   exceedsUploadLimit,
   uploadLimitError,
 } from "@/lib/uploadLimits"
-import { useFault } from "@/components/fault"
-import { useSession } from "@/lib/session"
-import { EmptyFrame } from "@/components/EmptyFrame"
-import { RiskTag } from "@/components/RiskTag"
-import { SectionHead } from "@/components/SectionHead"
-import { DisclaimerBar } from "@/components/DisclaimerBar"
 
 const ROLE_LABEL: Record<string, string> = {
   admin: "管理员",
+  doctor: "医生账号",
   user: "注册用户",
 }
 
-/** 服务端聚合未上线时，本页统计取自最近这一页记录。 */
 const PROFILE_SAMPLE = 10
 
+const THEME_OPTIONS = [
+  { value: "light", label: <><Sun size={14} strokeWidth={1.8} aria-hidden="true" />浅色</> },
+  { value: "dark", label: <><Moon size={14} strokeWidth={1.8} aria-hidden="true" />深色</> },
+  { value: "system", label: <><Monitor size={14} strokeWidth={1.8} aria-hidden="true" />跟随系统</> },
+]
+
+function SectionTitle({
+  icon,
+  title,
+  sub,
+}: {
+  icon: ReactNode
+  title: string
+  sub: string
+}) {
+  return (
+    <div className="profile-section__head">
+      <span className="profile-section__icon" aria-hidden="true">
+        {icon}
+      </span>
+      <div>
+        <h2>{title}</h2>
+        <p>{sub}</p>
+      </div>
+    </div>
+  )
+}
+
 export function ProfilePage() {
-  const { user, status, scope, refresh } = useSession()
+  const { user, status, scope, refresh, signOut } = useSession()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { push } = useFault()
-  /** 只有确认登录了才发个人请求。 */
+  const { theme, setTheme } = useTheme()
   const authed = status === "authed"
 
+  const [activeSection, setActiveSection] = useState("account")
+  const sectionLock = useRef(0)
+  const selectSection = (id: string) => {
+    setActiveSection(id)
+    // 锚点滚动到最后一屏时目标不一定能贴顶；以点击意图为准，短暂锁住滚动推断。
+    sectionLock.current = Date.now() + 900
+  }
+  useEffect(() => {
+    if (!authed) return
+    const sections = ["account", "security", "preferences", "privacy"]
+      .map((id) => document.getElementById(id))
+      .filter((element): element is HTMLElement => element !== null)
+    if (sections.length === 0) return
+
+    let frame = 0
+    const update = () => {
+      frame = 0
+      if (Date.now() < sectionLock.current) return
+      const line = window.innerHeight * 0.3
+      let current = sections[0]?.id
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= line) current = section.id
+      }
+      if (current) setActiveSection(current)
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener("scroll", schedule, { passive: true })
+    window.addEventListener("resize", schedule, { passive: true })
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      window.removeEventListener("scroll", schedule)
+      window.removeEventListener("resize", schedule)
+    }
+  }, [authed])
+
   const name = user?.userName || user?.userAccount || "账号"
+  const roleLabel = user?.userRole
+    ? (ROLE_LABEL[user.userRole] ?? user.userRole)
+    : "—"
 
-  /* ── 判读统计（服务端全量优先，未上线时取最近一页） ───── */
-  const queryClient = useQueryClient()
-
-  // 与判读记录页第 1 页同键：两页共享同一份列表缓存（同一账号 scope 内）。
-  const sampleKey = queryKeys.records.mine(scope, { current: 1, pageSize: PROFILE_SAMPLE })
+  const sampleKey = queryKeys.records.mine(scope, {
+    current: 1,
+    pageSize: PROFILE_SAMPLE,
+  })
   const sampleQuery = useQuery({
     queryKey: sampleKey,
     queryFn: ({ signal }) =>
@@ -58,20 +163,18 @@ export function ProfilePage() {
   })
   const sample = sampleQuery.data
 
-  // 服务端聚合与样本列表并行发出；不可用时在渲染期回退到本页样本。
-  // 统计是账号级的，查询键不带页码：与记录页共享同一份缓存，翻页不会重复请求。
   const statsQuery = useQuery({
     queryKey: queryKeys.records.stats(scope),
     queryFn: ({ signal }) => loadServerStats(signal),
     enabled: authed && !!user,
   })
 
-  /* ── 资料编辑 ─────────────────────────────────────────── */
   const [nameDraft, setNameDraft] = useState("")
   const [profileDraft, setProfileDraft] = useState("")
+  const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
 
-  // 会话加载完成/变化后把草稿对齐到服务端值（只在用户变化时对齐一次）。
   const alignedRef = useRef<string | null>(null)
   useEffect(() => {
     if (!user) return
@@ -100,6 +203,7 @@ export function ProfilePage() {
       await refresh()
       void queryClient.invalidateQueries({ queryKey: ["records"] })
       push(infoFault("资料已更新"))
+      setEditing(false)
     } catch (cause) {
       push(faultFromError(cause, { intent: "generic" }))
     } finally {
@@ -107,7 +211,6 @@ export function ProfilePage() {
     }
   }
 
-  /* ── 头像上传 ─────────────────────────────────────────── */
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [uploading, setUploading] = useState(false)
 
@@ -116,12 +219,14 @@ export function ProfilePage() {
     event.target.value = ""
     if (!file) return
 
-    if (!ACCEPTED_PICTURE_TYPES.includes(file.type as (typeof ACCEPTED_PICTURE_TYPES)[number])) {
+    if (
+      !ACCEPTED_PICTURE_TYPES.includes(
+        file.type as (typeof ACCEPTED_PICTURE_TYPES)[number]
+      )
+    ) {
       push(validationFault("头像只支持 JPG、PNG 或 WebP"))
       return
     }
-    // 服务端头像上传走 FileManager.validPicture，硬上限与判读影像同一处；
-    // 前端原先写 10 MB，选了 3 MB 的图只会被服务端拒掉。
     if (exceedsUploadLimit(file.size)) {
       push(validationFault(uploadLimitError("图片")))
       return
@@ -140,41 +245,51 @@ export function ProfilePage() {
     }
   }
 
-  // 统计读不出来不拦着资料编辑：服务端聚合不可用时退回本页汇总，口径标 page。
-  // 列表读失败才叫 sampleFault——它同时决定「最近判读」那块的错误态。
+  async function handleSignOut() {
+    setSigningOut(true)
+    try {
+      await signOut()
+      navigate("/", { replace: true })
+    } catch (cause) {
+      push(faultFromError(cause, { intent: "generic" }))
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
   const sampleFault = sampleQuery.error ? describeError(sampleQuery.error) : null
   const statsLoading = sampleQuery.isPending || statsQuery.isPending
   const serverStats = statsQuery.data ?? null
-  // 聚合与列表并行发出，合成放在渲染期：聚合拿不到就取本页样本。
-  // 直接把 0 当读数是不行的——「没判读过」和「读不出来」是两回事。
-  const scoped = resolveScopedStats(serverStats, sample?.records ?? [], sample?.total ?? 0)
+  const scoped = resolveScopedStats(
+    serverStats,
+    sample?.records ?? [],
+    sample?.total ?? 0
+  )
   const stats = scoped.stats
-  const labels = statsLabels(scoped.scope)
-  // 两个来源都没有读数时显示「—」，不显示 0。
+  const pageScope = scoped.scope === "page"
   const hasStats = serverStats !== null || sample !== undefined
-  // 最近判读：与判读记录页同一份列表数据（第一页），按时间倒序取前三条。
+  const risk = highRiskCell(stats, scoped.scope, `近 ${PROFILE_SAMPLE} 条`)
+
   const recent = useMemo(() => {
     const list = [...(sample?.records ?? [])]
-    list.sort((a, b) => (b.createTime ?? "").localeCompare(a.createTime ?? ""))
+    list.sort((a, b) =>
+      (b.createTime ?? "").localeCompare(a.createTime ?? "")
+    )
     return list.slice(0, 3)
   }, [sample])
-  // 高风险读数与记录页同一口径：没有分级数据时显示「未评估」，不显示 0。
-  const risk = highRiskCell(stats, scoped.scope, `近 ${PROFILE_SAMPLE} 条`)
-  // 角色文案是一次字典查找，不需要 memo；手写依赖反而与编译器推断不一致。
-  const roleLabel = user?.userRole ? (ROLE_LABEL[user.userRole] ?? user.userRole) : "—"
 
   if (!user) {
-    // 会话还在探测时保持沉默，确认匿名后送登录页（带回跳）。
     return (
-      <div className="is-field is-brand-page">
-        <main id="main-content" tabIndex={-1} className="wrap records">
-          <SectionHead code="05" kicker="个人中心" en="ACCOUNT · PROFILE" />
-          <div className="records__empty">
+      <div className="is-field is-brand-page profile-page">
+        <main id="main-content" tabIndex={-1} className="wrap profile-page__main">
+          <div className="profile-empty">
             <EmptyFrame label="未登录" />
-            <p className="records__empty-title">登录后才能查看个人中心</p>
-            <p className="records__empty-body">资料与判读统计都跟着账号走。</p>
+            <p className="profile-empty__title">登录后才能查看个人中心</p>
+            <p className="profile-empty__body">
+              资料与判读统计都跟着账号走。
+            </p>
             <Link className="btn" to="/login?redirect=%2Fprofile">
-              去登录 <ArrowUpRight className="btn__key" size={13} strokeWidth={2} aria-hidden="true" />
+              去登录 <ArrowUpRight size={13} strokeWidth={2} aria-hidden="true" />
             </Link>
           </div>
         </main>
@@ -184,203 +299,501 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="is-field is-brand-page">
+    <div className="is-field is-brand-page profile-page">
+      <main id="main-content" tabIndex={-1} className="wrap profile-page__main">
+        <header className="profile-hero">
+          <p className="profile-hero__eyebrow">ACCOUNT CENTER</p>
+          <div className="profile-hero__row">
+            <div>
+              <h1>个人中心</h1>
+              <p>管理个人资料、登录会话与界面偏好。</p>
+            </div>
+            <span className="profile-hero__status">
+              <Check size={13} strokeWidth={2.2} aria-hidden="true" />
+              当前会话已登录
+            </span>
+          </div>
+        </header>
 
-      <main id="main-content" tabIndex={-1} className="wrap records">
-        <SectionHead code="05" kicker="个人中心" en="ACCOUNT · PROFILE" />
-
-        <div className="records__intro">
-          <h1 className="records__title">个人中心</h1>
-          <p className="lead">Account · 账号。资料可改，头像可传，判读统计会从你的判读记录里实时汇总。</p>
-        </div>
-
-        {/* 身份先于数字：头像、称呼与账号属性是第一视觉；
-            判读统计降成一行摘要，口径仍随数据来源标注（不是全量就写清楚）。 */}
-        <section className="profile__identity" aria-label="账号身份">
-          <span className="profile__avatar profile__avatar--lg" aria-hidden="true">
-            {user.userAvatar ? (
-              <img src={user.userAvatar} alt="" />
-            ) : (
-              <span className="profile__avatar-fallback">{name.slice(0, 1)}</span>
-            )}
-          </span>
-
-          <div className="profile__identity-main">
-            <h2 className="profile__name">{name}</h2>
-            <p className="profile__identity-meta">
-              {roleLabel}
-              {user.createTime ? ` · 注册于 ${user.createTime.slice(0, 10)}` : ""}
-            </p>
-            <div className="profile__avatar-actions">
-              <button
-                type="button"
-                className="btn btn--sm"
-                disabled={uploading}
-                onClick={() => fileRef.current?.click()}
+        <div className="profile-shell">
+          <aside className="profile-nav" aria-label="个人中心分区">
+            <div className="profile-nav__brand">
+              <span aria-hidden="true">
+                <CircleUserRound size={19} strokeWidth={1.7} />
+              </span>
+              个人中心
+            </div>
+            <nav>
+              <a
+                href="#account"
+                className={`profile-nav__link${activeSection === "account" ? " is-current" : ""}`}
+                aria-current={activeSection === "account" ? "location" : undefined}
+                onClick={() => selectSection("account")}
               >
-                {uploading ? "上传中…" : "更换头像"}
-                <span className="btn__key">↥</span>
-              </button>
-              <p className="profile__avatar-hint">
-                支持 JPG / PNG / WebP，{UPLOAD_LIMIT_HINT}（服务端单张上限）。上传后立即生效，全站可见。
-              </p>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={(event) => void onAvatarChange(event)}
-              />
-            </div>
-          </div>
+                <UserRound size={16} strokeWidth={1.8} aria-hidden="true" />
+                账号与资料
+                <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+              </a>
+              <a
+                href="#security"
+                className={`profile-nav__link${activeSection === "security" ? " is-current" : ""}`}
+                aria-current={activeSection === "security" ? "location" : undefined}
+                onClick={() => selectSection("security")}
+              >
+                <ShieldCheck size={16} strokeWidth={1.8} aria-hidden="true" />
+                安全与登录
+                <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+              </a>
+              <a
+                href="#preferences"
+                className={`profile-nav__link${activeSection === "preferences" ? " is-current" : ""}`}
+                aria-current={activeSection === "preferences" ? "location" : undefined}
+                onClick={() => selectSection("preferences")}
+              >
+                <SlidersHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
+                偏好设置
+                <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+              </a>
+              <a
+                href="#privacy"
+                className={`profile-nav__link${activeSection === "privacy" ? " is-current" : ""}`}
+                aria-current={activeSection === "privacy" ? "location" : undefined}
+                onClick={() => selectSection("privacy")}
+              >
+                <Database size={16} strokeWidth={1.8} aria-hidden="true" />
+                隐私与数据
+                <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+              </a>
+            </nav>
+            <Link className="profile-nav__back" to="/">
+              <ArrowRight size={14} strokeWidth={1.8} aria-hidden="true" />
+              返回首页
+            </Link>
+          </aside>
 
-          {/* 统计摘要靠右：身份在左、数字在右，宽屏上不吊着一大片空白。 */}
-          <div className="profile__identity-stats">
-            <p className="profile__identity-stats-line num">
-              {statsLoading
-                ? "判读统计读取中…"
-                : hasStats
-                  ? `${labels.total} ${stats.total} · ${risk.label} ${risk.value}`
-                  : "判读统计暂不可用"}
-            </p>
-            {!statsLoading && risk.note ? (
-              <p className="profile__identity-note">{risk.note}</p>
-            ) : null}
-            {!statsLoading && serverStats === null && hasStats ? (
-              <p className="profile__identity-note">
-                服务端聚合暂不可用，这里的数字取自最近 {PROFILE_SAMPLE} 条记录，不是全量。
-              </p>
-            ) : null}
-          </div>
-        </section>
-
-        <div className="profile__grid">
-          <div className="profile__side">
-          {/* ── 最近判读（真实数据，同一页记录的前几条） ─── */}
-          <section className="profile__card profile__card--recent">
-            <div className="profile__card-head">
-              <span className="profile__card-title">最近判读 · RECENT</span>
-            </div>
-
-            {/* 错误 > 空 > 加载（DESIGN.md §3.11）：列表读失败就说读失败，
-                不能在故障之上盖一层「还没有判读记录」——那会把读不到
-                说成名下没有，误导的正是「有没有判过」这种判断。 */}
-            {sampleFault && recent.length === 0 ? (
-              <p className="profile__recent-empty">
-                判读记录这会儿没读出来，稍后再来，或去
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    void sampleQuery.refetch()
-                    void statsQuery.refetch()
-                  }}
-                >
-                  重试
-                </button>
-                。
-              </p>
-            ) : recent.length === 0 ? (
-              <p className="profile__recent-empty">
-                {sampleQuery.isPending ? "读取中…" : "还没有判读记录。"}
-              </p>
-            ) : (
-              <ul className="profile__recent">
-                {recent.map((item) => {
-                  // 未标定时不叫置信度（与 RecordsPage 同一条读数口径）
-                  const reading = summaryProbabilityReading(item)
-                  return (
-                  <li key={item.id} className="profile__recent-item">
-                    <Link className="profile__recent-link" to={`/records/${item.id}`}>
-                      <span className="profile__recent-name">
-                        {item.aiRejected ? "AI 拒识" : item.result || "未给出判读结果"}
-                      </span>
-                      <span className="profile__recent-meta">
-                        <span className="num">{formatTimestamp(item.createTime)}</span>
-                        {!item.aiRejected ? (
-                          <>
-                            <span className="profile__recent-conf">
-                              <span className="readout__label">{reading.label}</span>
-                              <span className="num">{confidencePercent(reading.value)}</span>
-                            </span>
-                            <RiskTag risk={severityRisk(item.severity ?? undefined)}>
-                              {severityLabel(item.severity ?? undefined)}
-                            </RiskTag>
-                          </>
-                        ) : null}
-                      </span>
-                    </Link>
-                  </li>
-                  )
-                })}
-              </ul>
-            )}
-
-            <div className="profile__ledger-link">
-              <button type="button" className="link" data-cursor onClick={() => navigate("/records")}>
-                查看全部判读记录
-                <ArrowRight className="link__mark" size={14} strokeWidth={2} aria-hidden="true" />
-              </button>
-            </div>
-          </section>
-          </div>
-
-          {/* ── 资料编辑 ───────────────────────────────── */}
-          <section className="profile__card">
-            <div className="profile__card-head">
-              <span className="profile__card-title">资料 · PROFILE</span>
-            </div>
-
-            <form className="profile__form" onSubmit={(event) => void saveProfile(event)}>
-              <label className="profile__field">
-                <span className="profile__label">昵称</span>
-                <input
-                  className="profile__input"
-                  value={nameDraft}
-                  maxLength={30}
-                  onChange={(event) => setNameDraft(event.target.value)}
-                  placeholder="怎么称呼你"
-                />
-              </label>
-
-              <label className="profile__field">
-                <span className="profile__label">简介</span>
-                <textarea
-                  className="profile__input profile__input--area"
-                  value={profileDraft}
-                  maxLength={200}
-                  rows={3}
-                  onChange={(event) => setProfileDraft(event.target.value)}
-                  placeholder="一句话介绍（选填）"
-                />
-              </label>
-
-              <label className="profile__field">
-                <span className="profile__label">账号</span>
-                <input className="profile__input" value={user.userAccount ?? ""} disabled readOnly />
-              </label>
-
-              <div className="profile__form-foot">
-                <button className="btn" type="submit" disabled={saving}>
-                  {saving ? "保存中…" : "保存资料"}
-                  <span className="btn__key">↵</span>
-                </button>
-                <span className="profile__form-note">账号与角色不可自行修改。</span>
+          <div className="profile-content">
+            <section id="account" className="profile-section profile-account">
+              <div className="profile-identity">
+                <span className="profile__avatar profile__avatar--lg" aria-hidden="true">
+                  {user.userAvatar ? (
+                    <img key={user.userAvatar} src={user.userAvatar} alt="" />
+                  ) : (
+                    <span className="profile__avatar-fallback">
+                      {name.slice(0, 1)}
+                    </span>
+                  )}
+                </span>
+                <div className="profile-identity__copy">
+                  <div className="profile-identity__name-row">
+                    <h2>{name}</h2>
+                    <span className="profile-role">{roleLabel}</span>
+                  </div>
+                  <p className="profile-identity__profile">
+                    {user.userProfile || "还没有填写简介。"}
+                  </p>
+                  <div className="profile-identity__meta">
+                    <span className="num">{user.userAccount}</span>
+                    {user.createTime ? (
+                      <>
+                        <i aria-hidden="true" />
+                        <span className="num">
+                          注册于 {formatTimestamp(user.createTime)}
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="profile-identity__actions">
+                  <Button
+                    type="button"
+                    variant="glass"
+                    size="lg"
+                    icon={<Camera size={15} strokeWidth={1.8} aria-hidden="true" />}
+                    disabled={uploading}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    {uploading ? "上传中…" : "更换头像"}
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={(event) => void onAvatarChange(event)}
+                  />
+                  <Button
+                    type="button"
+                    variant="filled"
+                    size="lg"
+                    onClick={() => setEditing((value) => !value)}
+                  >
+                    {editing ? "收起编辑" : "编辑资料"}
+                  </Button>
+                </div>
               </div>
-            </form>
-          </section>
-        </div>
 
-        {/* 意见反馈入口：放个人中心而不是顶栏——顶栏只放跨产品的目的地，
-            反馈是跟着账号走的个人事项。 */}
-        <div className="profile__ledger-link">
-          <Link className="link" to="/feedback">
-            我的反馈 · 意见与处理进度
-            <ArrowRight className="link__mark" size={14} strokeWidth={2} aria-hidden="true" />
-          </Link>
+              <p className="profile-avatar-hint">
+                头像支持 JPG / PNG / WebP，{UPLOAD_LIMIT_HINT}。上传后立即生效，全站可见。
+              </p>
+
+              <div className="profile-account__facts">
+                <div>
+                  <span>账号</span>
+                  <strong className="num">{user.userAccount ?? "—"}</strong>
+                </div>
+                <div>
+                  <span>账号角色</span>
+                  <strong>{roleLabel}</strong>
+                </div>
+                <div>
+                  <span>注册时间</span>
+                  <strong className="num">
+                    {user.createTime ? formatTimestamp(user.createTime) : "—"}
+                  </strong>
+                </div>
+                <div>
+                  <span>判读概览</span>
+                  <strong className="profile__identity-stats">
+                    {statsLoading
+                      ? "读取中…"
+                      : hasStats
+                        ? `${stats.total} 条记录 · ${risk.label} ${risk.value}`
+                        : "暂不可用"}
+                  </strong>
+                </div>
+              </div>
+              {!statsLoading && risk.note ? (
+                <p className="profile-identity__note">{risk.note}</p>
+              ) : null}
+              {!statsLoading && serverStats === null && hasStats ? (
+                <p className="profile-identity__note">
+                  服务端聚合暂不可用：全部记录仍取服务端总数，高风险与待复核只统计最近{" "}
+                  {PROFILE_SAMPLE} 条。
+                </p>
+              ) : null}
+
+              {editing ? (
+                <form className="profile-form" onSubmit={(event) => void saveProfile(event)}>
+                  <div className="profile-form__grid">
+                    <label className="profile-field">
+                      <span>昵称</span>
+                      <Input
+                        value={nameDraft}
+                        onValueChange={setNameDraft}
+                        maxLength={30}
+                        placeholder="怎么称呼你"
+                        size="lg"
+                        aria-label="昵称"
+                      />
+                    </label>
+                    <label className="profile-field">
+                      <span>简介</span>
+                      <textarea
+                        className="profile-input profile-input--area"
+                        value={profileDraft}
+                        maxLength={200}
+                        rows={3}
+                        onChange={(event) => setProfileDraft(event.target.value)}
+                        placeholder="一句话介绍（选填）"
+                        aria-label="简介"
+                      />
+                    </label>
+                  </div>
+                  <div className="profile-form__foot">
+                    <Button type="submit" variant="filled" size="lg" loading={saving}>
+                      保存资料
+                    </Button>
+                    <button
+                      type="button"
+                      className="profile-text-button"
+                      onClick={() => {
+                        setEditing(false)
+                        setNameDraft(user.userName ?? "")
+                        setProfileDraft(user.userProfile ?? "")
+                      }}
+                    >
+                      取消
+                    </button>
+                    <span>账号与角色不可自行修改。</span>
+                  </div>
+                </form>
+              ) : null}
+            </section>
+
+            <div className="profile-columns">
+              <div className="profile-column">
+                <section id="security" className="profile-section">
+                  <SectionTitle
+                    icon={<ShieldCheck size={18} strokeWidth={1.8} />}
+                    title="安全与登录"
+                    sub="保障账号安全，管理当前会话。"
+                  />
+                  <div className="profile-list">
+                    <div className="profile-list__row">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <ShieldCheck size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>当前登录会话</strong>
+                        <span className="num">{user.userAccount}</span>
+                      </div>
+                      <span className="profile-chip profile-chip--ok">
+                        <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+                        已登录
+                      </span>
+                    </div>
+                    <div className="profile-list__row">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <LogOut size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>退出登录</strong>
+                        <span>退出后当前浏览器需要重新验证身份。</span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="md"
+                        loading={signingOut}
+                        onClick={() => void handleSignOut()}
+                      >
+                        退出
+                      </Button>
+                    </div>
+                    <div className="profile-list__row is-muted">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <ShieldCheck size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>修改密码</strong>
+                        <span>当前版本没有开放自助改密接口。</span>
+                      </div>
+                      <span className="profile-chip">暂未开放</span>
+                    </div>
+                    <div className="profile-list__row is-muted">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <ShieldCheck size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>登录设备与两步验证</strong>
+                        <span>需要服务端会话管理与二次验证能力。</span>
+                      </div>
+                      <span className="profile-chip">暂未开放</span>
+                    </div>
+                  </div>
+                </section>
+
+                <section id="preferences" className="profile-section">
+                  <SectionTitle
+                    icon={<SlidersHorizontal size={18} strokeWidth={1.8} />}
+                    title="偏好设置"
+                    sub="自定义使用体验。"
+                  />
+                  <div className="profile-preference">
+                    <div className="profile-preference__row">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <Monitor size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>界面主题</strong>
+                        <span>浅色、深色或跟随系统。</span>
+                      </div>
+                      <div className="profile-theme">
+                        <SegmentedKeyboard
+                          fill
+                          className="profile-theme__control"
+                          items={THEME_OPTIONS}
+                          value={theme}
+                          onValueChange={(value) =>
+                            setTheme(value as "light" | "dark" | "system")
+                          }
+                          size="lg"
+                          aria-label="界面主题"
+                        />
+                      </div>
+                    </div>
+                    <div className="profile-preference__row">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <Monitor size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>减少动态效果</strong>
+                        <span>跟随系统设置，应用不单独覆盖。</span>
+                      </div>
+                      <span className="profile-chip">跟随系统</span>
+                    </div>
+                    <div className="profile-preference__row">
+                      <span className="profile-list__icon" aria-hidden="true">
+                        <UserRound size={17} strokeWidth={1.7} />
+                      </span>
+                      <div>
+                        <strong>界面语言</strong>
+                        <span>当前仅提供简体中文界面。</span>
+                      </div>
+                      <span className="profile-chip">简体中文</span>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <aside className="profile-side">
+                <section className="profile-section profile-summary">
+                  <SectionTitle
+                    icon={<Database size={18} strokeWidth={1.8} />}
+                    title="判读概览"
+                    sub="与判读记录页使用同一份真实数据。"
+                  />
+                  <div className="profile-summary__grid">
+                    <div>
+                      <span>全部记录</span>
+                      <strong className="num">
+                        {statsLoading ? "—" : hasStats ? stats.total : "—"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>
+                        {pageScope
+                          ? `最近 ${PROFILE_SAMPLE} 条待复核`
+                          : "待人工复核"}
+                      </span>
+                      <strong className="num">
+                        {statsLoading ? "—" : hasStats ? stats.awaitingReview : "—"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>
+                        {pageScope ? `最近 ${PROFILE_SAMPLE} 条高风险` : "高风险"}
+                      </span>
+                      <strong className="num">
+                        {statsLoading ? "—" : hasStats ? risk.value : "—"}
+                      </strong>
+                    </div>
+                  </div>
+                  <p className="profile-summary__note">
+                    {pageScope
+                      ? `全部记录为服务端总数；其余两项只统计最近 ${PROFILE_SAMPLE} 条${
+                          risk.note ? `（${risk.note}）` : ""
+                        }。`
+                      : (risk.note ?? "数字来自服务端全量聚合。")}
+                  </p>
+                </section>
+
+                <section className="profile-section profile__card--recent">
+                  <SectionTitle
+                    icon={<Database size={18} strokeWidth={1.8} />}
+                    title="最近判读"
+                    sub="按时间倒序展示最近三条。"
+                  />
+                  {sampleFault && recent.length === 0 ? (
+                    <p className="profile-recent__empty">
+                      判读记录这会儿没读出来，稍后再来，或去
+                      <button
+                        type="button"
+                        className="profile-text-button"
+                        onClick={() => {
+                          void sampleQuery.refetch()
+                          void statsQuery.refetch()
+                        }}
+                      >
+                        重试
+                      </button>
+                      。
+                    </p>
+                  ) : recent.length === 0 ? (
+                    <p className="profile-recent__empty">
+                      {sampleQuery.isPending ? "读取中…" : "还没有判读记录。"}
+                    </p>
+                  ) : (
+                    <ul className="profile__recent">
+                      {recent.map((item) => {
+                        const reading = summaryProbabilityReading(item)
+                        return (
+                          <li key={item.id} className="profile__recent-item">
+                            <Link
+                              className="profile__recent-link"
+                              to={`/records/${item.id}`}
+                            >
+                              <span className="profile__recent-name">
+                                {item.aiRejected
+                                  ? "AI 拒识"
+                                  : item.result || "未给出判读结果"}
+                              </span>
+                              <span className="profile__recent-meta">
+                                <span className="num">
+                                  {formatTimestamp(item.createTime)}
+                                </span>
+                                {!item.aiRejected ? (
+                                  <>
+                                    <span className="profile__recent-conf">
+                                      <span className="readout__label">
+                                        {reading.label}
+                                      </span>
+                                      <span className="num">
+                                        {confidencePercent(reading.value)}
+                                      </span>
+                                    </span>
+                                    <RiskTag
+                                      risk={severityRisk(
+                                        item.severity ?? undefined
+                                      )}
+                                    >
+                                      {severityLabel(item.severity ?? undefined)}
+                                    </RiskTag>
+                                  </>
+                                ) : null}
+                              </span>
+                              <ChevronRight
+                                className="profile__recent-arrow"
+                                size={14}
+                                strokeWidth={1.8}
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  <Link className="profile-summary__link" to="/records">
+                    查看全部判读记录
+                    <ArrowRight size={14} strokeWidth={1.8} aria-hidden="true" />
+                  </Link>
+                </section>
+
+                <section id="privacy" className="profile-section">
+                  <SectionTitle
+                    icon={<Database size={18} strokeWidth={1.8} />}
+                    title="隐私与数据"
+                    sub="管理个人数据与使用入口。"
+                  />
+                  <div className="profile-links">
+                    <Link to="/records">
+                      <Database size={16} strokeWidth={1.7} aria-hidden="true" />
+                      我的判读数据
+                      <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+                    </Link>
+                    <Link to="/feedback">
+                      <MessageSquareText size={16} strokeWidth={1.7} aria-hidden="true" />
+                      意见与处理进度
+                      <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" />
+                    </Link>
+                    <span className="is-muted">
+                      <ShieldCheck size={16} strokeWidth={1.7} aria-hidden="true" />
+                      隐私政策
+                      <span className="profile-chip">暂未开放</span>
+                    </span>
+                    <span className="is-muted">
+                      <ShieldCheck size={16} strokeWidth={1.7} aria-hidden="true" />
+                      服务条款
+                      <span className="profile-chip">暂未开放</span>
+                    </span>
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </div>
         </div>
       </main>
-
       <DisclaimerBar />
     </div>
   )
