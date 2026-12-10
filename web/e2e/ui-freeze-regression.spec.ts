@@ -67,7 +67,7 @@ function fixture(path: string, method: string): unknown {
   if (path.includes("/diagnosis/list/page/my"))
     return envelope({ records: [], total: 0, size: 10, current: 1, pages: 0 })
   if (path.includes("/diagnosis/stats/my"))
-    return envelope({ total: 0, highRisk: 0, awaitingReview: 0, lastReadAt: null })
+    return envelope({ total: 0, assessed: 0, highRisk: 0, awaitingReview: 0, lastReadAt: null })
   if (path.includes("/news/list/page/vo"))
     return envelope({ records: NEWS, total: NEWS.length, size: 9, current: 1, pages: 1 })
   if (path.includes("/agent/sessions")) return envelope([])

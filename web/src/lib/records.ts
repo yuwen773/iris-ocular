@@ -41,22 +41,28 @@ export type RecordStats = {
 /** 后端 `Severity` 里真正带临床分级的取值；`NOT_ASSESSED` 明确排除。 */
 const GRADED_SEVERITIES = new Set(["normal", "mild", "moderate", "severe"])
 
-/** reexamineStatus → 展示文案。0 未复审（历史值 1 同义）/ 2 复审中 / 3 已复审。 */
+/**
+ * reexamineStatus → 展示文案。
+ *
+ * <p>这是**患者**发起的复诊申请流程，和医生的「人工复核」是两条线：
+ * 0 未申请（历史值 1 同义）/ 2 已申请、等待处理 / 3 医生已处理。
+ * 文案不要写成「复审」，那会和管理端的复核结论混在一起。
+ */
 export function reexamineLabel(status?: number): string {
   switch (status) {
     case 2:
-      return "复审中"
+      return "已申请"
     case 3:
-      return "已复审"
+      return "已处理"
     default:
-      return "未复审"
+      return "未申请"
   }
 }
 
 /** 从一页记录里累加统计。total 用传入的 total（信封值），不数 records。 */
 export function summarizeRecords(
   records: DiagnosisManage[],
-  total: number,
+  total: number
 ): RecordStats {
   // 拒识记录的 result/confidence/severity 被后端清空；即便有残留 severity，
   // 拒识也不是一次分级结果，一律不计。
@@ -64,7 +70,7 @@ export function summarizeRecords(
     (item) =>
       !item.aiRejected &&
       typeof item.severity === "string" &&
-      GRADED_SEVERITIES.has(item.severity),
+      GRADED_SEVERITIES.has(item.severity)
   )
   const highRisk = graded.filter((item) => item.severity === "severe").length
   const awaitingReview = records.filter((item) => item.requiresReview).length
@@ -101,7 +107,7 @@ export type ScopedStats = {
 export function resolveScopedStats(
   serverStats: RecordStats | null,
   records: DiagnosisManage[],
-  total: number,
+  total: number
 ): ScopedStats {
   if (serverStats) return { stats: serverStats, scope: "all" }
   return { stats: summarizeRecords(records, total), scope: "page" }
@@ -116,7 +122,9 @@ export function resolveScopedStats(
  * （空对象、null、缺字段、类型不对）同样返回 null——空 KPI 配「高风险」
  * 这种全量标签，比报错更糟。
  */
-export async function loadServerStats(signal?: AbortSignal): Promise<RecordStats | null> {
+export async function loadServerStats(
+  signal?: AbortSignal
+): Promise<RecordStats | null> {
   try {
     const stats = await getMyStats(signal)
     return isStatsPayload(stats) ? stats : null
@@ -185,12 +193,13 @@ export type RiskCell = {
 export function highRiskCell(
   stats: RecordStats,
   scope: StatsScope,
-  pagePrefix = "本页",
+  pagePrefix = "本页"
 ): RiskCell {
   const page = scope === "page" ? pagePrefix : ""
   // 分母：page 口径用本页条数，all 口径用服务端全量。混用会得出
   // 「本页高风险 · 已分级 3/57 条」这种本页分子配全量分母的读数。
-  const denominator = scope === "page" ? (stats.pageTotal ?? stats.total) : stats.total
+  const denominator =
+    scope === "page" ? (stats.pageTotal ?? stats.total) : stats.total
   if (stats.assessed === 0) {
     return {
       label: `${page}严重度 · 未评估`,
@@ -221,7 +230,10 @@ export type ReexamineView = "receipt" | "request" | "reviewed" | null
  * 复诊区块的三态。只要记录非拒识且有复审状态就渲染——
  * 重新打开一条「复审中」的记录也必须看到回执，不能整块消失。
  */
-export function reexamineView(item: DiagnosisManage, reexamined: boolean): ReexamineView {
+export function reexamineView(
+  item: DiagnosisManage,
+  reexamined: boolean
+): ReexamineView {
   if (item.aiRejected || item.reexamineStatus == null) return null
   if (reexamined || item.reexamineStatus === 2) return "receipt"
   return item.reexamineStatus === 3 ? "reviewed" : "request"
