@@ -89,6 +89,11 @@
   font-size: 11px;
   letter-spacing: 0.04em;
   cursor: pointer;
+  transition: background var(--fast), color var(--fast), transform var(--press);
+}
+
+.admin-newsedit__device-btn:active {
+  transform: scale(0.96);
 }
 
 .admin-newsedit__device-btn[aria-pressed="true"] {
@@ -159,6 +164,7 @@
      原点是自身顶部中点——画布用 flex 居中，缩放后正好也居中。 */
   transform: scale(var(--news-preview-scale, 1));
   transform-origin: top center;
+  transition: transform var(--base);
 
   /* 设备框 = 模拟视口。宽度项按容器算（1cqi = 设备框宽度的 1%），
      高度项按声明的模拟视口高度算——vh 那一族在设备框里没有对应的量，

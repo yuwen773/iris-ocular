@@ -27,7 +27,6 @@ import { EmptyFrame } from "@/components/EmptyFrame"
 import { RiskTag } from "@/components/RiskTag"
 import { SectionHead } from "@/components/SectionHead"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 
 const ROLE_LABEL: Record<string, string> = {
   admin: "管理员",
@@ -168,7 +167,6 @@ export function ProfilePage() {
     // 会话还在探测时保持沉默，确认匿名后送登录页（带回跳）。
     return (
       <div className="is-field is-brand-page">
-        <ProductHeader scene="clinical" />
         <main id="main-content" tabIndex={-1} className="wrap records">
           <SectionHead code="05" kicker="个人中心" en="ACCOUNT · PROFILE" />
           <div className="records__empty">
@@ -187,7 +185,6 @@ export function ProfilePage() {
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="clinical" />
 
       <main id="main-content" tabIndex={-1} className="wrap records">
         <SectionHead code="05" kicker="个人中心" en="ACCOUNT · PROFILE" />

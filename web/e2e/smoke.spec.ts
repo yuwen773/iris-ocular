@@ -27,6 +27,7 @@ test.describe("验收冒烟", () => {
   )
 
   test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("iris_agent_intro_seen", "1"))
     await login(page)
   })
 

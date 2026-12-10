@@ -2,7 +2,6 @@ import { useEffect, useId, useState, type ReactElement, type ReactNode } from "r
 import { Home, RotateCw, ShieldAlert } from "lucide-react"
 import { Link } from "react-router-dom"
 
-import { ProductHeader } from "@/components/shell/ProductHeader"
 import type { Fault, FaultAction, FaultSeverity } from "@/lib/faults"
 
 /**
@@ -175,7 +174,6 @@ export function IrisEmptyState({
 export function NotFoundPage(): ReactElement {
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="brand" />
       <main id="main-content" tabIndex={-1} className="iris-notfound iris-state-enter">
         <p className="iris-notfound__code" aria-hidden="true">
           404

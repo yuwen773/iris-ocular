@@ -318,23 +318,16 @@
 .records__skeleton-row {
   height: 88px;
   border-bottom: 1px solid var(--brand-line);
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--fg) 4%, transparent) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: records-shimmer 1.6s var(--ease) infinite;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  animation: iris-pulse 1.6s var(--ease) infinite;
 }
 
-@keyframes records-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
+.records__skeleton-row:nth-child(2n) {
+  animation-delay: 140ms;
+}
+
+.records__skeleton-row:nth-child(3n) {
+  animation-delay: 260ms;
 }
 
 .records__empty {
@@ -882,6 +875,15 @@ a.records__row:focus-visible {
   text-decoration: none;
   color: inherit;
   border-radius: var(--radius-sm);
+  transition: color var(--fast), transform var(--press);
+}
+
+.profile__recent-name {
+  transition: color var(--fast);
+}
+
+.profile__recent-link:active {
+  transform: scale(0.99);
 }
 
 .profile__recent-link:hover .profile__recent-name,
@@ -898,5 +900,15 @@ a.records__row:focus-visible {
   .profile__identity {
     flex-direction: column;
     gap: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .records__skeleton-row {
+    animation: none;
+  }
+
+  .profile__recent-link:active {
+    transform: none;
   }
 }

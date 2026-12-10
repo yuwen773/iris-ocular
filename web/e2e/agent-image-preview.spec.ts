@@ -6,6 +6,8 @@ const imagePath = "/api/agent/image/view/synthetic-preview.png"
 const timestamp = "2026-11-29T10:00:00"
 
 test.beforeEach(async ({ page }) => {
+  // 本文件验证工作区里的图片预览，不重复走首次过渡页。
+  await page.addInitScript(() => localStorage.setItem("iris_agent_intro_seen", "1"))
   const apiData: Record<string, unknown> = {
     "/api/user/get/login": {
       id: "9",
@@ -38,9 +40,10 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-for (const entry of ["消息缩略图", "桌面资源面板", "窄屏资源抽屉"] as const) {
+for (const entry of ["消息缩略图", "窄屏消息缩略图", "桌面资源面板", "窄屏资源抽屉"] as const) {
   test(`${entry}的图片预览锁定焦点，关闭后还给触发按钮`, async ({ page }) => {
-    const compact = entry === "窄屏资源抽屉"
+    const compact = entry.startsWith("窄屏")
+    const fromMessage = entry.endsWith("消息缩略图")
     await page.setViewportSize({ width: compact ? 390 : 1440, height: 900 })
     await page.emulateMedia({ colorScheme: compact ? "dark" : "light" })
     await page.goto("/agent")
@@ -49,14 +52,25 @@ for (const entry of ["消息缩略图", "桌面资源面板", "窄屏资源抽�
     }
     await page.getByRole("button", { name: new RegExp(`^${sessionTitle}`) }).click()
 
+    const inlinePreview = page.getByRole("button", { name: "查看图片", exact: true })
+    await expect(inlinePreview).toBeVisible()
     const resourceToggle = page.getByRole("button", { name: "资源面板", exact: true })
-    if (entry !== "消息缩略图") {
+    if (
+      !fromMessage &&
+      (await resourceToggle.getAttribute("aria-expanded")) !== "true"
+    ) {
       await resourceToggle.press("Enter")
     }
-    const trigger = entry === "消息缩略图"
-      ? page.getByRole("button", { name: "查看图片", exact: true })
-      : page.getByRole("complementary", { name: "会话资源" })
-        .getByRole("button", { name: "上传的影像" })
+    if (compact && fromMessage) await expect(resourceToggle).toHaveAttribute("aria-expanded", "false")
+    const resources = page.getByRole("complementary", { name: "会话资源" })
+    if (!fromMessage) {
+      const images = resources.locator("details").filter({ hasText: "会话影像" })
+      await expect(images.locator("summary")).toBeVisible()
+      if (await images.getAttribute("open") === null) await images.locator("summary").click()
+    }
+    const trigger = fromMessage
+      ? inlinePreview
+      : resources.getByRole("button", { name: "上传的影像" })
     await trigger.press("Enter")
 
     const preview = page.getByRole("dialog", { name: "图片预览" })

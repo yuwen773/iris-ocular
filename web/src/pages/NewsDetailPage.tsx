@@ -11,7 +11,6 @@ import { useRevealScan } from "@/lib/useInView"
 import { IrisRefreshNotice, IrisSectionError } from "@/components/system/IrisSectionState"
 import { SectionHead } from "@/components/SectionHead"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 import { NewsArticleView } from "@/components/news/NewsArticleView"
 import { NewsCard } from "@/components/news/NewsCard"
 
@@ -52,7 +51,6 @@ export function NewsDetailPage() {
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="editorial" />
 
       <main id="main-content" tabIndex={-1} className="wrap news-detail">
         <Link className="news-detail__back" to="/news" data-cursor>

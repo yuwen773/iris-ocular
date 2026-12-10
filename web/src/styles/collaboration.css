@@ -15,9 +15,9 @@
 .collab-page-heading .collab-eyebrow { font: 650 12px var(--font-brand); letter-spacing: .02em; margin-bottom: 6px; }
 .collab-page-heading h1 { font: 700 clamp(24px, 2.35vw, 34px)/1.24 var(--font-brand); letter-spacing: -.035em; margin: 0; }
 .collab-page-actions { display: flex; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
-.collab-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--hr-strong); border-radius: var(--radius-md); padding: 11px 15px; color: var(--fg); background: var(--brand-glass-strong); font: 500 13px/1.5 var(--font-sans); cursor: pointer; min-height: 44px; min-width: 44px; text-decoration: none; }
-.collab-button { border-color: var(--brand-muted); }
+.collab-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--brand-muted); border-radius: var(--radius-md); padding: 11px 15px; color: var(--fg); background: var(--brand-glass-strong); font: 500 13px/1.5 var(--font-sans); cursor: pointer; min-height: 44px; min-width: 44px; text-decoration: none; transition: border-color var(--fast), background var(--fast), color var(--fast), transform var(--press); }
 .collab-button:hover { border-color: var(--brand-primary); }
+.collab-button:active:not(:disabled) { transform: scale(0.97); }
 .collab-button:disabled { opacity: .6; cursor: not-allowed; }
 .collab-button--primary { background: var(--brand-primary); color: var(--brand-primary-fg); border-color: var(--brand-primary); }
 .collab-text-button { display: inline-flex; align-items: center; font: 500 13px var(--font-sans); color: var(--brand-primary); padding: 10px 0; cursor: pointer; background: none; border: 0; min-height: 44px; min-width: 44px; text-underline-offset: 4px; }

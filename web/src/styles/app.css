@@ -336,38 +336,6 @@ a:hover .wordmark__iris {
 }
 
 
-/* ── 主题切换：一枚半满的读数环，亮暗各占一半 ── */
-
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  border: 1px solid var(--line-strong);
-  background: none;
-  color: var(--fg-2);
-  cursor: pointer;
-  transition: border-color var(--fast), color var(--fast);
-}
-
-.theme-toggle:hover {
-  border-color: var(--fg);
-  color: var(--fg);
-}
-
-.theme-toggle svg {
-  width: 15px;
-  height: 15px;
-  display: block;
-  transition: transform var(--base);
-}
-
-.theme-toggle:hover svg {
-  transform: rotate(180deg);
-}
-
 /* ── 账号控件：登录时是一个描边按钮，登录后是一张 Iris 玻璃账号卡 ── */
 
 .acct {
@@ -520,6 +488,10 @@ a.acct__trigger--anon:hover {
   transition: opacity var(--fast), transform var(--fast);
 }
 
+.acct__menu[data-ending-style] {
+  transition: opacity var(--exit), transform var(--exit);
+}
+
 /* 玻璃的内侧高光：上沿一层很淡的镜面反射，和下沿的投影一起把卡片抬起来。 */
 .acct__menu::before {
   content: "";
@@ -533,6 +505,14 @@ a.acct__trigger--anon:hover {
 @supports not (backdrop-filter: blur(1px)) {
   .acct__menu {
     background: var(--brand-glass-fallback);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .acct__menu {
+    background: var(--brand-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
 
@@ -672,9 +652,25 @@ a.acct__trigger--anon:hover {
 
 .burger__bars > span {
   display: block;
-  height: 1px;
+  height: 1.5px;
+  border-radius: var(--radius-pill);
   background: currentColor;
   color: var(--fg);
+  transform-origin: center;
+  transition: transform var(--base);
+}
+
+.burger[aria-expanded="true"] .burger__bars > span:first-child {
+  transform: translateY(3.25px) rotate(45deg);
+}
+
+.burger[aria-expanded="true"] .burger__bars > span:last-child {
+  transform: translateY(-3.25px) rotate(-45deg);
+}
+
+.burger:active:not(:disabled) {
+  transform: scale(0.95);
+  transition: transform var(--press);
 }
 
 /* 路由分包占位：固定最小高度防 CLS，不画 shimmer。 */
@@ -700,13 +696,10 @@ a.acct__trigger--anon:hover {
   background: rgba(20, 23, 26, 0.34);
   opacity: 0;
   visibility: hidden;
-  transition: opacity var(--base), visibility 0s linear var(--base);
+  transition: opacity var(--exit), visibility 0s linear var(--motion-fast);
 }
 
-/* MobileNav 常驻遮罩用 data-open="true|false" 切换；
-   Base UI 的 Backdrop 只在打开时挂载，data-open 为空串。
-   两种写法都要命中，所以按「存在且不为 false」判断。 */
-.scrim[data-open]:not([data-open="false"]) {
+.scrim[data-open] {
   opacity: 1;
   visibility: visible;
   transition: opacity var(--base);
@@ -730,15 +723,16 @@ a.acct__trigger--anon:hover {
   overflow-y: auto;
   background: var(--field);
   border-right: 1px solid var(--line-strong);
-  transform: translateX(-100%);
-  visibility: hidden;
-  transition: transform var(--base), visibility 0s linear var(--base);
+  transition: transform var(--base);
 }
 
-.drawer[data-open="true"] {
-  transform: none;
-  visibility: visible;
-  transition: transform var(--base);
+.drawer[data-starting-style],
+.drawer[data-ending-style] {
+  transform: translateX(-100%);
+}
+
+.drawer[data-ending-style] {
+  transition: transform var(--exit);
 }
 
 .drawer__head {
@@ -764,6 +758,16 @@ a.acct__trigger--anon:hover {
   color: var(--fg-2);
   line-height: 1;
   cursor: pointer;
+  transition: color var(--fast), background var(--fast), transform var(--press);
+}
+
+.drawer__close:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.drawer__close:active {
+  transform: scale(0.94);
 }
 
 .drawer__nav {
@@ -1014,7 +1018,8 @@ a.acct__trigger--anon:hover {
 
 /* 按下去要有一点实感：像真的按在仪器上。 */
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.985) translateY(0.5px);
+  transition: transform var(--press);
 }
 
 .btn:disabled {
@@ -2489,7 +2494,7 @@ html.dark .hits__score {
 
 .dial__value {
   stroke: var(--fg);
-  transition: stroke-dashoffset 900ms var(--ease);
+  transition: stroke-dashoffset 560ms var(--ease);
 }
 
 .dial__center {
@@ -2568,9 +2573,10 @@ html.dark .hits__score {
 
 .scale__fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
   background: color-mix(in srgb, var(--fg) 30%, transparent);
-  transition: width 700ms var(--ease);
+  transform-origin: left;
+  transition: transform 560ms var(--ease);
 }
 
 .scale__ticks {
@@ -2752,6 +2758,126 @@ html.dark .hits__score {
   animation-delay: var(--d, 0ms);
 }
 
+/* ── 全站共享细腻动效原语（仅合成层属性：opacity + transform）─────── */
+
+@keyframes iris-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes iris-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes iris-badge-pop {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.6;
+  }
+  65% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes iris-pulse {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.88;
+  }
+}
+
+@keyframes iris-error-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-4px);
+  }
+  46% {
+    transform: translateX(3.5px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+  88% {
+    transform: translateX(1px);
+  }
+}
+
+.route-stage {
+  animation: iris-route-in 190ms var(--ease);
+}
+
+.iris-content-in {
+  animation: iris-content-in var(--motion-base) var(--ease) both;
+}
+
+.iris-badge-pop {
+  animation: iris-badge-pop var(--motion-base) var(--ease-spring) both;
+}
+
+/* 通用滑动高亮胶囊（合成层 transform + width，首帧先定位再开过渡） */
+.iris-slide-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.iris-slide-pill[data-visible="true"] {
+  opacity: 1;
+}
+
+.iris-slide-pill[data-ready="true"] {
+  transition:
+    transform var(--motion-base) var(--ease),
+    width var(--motion-base) var(--ease),
+    opacity var(--fast);
+}
+
+/* 通用流畅折叠容器（grid-template-rows 0fr -> 1fr，支持动态高度） */
+.iris-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--base),
+    opacity var(--fast);
+}
+
+.iris-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.iris-collapse__inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2761,6 +2887,23 @@ html.dark .hits__score {
     /* 无限动画在 0.01ms 下仍会不停循环，兜底只让它跑一次。 */
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .route-stage,
+  .iris-content-in,
+  .iris-badge-pop,
+  .console__live::before,
+  .slot[data-busy="true"] .slot__ring {
+    animation: none !important;
+  }
+
+  .wordmark:hover .wordmark__iris,
+  .btn:active:not(:disabled),
+  .burger:active:not(:disabled),
+  .drawer__close:active,
+  .composer__send:hover:not(:disabled) {
+    transform: none !important;
   }
 }
 

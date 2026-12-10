@@ -35,7 +35,6 @@ import { EmptyFrame } from "@/components/EmptyFrame"
 import { FaultPanel } from "@/components/FaultPanel"
 import { SectionHead } from "@/components/SectionHead"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 
 const PAGE_SIZE = 10
 
@@ -124,7 +123,6 @@ export function RecordsPage() {
     // 匿名：整页都是个人数据，不发请求，也不假装「没有记录」——给登录入口。
     return (
       <div className="is-field is-brand-page">
-        <ProductHeader scene="clinical" />
         <main id="main-content" tabIndex={-1} className="wrap records">
           <SectionHead code="04" kicker="判读记录" en="RECORDS · MY READINGS" />
           <div className="records__empty">
@@ -143,7 +141,6 @@ export function RecordsPage() {
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="clinical" />
 
       <main id="main-content" tabIndex={-1} className="wrap records">
         <SectionHead code="04" kicker="判读记录" en="RECORDS · MY READINGS" />

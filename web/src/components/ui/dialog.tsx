@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog"
-import type { ReactElement, ReactNode } from "react"
+import type { ReactElement, ReactNode, RefObject } from "react"
 
 /**
  * Base UI Dialog 的薄封装。
@@ -16,10 +16,11 @@ export function Dialog(props: {
   title: string
   onClose: () => void
   className: string
+  initialFocus?: RefObject<HTMLElement | null>
   backdropClassName?: string
   children: ReactNode
 }): ReactElement {
-  const { open, title, onClose, className, backdropClassName = "scrim", children } = props
+  const { open, title, onClose, className, initialFocus, backdropClassName = "scrim", children } = props
 
   return (
     <BaseDialog.Root
@@ -31,7 +32,7 @@ export function Dialog(props: {
     >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={backdropClassName} />
-        <BaseDialog.Popup className={className} aria-label={title}>
+        <BaseDialog.Popup className={className} aria-label={title} initialFocus={initialFocus}>
           {children}
         </BaseDialog.Popup>
       </BaseDialog.Portal>

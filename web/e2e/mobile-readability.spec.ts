@@ -68,10 +68,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/")
     await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`))
     await expectReadable(page.locator(".brand-foot__stamp"), ".brand-foot", 11)
-    await expectTouchSize(page.locator(".landing-hero__btn, .brand-foot__link, .brand-foot__top"))
+    await expectTouchSize(
+      page.locator(".home-hero__cta .lg-button, .home-chip, .brand-foot__link, .brand-foot__top"),
+    )
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-    const expand = page.getByRole("button", { name: "展开完整记录" })
+    const expand = page.getByRole("button", { name: "查看示例记录" })
     await expectTouchSize(expand)
     await expand.tap()
     const close = page.getByRole("button", { name: "关闭示例记录" })
