@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 test("#185 原生自适应覆盖输入、粘贴、草稿和内部滚动", async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("agent_draft", "草稿一\n草稿二\n草稿三"))
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
-  await page.goto("/agent")
+  await page.goto("/agent?intro=0")
   const input = page.locator(".prompt__input")
   await expect(input).toHaveCSS("field-sizing", "content")
   await expect(input).toHaveValue("草稿一\n草稿二\n草稿三")
@@ -46,7 +46,7 @@ test("#185 模拟浏览器缺少 field-sizing 时按内容测高", async ({ page
     CSS.supports = (property: string, value?: string) =>
       property === "field-sizing" ? false : value === undefined ? original(property) : original(property, value)
   })
-  await page.goto("/agent")
+  await page.goto("/agent?intro=0")
   await page.addStyleTag({ content: ".prompt__input { field-sizing: fixed !important }" })
   const input = page.locator(".prompt__input")
   await input.fill("测试回退\n".repeat(20))

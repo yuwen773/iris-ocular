@@ -1,15 +1,19 @@
 import { useEffect, useState, type RefCallback } from "react"
+import { prefersReducedMotion } from "./motion"
 
 /**
  * 元素进入视口后只触发一次的观察器。
  * 用于让读数、概率条这类「仪器指标」在出现时才走动，而不是一加载就到位。
+ * 减弱动效偏好开启时直接视为到位，不等待滚动也不从 0 突然跳变。
  */
 export function useInView<T extends Element>(
   rootMargin = "0px 0px -8% 0px",
 ): [RefCallback<T | null>, boolean] {
   const [node, setNode] = useState<T | null>(null)
-  // 没有 IntersectionObserver 的环境（测试 / 老浏览器）直接视为可见。
-  const [inView, setInView] = useState(() => typeof IntersectionObserver === "undefined")
+  // 没有 IntersectionObserver 的环境（测试 / 老浏览器）或减弱动效下直接视为可见。
+  const [inView, setInView] = useState(
+    () => typeof IntersectionObserver === "undefined" || prefersReducedMotion(),
+  )
 
   useEffect(() => {
     if (!node || inView) return
@@ -40,7 +44,7 @@ export function useRevealScan(deps: readonly unknown[] = []) {
   useEffect(() => {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>(".reveal"))
     if (!nodes.length) return
-    if (typeof IntersectionObserver === "undefined") {
+    if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) {
       nodes.forEach((node) => node.classList.add("is-in"))
       return
     }

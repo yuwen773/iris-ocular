@@ -140,9 +140,14 @@
   font-size: 11.5px;
   letter-spacing: 0.02em;
   transition:
-    background var(--fast) ease,
-    color var(--fast) ease,
-    box-shadow var(--fast) ease;
+    background var(--fast),
+    color var(--fast),
+    box-shadow var(--fast),
+    transform var(--press);
+}
+
+.admin-shell .admin-range__btn:active {
+  transform: scale(0.96);
 }
 
 .admin-shell .admin-range__btn:hover {
@@ -416,8 +421,13 @@
   font-weight: 600;
   backdrop-filter: blur(4px);
   transition:
-    background var(--fast) ease,
-    border-color var(--fast) ease;
+    background var(--fast),
+    border-color var(--fast),
+    transform var(--press);
+}
+
+.admin-shell .feature-card__cta:active {
+  transform: scale(0.97);
 }
 
 .admin-shell .feature-card__cta:hover {
@@ -590,8 +600,8 @@ html.dark .admin-shell .feature-card__stats {
   color: var(--admin-text-muted);
   border-bottom: 1px solid transparent;
   transition:
-    color var(--fast) ease,
-    border-color var(--fast) ease;
+    color var(--fast),
+    border-color var(--fast);
 }
 
 .admin-shell .action-row__link:hover {
@@ -742,9 +752,14 @@ html.dark .admin-shell .feature-card__stats {
   background: transparent;
   color: var(--admin-text-faint);
   transition:
-    background var(--fast) ease,
-    color var(--fast) ease,
-    border-color var(--fast) ease;
+    background var(--fast),
+    color var(--fast),
+    border-color var(--fast),
+    transform var(--press);
+}
+
+.admin-shell .admin-iconbtn:active {
+  transform: scale(0.93);
 }
 
 .admin-shell .admin-iconbtn:hover {
@@ -770,8 +785,8 @@ html.dark .admin-shell .feature-card__stats {
   color: var(--admin-text);
   font-size: 13px;
   transition:
-    border-color var(--fast) ease,
-    background var(--fast) ease;
+    border-color var(--fast),
+    background var(--fast);
 }
 
 .admin-shell :is(
@@ -805,10 +820,10 @@ html.dark .admin-shell .feature-card__stats {
   font-weight: 600;
   letter-spacing: 0.005em;
   transition:
-    background var(--fast) ease,
-    border-color var(--fast) ease,
-    box-shadow var(--fast) ease,
-    transform var(--fast) ease;
+    background var(--fast),
+    border-color var(--fast),
+    box-shadow var(--fast),
+    transform var(--fast);
 }
 
 .admin-shell .admin-btn--primary {
@@ -821,8 +836,10 @@ html.dark .admin-shell .feature-card__stats {
   transform: translateY(-1px);
 }
 
+.admin-shell .admin-btn:active:not(:disabled),
 .admin-shell .admin-btn--primary:active:not(:disabled) {
-  transform: translateY(0);
+  transform: scale(0.97);
+  transition: transform var(--press);
 }
 
 .admin-shell .admin-btn--ghost {

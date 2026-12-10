@@ -2,6 +2,7 @@ import type { ReactElement } from "react"
 
 import { Drawer } from "@/components/admin/Drawer"
 import type { MetricDefinition } from "@/lib/analyticsDomain"
+import { useLastNonNull } from "@/lib/motion"
 
 export type MetricLiveRow = { label: string; value: string }
 
@@ -19,39 +20,40 @@ export function MetricDefinitionDrawer(props: {
   onClose: () => void
 }): ReactElement | null {
   const { open, definition, liveRows, onClose } = props
-  if (!definition) return null
+  const shown = useLastNonNull(definition)
+  if (!shown) return null
 
   return (
-    <Drawer open={open} title={definition.title} onClose={onClose}>
-      <article className="admin-analytics__definition" aria-label={`${definition.title} 口径`}>
-        <p className="admin-analytics__definition-id num">B0 · {definition.id}</p>
-        <p className="admin-analytics__definition-question">{definition.question}</p>
+    <Drawer open={open} title={shown.title} onClose={onClose}>
+      <article className="admin-analytics__definition" aria-label={`${shown.title} 口径`}>
+        <p className="admin-analytics__definition-id num">B0 · {shown.id}</p>
+        <p className="admin-analytics__definition-question">{shown.question}</p>
 
         <dl className="admin-analytics__definition-list">
           <div>
             <dt>公式</dt>
-            <dd className="num">{definition.formula}</dd>
+            <dd className="num">{shown.formula}</dd>
           </div>
-          {definition.denominator ? (
+          {shown.denominator ? (
             <div>
               <dt>分母</dt>
-              <dd>{definition.denominator}</dd>
+              <dd>{shown.denominator}</dd>
             </div>
           ) : null}
           <div>
             <dt>时间字段</dt>
-            <dd>{definition.timeField}</dd>
+            <dd>{shown.timeField}</dd>
           </div>
           <div>
             <dt>单位</dt>
-            <dd>{definition.unit}</dd>
+            <dd>{shown.unit}</dd>
           </div>
         </dl>
 
         <section className="admin-analytics__definition-block" aria-label="排除与边界规则">
           <h3 className="admin-analytics__definition-heading">排除与边界规则</h3>
           <ul className="admin-analytics__definition-rules">
-            {definition.exclusions.map((rule) => (
+            {shown.exclusions.map((rule) => (
               <li key={rule}>{rule}</li>
             ))}
           </ul>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react"
-import { Check, ChevronDown, ChevronRight, Copy, TriangleAlert } from "lucide-react"
+import { Check, ChevronDown, Copy, TriangleAlert } from "lucide-react"
 
 import type { KnowledgeChunk, KnowledgeDetail } from "@/lib/adminApi"
 
@@ -133,17 +133,14 @@ export function ChunkInspector({ detail }: { detail: KnowledgeDetail }): ReactEl
                   aria-expanded={!isCollapsed}
                   onClick={() => toggle(chunk.index)}
                 >
-                  {isCollapsed ? (
-                    <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
-                  )}
+                  <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
                   <span>CHUNK {String(chunk.index).padStart(2, "0")}</span>
                   <span className="admin-doc__chunk-chars">{chunk.chars} 字</span>
                 </button>
                 <button
                   type="button"
                   className="admin-doc__chunk-copy"
+                  data-copied={isCopied ? "true" : undefined}
                   onClick={() => void copyChunk(chunk)}
                   aria-label={`复制第 ${chunk.index} 块切片`}
                   title="复制切片文本"
@@ -158,7 +155,9 @@ export function ChunkInspector({ detail }: { detail: KnowledgeDetail }): ReactEl
                   </span>
                 </button>
               </div>
-              {isCollapsed ? null : <p className="admin-doc__chunk-text">{chunk.text}</p>}
+              {isCollapsed ? null : (
+                <p className="admin-doc__chunk-text iris-content-in">{chunk.text}</p>
+              )}
             </li>
           )
         })}

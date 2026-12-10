@@ -41,6 +41,8 @@ export type ChatInputHandle = {
   pickImage: () => void
   /** 预填一句话并聚焦输入框（欢迎屏的引导问题走这里，不替用户发送）。 */
   prefill: (text: string) => void
+  /** 过渡页发送失败后，把原文与附件放回工作区输入框。 */
+  restore: (text: string, files: File[]) => void
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput(
@@ -58,6 +60,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   const narrow = useMediaQuery("(max-width: 768px)")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const mountedRef = useRef(false)
 
   // 草稿落盘分两条路径：打字节流（sessionStorage 是同步写，每个按键都写会拖慢
   // 输入），prefill / 清空仍立刻写（跳登录回来不丢字、发送后草稿必须当场消失）。
@@ -91,6 +94,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   // 卸载只覆盖「组件被拆掉」——刷新页面、关标签页都不卸载组件，
   // 所以还要挂 pagehide 兜底：那一下不会触发 React 的清理。
   useEffect(() => {
+    mountedRef.current = true
     const flush = () => {
       if (draftTimer.current === null) return
       window.clearTimeout(draftTimer.current)
@@ -99,6 +103,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     }
     window.addEventListener("pagehide", flush)
     return () => {
+      mountedRef.current = false
       window.removeEventListener("pagehide", flush)
       flush()
     }
@@ -111,6 +116,15 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       prefill: (value: string) => {
         updateText(value)
         textareaRef.current?.focus({ preventScroll: true })
+      },
+      restore: (value, files) => {
+        const current = textRef.current
+        updateText([value, current].filter(Boolean).join("\n"))
+        if (files.length > 0) {
+          const restored = addFiles([], files, (file) => URL.createObjectURL(file))
+          setAttachments((prev) => [...prev, ...restored])
+        }
+        setHint("发送没成功，内容已保留，可以重试")
       },
     }),
     [updateText],
@@ -175,7 +189,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
     try {
       const ok = await onSend(trimmed, sentAttachments.map((a) => a.file))
-      if (ok) {
+      if (ok || !mountedRef.current) {
         sentAttachments.forEach((a) => URL.revokeObjectURL(a.url))
         return
       }

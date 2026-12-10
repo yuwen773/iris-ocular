@@ -27,6 +27,7 @@ test.describe("验收冒烟", () => {
   )
 
   test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("iris_agent_intro_seen", "1"))
     await login(page)
   })
 
@@ -202,7 +203,7 @@ test.describe("验收冒烟", () => {
     await page.goto("/news")
 
     // 点的是封面本身，不是标题文字：整块头条是一个链接。
-    const plate = page.locator(".journal__latest-plate")
+    const plate = page.locator(".journal-feature__plate")
     await expect(plate).toBeVisible({ timeout: 15_000 })
     await plate.click()
     await expect(

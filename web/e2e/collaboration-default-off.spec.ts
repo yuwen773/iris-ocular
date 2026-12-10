@@ -18,7 +18,7 @@ test("production default-off keeps collaboration closed and ordinary chat indepe
     page.getByRole("heading", { name: "协作暂未开放" })
   ).toBeVisible()
   await expect(
-    page.getByRole("link", { name: "影像协作", exact: true })
+    page.getByRole("link", { name: "多智能体协作", exact: true })
   ).toHaveCount(0)
   expect(protectedRequests).toEqual([])
   await page.getByRole("link", { name: "返回普通问答" }).click()

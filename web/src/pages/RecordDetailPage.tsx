@@ -9,7 +9,6 @@ import { canonicalClassName, classCode, formatTimestamp } from "@/lib/domain"
 import { RecordSheet } from "@/components/RecordSheet"
 import { FaultPanel } from "@/components/FaultPanel"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 
 /**
  * 正式判读报告（独立路由 `/records/:id`）。
@@ -36,7 +35,6 @@ export function RecordDetailPage() {
   if (status === "anon") {
     return (
       <div className="is-field is-brand-page">
-        <ProductHeader scene="clinical" />
         <main id="main-content" tabIndex={-1} className="wrap records">
           <div className="records__empty">
             <p className="records__empty-title">登录后才能查看这份报告</p>
@@ -57,7 +55,6 @@ export function RecordDetailPage() {
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="clinical" />
 
       <main id="main-content" tabIndex={-1} className="wrap records report">
         <nav className="report__crumb no-print" aria-label="面包屑">

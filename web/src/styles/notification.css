@@ -20,8 +20,13 @@
   border-radius: var(--radius-md);
   color: var(--fg-2);
   transition:
-    color var(--fast) ease,
-    background var(--fast) ease;
+    color var(--fast),
+    background var(--fast),
+    transform var(--press);
+}
+
+.notif-bell:active {
+  transform: scale(0.93);
 }
 
 .notif-bell:hover {
@@ -113,6 +118,14 @@
   }
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .notif__panel {
+    background: var(--brand-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 .notif__panel-head {
   display: flex;
   flex-wrap: wrap;
@@ -146,24 +159,48 @@
 }
 
 .notif__tabs {
+  position: relative;
   display: inline-flex;
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--hr);
 }
 
+.notif__tab-indicator {
+  background: var(--brand-soft);
+  z-index: 0;
+}
+
 .notif__tab {
+  position: relative;
+  z-index: 1;
   padding: 6px 14px;
   border: 0;
   background: none;
   color: var(--fg-3);
   font-size: 12px;
   cursor: pointer;
+  transition:
+    color var(--fast),
+    background var(--fast),
+    transform var(--press);
+}
+
+.notif__tab:hover {
+  color: var(--fg);
+}
+
+.notif__tab:active {
+  transform: scale(0.97);
 }
 
 .notif__tab[aria-pressed="true"] {
   background: var(--brand-soft);
   color: var(--fg);
+}
+
+.notif__tabs[data-pill-ready="true"] .notif__tab[aria-pressed="true"] {
+  background: transparent;
 }
 
 .notif__types {
@@ -181,8 +218,14 @@
   font-size: 12px;
   cursor: pointer;
   transition:
-    color var(--fast) ease,
-    border-color var(--fast) ease;
+    color var(--fast),
+    border-color var(--fast),
+    background var(--fast),
+    transform var(--press);
+}
+
+.notif__chip:active {
+  transform: scale(0.96);
 }
 
 .notif__chip:hover {
@@ -236,7 +279,11 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--fast) ease;
+  transition: background var(--fast), transform var(--press);
+}
+
+.notif__item-body:active {
+  transform: scale(0.995);
 }
 
 .notif__item-body:hover {
@@ -319,6 +366,17 @@
   color: var(--fg-2);
   font-size: 12px;
   cursor: pointer;
+  transition: color var(--fast), border-color var(--fast), background var(--fast), transform var(--press);
+}
+
+.notif__pager-step:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--brand-line-strong);
+  background: var(--brand-soft);
+}
+
+.notif__pager-step:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .notif__pager-step:disabled {
@@ -362,5 +420,15 @@
   .notif__item-time {
     margin-left: 0;
     flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notif-bell:active,
+  .notif__tab:active,
+  .notif__chip:active,
+  .notif__item-body:active,
+  .notif__pager-step:active:not(:disabled) {
+    transform: none;
   }
 }

@@ -12,6 +12,7 @@ import {
   type ChatHistoryVO,
 } from "@/lib/api"
 import { AgentSendError, type SendOutcome } from "@/lib/agentStream"
+import { AGENT_INTRO_SEEN_KEY } from "@/lib/agentIntro"
 import { AgentPage } from "./AgentPage"
 
 const sessionState = vi.hoisted(() => ({
@@ -94,6 +95,8 @@ vi.mock("@/lib/agentUpload", async (importOriginal) => {
 const originalRandomUUID = globalThis.crypto.randomUUID
 
 beforeEach(() => {
+  // 除首次过渡页用例外，页面用例默认直接进入工作区；介绍本身有独立断言。
+  localStorage.setItem(AGENT_INTRO_SEEN_KEY, "1")
   // 默认：拿到 2xx 响应头、跑完整条流。`send` 的返回值是 `SendOutcome`，
   // 不是 undefined——页面据它决定要不要写回会话 id、生成标题。
   sendMock.mockReset()
@@ -148,6 +151,36 @@ function stubMatchMedia() {
 }
 
 describe("AgentPage 未登录", () => {
+  it("首次进入先显示过渡页，发出第一句后原地进入工作区", async () => {
+    sessionState.status = "authed"
+    sessionState.user = { id: 1, userAccount: "tester" }
+    localStorage.removeItem(AGENT_INTRO_SEEN_KEY)
+    stubMatchMedia()
+
+    render(
+      <ThemeProvider>
+        <MemoryRouter initialEntries={["/agent"]}>
+          <Routes>
+            <Route path="/agent" element={<AgentPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>,
+    )
+
+    expect(screen.getByRole("heading", { name: "你好，我是 Iris" })).toBeTruthy()
+    expect(screen.getByText("示意 · 非真实患者")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /跳过介绍/ })).toBeNull()
+
+    const textarea = screen.getByPlaceholderText(/Enter 发送/) as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: "第一句" } })
+    fireEvent.keyDown(textarea, { key: "Enter" })
+
+    await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByText("示意 · 非真实患者")).toBeNull())
+    expect(await screen.findByText("第一句")).toBeTruthy()
+    expect(localStorage.getItem(AGENT_INTRO_SEEN_KEY)).toBe("1")
+  })
+
   it("先展示界面，不直接把人踢去登录页", () => {
     stubMatchMedia()
     render(
@@ -163,6 +196,40 @@ describe("AgentPage 未登录", () => {
     // 界面在，欢迎屏可见
     expect(screen.getByRole("heading", { name: "你好，我是 Iris" })).toBeTruthy()
     expect(screen.queryByText("登录页")).toBeNull()
+  })
+
+  it("首次发送时切换会话，旧上传失败不回填到新会话", async () => {
+    sessionState.status = "authed"
+    sessionState.user = { id: 1, userAccount: "tester" }
+    localStorage.removeItem(AGENT_INTRO_SEEN_KEY)
+    stubMatchMedia()
+    let failUpload!: (reason: Error) => void
+    uploadFilesMock.mockReturnValueOnce(new Promise((_, reject) => { failUpload = reject }))
+
+    const { container } = render(
+      <ThemeProvider>
+        <MemoryRouter initialEntries={["/agent"]}>
+          <Routes>
+            <Route path="/agent" element={<AgentPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>,
+    )
+
+    const intro = await screen.findByPlaceholderText(/Enter 发送/)
+    const file = new File(["x"], "fundus.jpg", { type: "image/jpeg" })
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
+    fireEvent.change(intro, { target: { value: "旧会话的问题" } })
+    fireEvent.keyDown(intro, { key: "Enter" })
+    await waitFor(() => expect(container.querySelector(".agent-workspace textarea")).toBeTruthy())
+    fireEvent.click(screen.getByRole("button", { name: "新对话" }))
+    const composer = container.querySelector<HTMLTextAreaElement>(".agent-workspace textarea")!
+    fireEvent.change(composer, { target: { value: "新会话草稿" } })
+    await act(async () => failUpload(new Error("fixture upload failure")))
+
+    expect(composer.value).toBe("新会话草稿")
+    expect(screen.queryByRole("button", { name: "移除 fundus.jpg" })).toBeNull()
+    expect(sendMock).not.toHaveBeenCalled()
   })
 
   it("收起会话栏后左栏折叠（常驻 DOM + 宽度动画），对话区不被压窄", () => {

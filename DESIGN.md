@@ -311,15 +311,15 @@ Iris 的外壳是光：钴蓝、银蓝与冰青的光学玻璃，让公开层看
 
 | 路由 | 页面 | 场景 | 外壳 / 语境 |
 |---|---|---|---|
-| `/` | LandingPage | Brand | `.is-field` / `.is-night` + `.is-brand-page`；首屏 `.iris2` |
+| `/` | LandingPage | Brand | `.is-field` / `.is-night` + `.is-brand-page`；首屏 `.iris2`。长页顺序（2026-12-09 恢复）：中文首屏 → 三张任务卡 → 01 输入 → 02 模型读的结构 → 03 怎么用 → 04 判读记录 → 05 Agent → 研究与动态 → 信任条 → 判读边界 → 06 开始判读 |
 | `/login`、`/register` | LoginPage / RegisterPage | Brand | `AuthShell` 双栏（`.auth-auth`），无导航 |
 | `/news`、`/news/:id` | NewsPage / NewsDetailPage | Brand（Editorial） | `.is-field .is-brand-page` |
-| `/diagnosis` | DiagnosisPage | Clinical | `.is-field .is-brand-page` + `.is-sheet` |
+| `/diagnosis` | DiagnosisPage | Clinical | `.is-field .is-brand-page`（**不带** `.is-sheet`：判读页是任务条 + 观片框 + 摘要面板，记录纸只在 `/records/:id` 的 `RecordSheet` 上） |
 | `/records`、`/records/:id` | RecordsPage / RecordDetailPage | Clinical | `.is-field .is-brand-page` |
 | `/profile` | ProfilePage | Clinical | `.is-field .is-brand-page` |
 | `/feedback` | FeedbackPage | Clinical | `.is-field .is-brand-page`；提交 + 「我的反馈」同页 |
 | `/notifications` | NotificationsPage | Clinical | `.is-field .is-brand-page`；未读 / 全部 + 类型筛选；顶栏铃铛为唯一入口 |
-| `/agent` | AgentPage | Intelligence | `.is-field .is-brand-page` 工作区 |
+| `/agent` | AgentPage | Intelligence | `.is-field .is-brand-page` 全屏沉浸工作区（不挂 `ProductHeader`，内置「返回首页」与侧栏/抽屉入口） |
 | `/agent/collaboration` | CollaborationPage | Intelligence | `.is-field .is-brand-page`；构建期开关控制入口 |
 | `/doctor-reviews` | DoctorReviewsPage | Intelligence | `.is-field .is-brand-page`；医生复核工作区 |
 | `/admin/*` | 九页管理端 | Management | `.is-admin` + 独立侧栏 |
@@ -379,6 +379,16 @@ Iris 的外壳是光：钴蓝、银蓝与冰青的光学玻璃，让公开层看
 - **Danger:** 只出现在管理端，用 `--risk-critical` 文字与描边，不用管理紫。
 - **Focus:** 1px `currentColor` 外环（管理端 2px `--admin-accent`），offset 3px / 2px。
 
+### 首批统一控件（Glisse）
+
+首批 UI 改版（2026-12-08）引入 **Glisse**（`glisse@1.0.2`，MIT，npm 依赖，许可登记在 `web/src/components/brand/THIRD-PARTY-NOTICES.md`）统一三样东西：**按钮、分段控件、工具条**。规则：
+
+- **颜色与材质一律走 Iris 令牌**：`web/src/styles/glisse.css` 把 `--lg-*` 指向 `--brand-*`；上游默认色值不进产品。填充按钮的底色是 `--brand-primary`、文字是 `--brand-primary-fg`（上游写死白字，暗主题过不了对比度，已覆盖）。
+- **主题真源不变**：仍是 `<html class="dark">`；`data-theme` 是同步给 Glisse 的同一份结果（`theme-provider.tsx` 与 `index.html` 防闪烁脚本同帧写两个属性）。
+- **触控底线 44px**：Glisse 的 lg 档是 40px，本批控件统一抬到 44px（`sm` / `md` 档保留上游值，供密集工具条按需取用）。
+- **不用它做导航**：Glisse 的 `TabBar` / `Toolbar` 链接是原生 `<a href>`，会整页刷新；跨产品目的地继续用 react-router 的 `NavLink`，只借它的材质。
+- **降级**：Glisse 的折射玻璃需要 WebGL2，不可用或 `webglcontextlost` 时回退到 CSS 玻璃，控件仍可操作；首批页面不把玻璃压在影像上，判读原图不受影响。
+
 ### Cards / Containers
 
 - **Brand panel:** `.brand-panel` 是唯一玻璃入口，默认 Layered Glass；另有 Frosted（导航）、Soft（入口卡）、Solid（页脚/长文）。前三种是底色 + 描边 + 内侧高光 + 模糊四件套；Solid 用实底、不模糊、无内侧高光。统一 24px 圆角与 `--brand-shadow`。
@@ -395,7 +405,7 @@ Iris 的外壳是光：钴蓝、银蓝与冰青的光学玻璃，让公开层看
 
 ### Navigation
 
-- **Product header:** 公开路由唯一顶栏，sticky，高 80px，品牌画布底；中央是 Frosted Glass 胶囊（`--brand-glass` + 18px blur），当前项为钴蓝实心胶囊，右侧是主题切换、账号菜单与主 CTA。`scene` 只标记语境，不改构图。
+- **Product header:** 公开路由唯一顶栏，sticky，高 80px，**栏本身透明**：品牌、中央导航、右侧控件同处**一块**玻璃 dock（`GlassCard`，`bendMode: "bezel"` + 1.6 折射 + 0.9 rim shine，颜色来自 `tokens.css` 的 `--dock-*` 令牌）。旧版「透明栏 + 中央玻璃胶囊」已废弃。dock 在页面连续滚动时使用静态玻璃，暂停 WebGL 和背景模糊，停稳后按当前位置恢复折射。空闲时停止绘制，减弱动效或减弱透明时使用静态外观。当前项为跨路由平滑滑移的钴蓝实心胶囊，右侧是主题切换（Glisse 按钮，半满环 180° 旋位）、通知与账号菜单；移动抽屉 Portal 到 `document.body` 避免 `backdrop-filter` 截断固定定位。**顶栏不放主 CTA**——母版把「开始判读」放在首页首屏与判读页任务条上。「记录」与通知只在登录后出现，多智能体协作入口受 `VITE_COLLABORATION_ENABLED` 控制。`scene` 只标记语境，不改构图。
 - **Mobile:** ≤900px 收为菜单按钮 + 抽屉；焦点进入、Escape 关闭、关闭后焦点返回、滚动锁；触控目标 ≥44×44。
 - **Admin sidebar:** 252px 常驻侧栏，当前项为浮起白卡 + 管理紫图标砖；暗主题改为淡紫衬底 + 亮紫图标砖。账户身份只在顶栏出现一次。
 
@@ -427,6 +437,11 @@ Iris 的外壳是光：钴蓝、银蓝与冰青的光学玻璃，让公开层看
 
 **The No-Invented-State Rule.** 状态动效必须绑定真实请求或真实运行事件；没有事件就不许动。氛围动效只属于 Brand，且不得暗示未发生的业务行为。
 
+**The Measured Motion Budget Rule.**（2026-12-08 首批 UI 改版）**GPU 渲染器数量、离屏停帧、动效偏好的实时订阅、手动暂停**这四项不再全站一刀切，改为**按场景实测评估**：每个场景说明自己用了几条渲染循环、帧在什么条件下停、偏好变化怎么生效、用户能不能手动停，并把依据写在实现注释或验收记录里。两条底线不变：
+
+- **降级后控件仍可操作**：WebGL 不可用、上下文丢失、减少动效 / 减少透明时，页面必须退回静态外观，**不能留下点不动的控件或空白画布**。
+- **状态动效继续绑定真实请求或事件**：这一条不随「按场景评估」放宽（见 The No-Invented-State Rule）。
+
 ## Do's and Don'ts
 
 ### Do:
@@ -438,7 +453,7 @@ Iris 的外壳是光：钴蓝、银蓝与冰青的光学玻璃，让公开层看
 - **Do** 用 `--signal` 标记当前态与重点，用 `--admin-primary` 做管理端主操作。
 - **Do** 默认用发丝线分层；只有浮层、模态与管理卡才上阴影。
 - **Do** 复用同一个 `ProductHeader` 与 Base UI 弹层。
-- **Do** 让状态动效绑定真实 SSE / 请求事件，并在 `prefers-reduced-motion` 下当场停。
+- **Do** 让状态动效绑定真实 SSE / 请求事件，并在用户要求减少动效时停（订阅方式按场景实测评估，见 The Measured Motion Budget Rule）。
 - **Do** 双主题都验收；纸面原语是唯一例外。
 - **Do** 空 / 错 / 加载按「错误 > 空 > 加载」的优先级处理。
 - **Do** 所有 AI 输出配「不构成诊断结论，不能替代执业医师」免责；界面用「判读」而不是「诊断」，只有「诊断 Agent」保留为产品名。
@@ -453,7 +468,7 @@ Iris 的外壳是光：钴蓝、银蓝与冰青的光学玻璃，让公开层看
 - **Don't** 在暗主题下把判读记录翻成深底白字。
 - **Don't** 给 Clinical 页面加圆角卡片、玻璃面板或阴影。
 - **Don't** 给每个管理页都套 KPI + 台账；概览页与编辑页各有骨架。
-- **Don't** 新增第二个顶栏、第二套弹层或第二个 GPU 背景循环。
+- **Don't** 新增第二个顶栏或第二套弹层。GPU 渲染器的数量按场景实测评估（见 The Measured Motion Budget Rule），但降级后必须仍可操作。
 - **Don't** 在组件里写死十六进制色值；颜色必须来自令牌。
 - **Don't** 画假进度、虚构运行态或虚构业务数字。
 - **Don't** 用纯黑页面底或纯黑投影。

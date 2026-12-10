@@ -61,7 +61,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme })
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await mockAgent(page)
-      await page.goto("/agent")
+    await page.goto("/agent?intro=0")
 
       const input = page.locator(".prompt__input")
       await expect(input).toBeVisible()

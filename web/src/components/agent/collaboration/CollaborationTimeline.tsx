@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react"
 import { MessagesSquare } from "lucide-react"
+import { scrollBehavior } from "@/lib/motion"
 import {
   roles,
   type CollaborationEvent,
@@ -165,8 +166,16 @@ export function CollaborationTimeline({
               className="collab-text-button"
               onClick={() => {
                 setPosition((current) => ({ ...current, following: true }))
-                if (viewport.current)
-                  viewport.current.scrollTop = viewport.current.scrollHeight
+                if (viewport.current) {
+                  if (typeof viewport.current.scrollTo === "function") {
+                    viewport.current.scrollTo({
+                      top: viewport.current.scrollHeight,
+                      behavior: scrollBehavior(),
+                    })
+                  } else {
+                    viewport.current.scrollTop = viewport.current.scrollHeight
+                  }
+                }
               }}
             >
               {lastId !== pausedAt && (

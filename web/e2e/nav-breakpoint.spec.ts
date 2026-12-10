@@ -50,7 +50,7 @@ for (const width of WIDTHS) {
   }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockSession(page, "admin")
-    await page.goto("/agent")
+    await page.goto("/")
 
     const desktopAdmin = page.locator(".product-head__actions .acct a[href='/admin']")
     const burger = page.getByRole("button", { name: "打开导航" })
@@ -87,7 +87,7 @@ test("协作开启 · 1024px · 普通用户与未登录都没有系统管理入
   await page.setViewportSize({ width: 1024, height: 900 })
   for (const role of ["user", "anon"] as const) {
     await mockSession(page, role)
-    await page.goto("/agent")
+    await page.goto("/")
     const drawer = await openDrawer(page)
     await expect(drawer.getByRole("link", { name: "系统管理" })).toHaveCount(0)
     if (role === "user") {
@@ -101,7 +101,7 @@ test("协作开启 · 1024px · 普通用户与未登录都没有系统管理入
 test("协作关闭 · 桌面账号区不被折叠，管理员入口仍在顶栏", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 900 })
   await mockSession(page, "admin")
-  await page.goto("/agent")
+  await page.goto("/")
   // 默认构建不带协作链接，:has 规则不命中，桌面账号菜单保持可见。
   const burger = page.getByRole("button", { name: "打开导航" })
   await expect(burger).toBeHidden()

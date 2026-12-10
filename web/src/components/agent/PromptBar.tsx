@@ -4,7 +4,8 @@ import type {
   KeyboardEvent,
   RefObject,
 } from "react"
-import { Paperclip, Send, Square, X } from "lucide-react"
+import { Button, Glass } from "glisse"
+import { ImagePlus, Send, Square, X } from "lucide-react"
 
 import type { Attachment } from "@/lib/agentAttachments"
 
@@ -67,7 +68,10 @@ export function PromptBar({
 }: PromptBarProps) {
   return (
     <div className="prompt">
-      <div className={`prompt__surface${focused ? " is-focused" : ""}`}>
+      <Glass
+        variant="regular"
+        className={`prompt__surface${focused ? " is-focused" : ""}`}
+      >
         {attachments.length > 0 ? (
           <div className="prompt__attachments">
             {attachments.map((attachment) => (
@@ -112,47 +116,45 @@ export function PromptBar({
             className="prompt__file"
             onChange={onFileChange}
           />
-          <button
-            type="button"
+          <Button
+            size="lg"
             className="prompt__tool"
             onClick={onPickFiles}
             disabled={disabled}
+            icon={<ImagePlus size={18} strokeWidth={1.8} aria-hidden="true" />}
             aria-label="添加图片"
             title="添加图片"
-          >
-            <Paperclip size={18} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+          />
 
           <span className="prompt__meta" role={hint ? "status" : undefined}>
             {hint}
           </span>
 
           {streaming ? (
-            <button
-              type="button"
+            <Button
+              size="lg"
               className="prompt__action is-stop"
               onClick={onStop}
+              icon={<Square size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
               aria-label="停止生成"
               title="停止生成"
-            >
-              <Square size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />
-            </button>
+            />
           ) : (
-            <button
-              type="button"
+            <Button
+              size="lg"
+              variant="filled"
               className="prompt__action is-send"
               disabled={!canSend}
               onClick={onSubmit}
+              icon={<Send size={17} strokeWidth={2.2} aria-hidden="true" />}
               aria-label="发送"
               title="发送"
-            >
-              <Send size={17} strokeWidth={2.2} aria-hidden="true" />
-            </button>
+            />
           )}
         </div>
-      </div>
+      </Glass>
 
-      <p className="prompt__note">内容由AI生成，仅供参考，不能替代执业医师的检查与判断。</p>
+      <p className="prompt__note">内容由 AI 生成，不构成诊断结论，不能替代执业医师的检查与判断。</p>
     </div>
   )
 }

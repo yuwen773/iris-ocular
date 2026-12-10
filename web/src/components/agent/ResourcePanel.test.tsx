@@ -28,13 +28,11 @@ describe("ResourcePanel", () => {
   it("空态是诚实的空态：不编造来源，三类各自说明", () => {
     const { container } = panel(EMPTY)
     expect(container.textContent).toContain("这个会话里还没有影像")
-    fireEvent.click(container.querySelectorAll('[role="tab"]')[1])
     expect(container.textContent).toContain("只有检索工具真实命中的文档会出现在这里")
-    fireEvent.click(container.querySelectorAll('[role="tab"]')[2])
     expect(container.textContent).toContain("还没有出现外部链接")
   })
 
-  it("三类 tab 都有计数，会话级汇总同时可见", () => {
+  it("证据与资源 / 对话摘要两个分段，三类资源各自带计数", () => {
     const { container } = panel({
       images: [
         { id: "image:/api/agent/image/view/a.jpg", kind: "image", title: "上传的影像", source: "upload", url: "/api/agent/image/view/a.jpg" },
@@ -46,11 +44,12 @@ describe("ResourcePanel", () => {
         { id: "link:https://med.org/x", kind: "link", title: "指南", source: "assistant", url: "https://med.org/x", domain: "med.org" },
       ],
     })
-    const tabs = container.querySelectorAll('[role="tab"]')
-    expect(tabs[0].textContent).toContain("影像 1")
-    expect(tabs[1].textContent).toContain("知识来源 1")
-    expect(tabs[2].textContent).toContain("链接 1")
-    expect(container.textContent).toContain("影像 1 · 来源 1 · 链接 1")
+    const radios = container.querySelectorAll('[role="radio"]')
+    expect(radios[0].textContent).toContain("证据与资源")
+    expect(radios[1].textContent).toContain("对话摘要")
+    expect(container.textContent).toContain("引用来源1")
+    expect(container.textContent).toContain("会话影像1")
+    expect(container.textContent).toContain("外部链接1")
   })
 
   it("回合筛选按「所有检索到过的回合」算：后续回合重检到的片段也在", () => {
@@ -69,7 +68,6 @@ describe("ResourcePanel", () => {
         },
       ],
     })
-    fireEvent.click(container.querySelectorAll('[role="tab"]')[1])
     const select = container.querySelector("#agent-resource-round") as HTMLSelectElement
     expect([...select.options].map((option) => option.value)).toEqual(["all", "3", "1"])
 
@@ -131,9 +129,9 @@ describe("ResourcePanel", () => {
       { focus: { key: "1#1", nonce: 1 } },
     )
 
-    // 页签切到「知识来源」，「全部回合」保留其余片段。
-    const tabs = container.querySelectorAll('[role="tab"]')
-    expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+    // 角标跳进来停在「证据与资源」，「全部回合」保留其余片段。
+    const radios = container.querySelectorAll('[role="radio"]')
+    expect(radios[0].getAttribute("aria-checked")).toBe("true")
     const items = [...container.querySelectorAll<HTMLElement>("[data-evidence-key]")]
     expect(items.map((el) => el.getAttribute("data-evidence-key"))).toEqual(["1#0", "1#1", "2#0"])
     const target = items.find((el) => el.getAttribute("data-evidence-key") === "1#1")
@@ -208,7 +206,6 @@ describe("ResourcePanel", () => {
         { id: "link:https://med.org/x", kind: "link", title: "指南", source: "assistant", url: "https://med.org/x", domain: "med.org" },
       ],
     })
-    fireEvent.click(container.querySelectorAll('[role="tab"]')[2])
     const anchor = container.querySelector(".agent-panel__link a") as HTMLAnchorElement
     expect(anchor.getAttribute("target")).toBe("_blank")
     expect(anchor.getAttribute("rel")).toContain("noreferrer")
@@ -229,5 +226,30 @@ describe("ResourcePanel", () => {
     fireEvent.change(select, { target: { value: "2" } })
     expect(container.textContent).toContain("第二回合来源")
     expect(container.textContent).not.toContain("第一回合来源")
+  })
+
+  it("对话摘要只展示后端的 summaryContent；没有就如实说没有", () => {
+    const withSummary = panel(
+      { ...EMPTY, documents: [{ id: "doc:1", kind: "document", title: "来源", source: "knowledge-base", documentId: "1" }] },
+      {
+        session: {
+          sessionId: "s1",
+          title: "糖网筛查",
+          lastMessage: "…",
+          messageCount: 4,
+          summaryContent: "本次对话讨论糖网筛查方式。",
+          createdTime: "2026-12-09T10:00:00+08:00",
+          updatedTime: "2026-12-09T10:10:00+08:00",
+        },
+      },
+    )
+    fireEvent.click(withSummary.container.querySelectorAll('[role="radio"]')[1])
+    expect(withSummary.container.textContent).toContain("本次对话讨论糖网筛查方式。")
+    expect(withSummary.container.textContent).toContain("4 条")
+    cleanup()
+
+    const without = panel(EMPTY)
+    fireEvent.click(without.container.querySelectorAll('[role="radio"]')[1])
+    expect(without.container.textContent).toContain("后端尚未返回本次摘要")
   })
 })

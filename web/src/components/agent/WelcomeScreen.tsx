@@ -9,48 +9,17 @@
  * 并把引导句预填进输入框（不替用户发送），用户先拿到附件与一句话草稿，
  * 再决定发什么。
  */
-import { ArrowRight, BookOpen, Image, MessageSquare } from "lucide-react"
 import { UPLOAD_LIMIT_MB } from "@/lib/uploadLimits"
-
-const HINTS = [
-  {
-    icon: "image" as const,
-    title: "上传眼底图像",
-    desc: "发送眼底图片，AI 辅助分析",
-    action: "上传我的眼底照片",
-    prompt: "帮我解读这张眼底照片",
-  },
-  {
-    icon: "text" as const,
-    title: "描述症状",
-    desc: "用文字描述眼部不适",
-    action: "我最近眼睛干涩、偶尔模糊是怎么回事",
-    prompt: "我最近眼睛干涩、偶尔模糊是怎么回事",
-  },
-  {
-    icon: "learn" as const,
-    title: "了解眼病",
-    desc: "查询眼科疾病知识",
-    action: "介绍一下白内障的症状和预防",
-    prompt: "介绍一下白内障的症状和预防",
-  },
-]
-
-function GuideIcon({ icon }: { icon: "image" | "text" | "learn" }) {
-  if (icon === "image") {
-    return <Image size={18} strokeWidth={1.8} aria-hidden="true" />
-  }
-  if (icon === "text") {
-    return <MessageSquare size={18} strokeWidth={1.8} aria-hidden="true" />
-  }
-  return <BookOpen size={18} strokeWidth={1.8} aria-hidden="true" />
-}
+import { CapabilityCards, capabilityPrompt, type CapabilityId } from "./CapabilityCards"
 
 export function WelcomeScreen({
   onSend,
+  onPrefill,
   onPickImage,
 }: {
   onSend: (text: string) => void
+  /** 点「描述症状 / 查疾病知识」：把引导句预填进输入框，让用户改完再发，不直接写进历史记录。 */
+  onPrefill?: (prefill: string) => void
   /** 点「上传眼底图像」：打开选图对话框，并把引导句预填进输入框（不替用户发送）。 */
   onPickImage: (prefill: string) => void
 }) {
@@ -84,32 +53,19 @@ export function WelcomeScreen({
         上传眼底照片，或直接描述你的眼部不适与检查结果，我会帮你一起解读。
       </p>
 
-      <div className="welcome__hints">
-        {HINTS.map((h) => (
-          <button
-            key={h.title}
-            type="button"
-            className="guide-card"
-            onClick={() => (h.icon === "image" ? onPickImage(h.prompt) : onSend(h.prompt))}
-          >
-            <span className="guide-icon-wrap">
-              <GuideIcon icon={h.icon} />
-            </span>
-            <span className="guide-content">
-              <span className="guide-title">{h.title}</span>
-              <span className="guide-desc">{h.desc}</span>
-            </span>
-            <span className="guide-action">
-              <span className="guide-action-text">{h.action}</span>
-              <ArrowRight className="guide-arrow" size={12} strokeWidth={2.5} aria-hidden="true" />
-            </span>
-          </button>
-        ))}
-      </div>
+      <CapabilityCards
+        layout="empty"
+        onSelect={(id: CapabilityId) => {
+          const prompt = capabilityPrompt(id)
+          if (id === "image") onPickImage(prompt)
+          else if (onPrefill) onPrefill(prompt)
+          else onSend(prompt)
+        }}
+      />
 
       <p className="welcome__note">
         支持 JPG / PNG，单张不超过 {UPLOAD_LIMIT_MB} MB；图片只在发送时才上传。
-        回答由 AI 生成，仅供健康科普参考，不能替代执业医师的检查与判断。
+        回答由 AI 生成，不构成诊断结论，不能替代执业医师的检查与判断。
       </p>
     </div>
   )

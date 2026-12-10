@@ -1,5 +1,7 @@
-import { memo, useMemo, useRef, useState } from "react"
+import { memo, useMemo, useRef, useState, type Ref } from "react"
+import { SearchField } from "glisse"
 import {
+  ArrowLeft,
   ChevronLeft,
   Download,
   Ellipsis,
@@ -9,11 +11,16 @@ import {
   PinOff,
   Plus,
   Trash2,
+  X,
 } from "lucide-react"
 import type { AgentSessionVO } from "@/lib/api"
 import { dayKey, formatSessionStamp, yesterdayKey } from "@/lib/time"
 import { Dialog } from "@/components/ui/dialog"
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu"
+import { useLastNonNull } from "@/lib/motion"
+
+const IS_MAC =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
 
 type Group = { label: string; sessions: AgentSessionVO[] }
 
@@ -71,6 +78,9 @@ export const SessionList = memo(function SessionList({
   onTogglePin,
   onExport,
   onCollapse,
+  onCloseDrawer,
+  searchRef,
+  onBack,
 }: {
   sessions: AgentSessionVO[]
   activeId: string
@@ -83,6 +93,11 @@ export const SessionList = memo(function SessionList({
   onTogglePin: (id: string, pinned: boolean) => void
   onExport: (id: string, format: "markdown" | "json") => void
   onCollapse?: () => void
+  /** 紧凑档抽屉关闭按钮（<1280px 时显示）。 */
+  onCloseDrawer?: () => void
+  searchRef?: Ref<HTMLInputElement>
+  /** 侧栏底部的返回入口；后续 Agent 设置 / 用户记忆也落在这一区。 */
+  onBack: () => void
 }) {
   const [selectMode, setSelectMode] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(new Set())
@@ -98,10 +113,26 @@ export const SessionList = memo(function SessionList({
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchPending, setBatchPending] = useState(false)
   const [batchError, setBatchError] = useState("")
+  const [query, setQuery] = useState("")
+  const lastDeleteTarget = useLastNonNull(deleteTarget)
+
+  // 只按会话标题与最后一条消息过滤；搜索不改变置顶与时间分组。
+  const visibleSessions = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return sessions
+    return sessions.filter(
+      (session) =>
+        session.title.toLowerCase().includes(needle) ||
+        (session.lastMessage ?? "").toLowerCase().includes(needle),
+    )
+  }, [sessions, query])
 
   // 分组含逐条 new Date()，勾选过滤是全表遍历；两者只依赖 sessions / checked，
   // 不该跟着流式 token 每片重算。
-  const { pinned, groups } = useMemo(() => groupSessions(sessions), [sessions])
+  const { pinned, groups } = useMemo(
+    () => groupSessions(visibleSessions),
+    [visibleSessions],
+  )
   // 只把当前列表里真实存在的勾选项交给删除接口——刷新后消失的 id 不再冒充。
   const selectedIds = useMemo(
     () => sessions.filter((s) => checked.has(s.sessionId)).map((s) => s.sessionId),
@@ -387,6 +418,16 @@ export const SessionList = memo(function SessionList({
             >
               <ChevronLeft size={14} strokeWidth={2} aria-hidden="true" />
             </button>
+          ) : onCloseDrawer ? (
+            <button
+              type="button"
+              className="agent-sessions__collapse"
+              onClick={onCloseDrawer}
+              aria-label="关闭会话列表"
+              title="关闭会话列表"
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
           ) : null}
         </div>
 
@@ -434,6 +475,19 @@ export const SessionList = memo(function SessionList({
         )}
       </div>
 
+      <div className="agent-sessions__search">
+        <SearchField
+          ref={searchRef}
+          value={query}
+          onValueChange={setQuery}
+          placeholder="搜索会话"
+          aria-label="搜索会话"
+        />
+        <span className="agent-sessions__kbd num" aria-hidden="true">
+          {IS_MAC ? "⌘K" : "Ctrl K"}
+        </span>
+      </div>
+
       <div className="agent-sessions__body">
         {sessions.length === 0 && (
           <div className="agent-sessions__empty">
@@ -443,6 +497,12 @@ export const SessionList = memo(function SessionList({
               <br />
               按今天 / 昨天 / 更早归档。
             </p>
+          </div>
+        )}
+        {sessions.length > 0 && visibleSessions.length === 0 && (
+          <div className="agent-sessions__empty">
+            <p className="num">没有匹配的会话</p>
+            <p className="agent-sessions__emptyhint">试试更短的关键词，或清空搜索。</p>
           </div>
         )}
         {pinned.length > 0 && (
@@ -459,6 +519,13 @@ export const SessionList = memo(function SessionList({
         ))}
       </div>
 
+      <div className="agent-sessions__foot">
+        <button type="button" className="agent-sessions__back" onClick={onBack}>
+          <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />
+          返回首页
+        </button>
+      </div>
+
       <Dialog
         open={deleteTarget !== null}
         title="删除会话"
@@ -469,7 +536,7 @@ export const SessionList = memo(function SessionList({
       >
         <h2 className="agent-confirm__title">删除这个会话？</h2>
         <p className="agent-confirm__body">
-          「{deleteTarget?.title || "新对话"}」将从会话列表中移除，对话内容无法恢复。
+          「{lastDeleteTarget?.title || "新对话"}」将从会话列表中移除，对话内容无法恢复。
         </p>
         {deleteError ? (
           <p className="agent-confirm__error" role="alert">

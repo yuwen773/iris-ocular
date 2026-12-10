@@ -80,7 +80,7 @@ describe("NewsPage 换页落点", () => {
     await screen.findByText(/文章 1$/)
 
     fireEvent.click(screen.getByRole("button", { name: /下一页/ }))
-    await screen.findByText(/文章 10$/)
+    await screen.findByRole("heading", { name: "文章 10" })
 
     expect(scrolled).toContain("wrap news")
   })
@@ -90,7 +90,7 @@ describe("NewsPage 换页落点", () => {
     await screen.findByText(/文章 1$/)
 
     fireEvent.click(screen.getByRole("button", { name: /下一页/ }))
-    await screen.findByText(/文章 10$/)
+    await screen.findByRole("heading", { name: "文章 10" })
     scrolled.length = 0
 
     // 检索会把页码重置回第 1 页——但这是检索动作，不是翻页动作，
@@ -117,10 +117,10 @@ describe("NewsPage 换页落点", () => {
 
     // 检索期间分页器会暂时消失（加载态），等它回来再点。
     fireEvent.click(await screen.findByRole("button", { name: /下一页/ }))
-    await screen.findByText(/文章 10$/)
+    await screen.findByRole("heading", { name: "文章 10" })
     scrolled.length = 0
 
-    fireEvent.click(screen.getByRole("button", { name: /^清除$/ }))
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } })
 
     await waitFor(() =>
       expect(vi.mocked(listNews).mock.calls.at(-1)?.[0]).toMatchObject({ current: 1 }),

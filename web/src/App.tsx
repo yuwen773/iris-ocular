@@ -11,6 +11,8 @@ import { PageSkeleton } from "@/components/PageSkeleton"
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary"
 import { SkipLink } from "@/components/SkipLink"
 import { NotFoundPage } from "@/components/system/IrisStates"
+import { ProductHeader, type ProductScene } from "@/components/shell/ProductHeader"
+import { scrollBehavior } from "@/lib/motion"
 import { LandingPage } from "@/pages/LandingPage"
 
 // 首页保持同步：它是第一屏，分包只会多一次往返。其余路由按需下载——
@@ -114,7 +116,7 @@ function ScrollToTop() {
     if (hash) {
       const node = document.getElementById(hash.slice(1))
       if (node) {
-        node.scrollIntoView({ behavior: "smooth", block: "start" })
+        node.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
         return
       }
     }
@@ -166,18 +168,18 @@ function RouteBoundary({ children }: { children: ReactNode }) {
 
 const appRoutes = createRoutesFromElements(
   <>
-    <Route path="/" handle={{ title: "Iris · 眼底影像判读" }} element={<LandingPage />} />
-    <Route path="/diagnosis" handle={{ title: "眼底影像判读 · Iris" }} element={<DiagnosisPage />} />
+    <Route path="/" handle={{ title: "Iris · 眼底影像判读", scene: "brand" }} element={<LandingPage />} />
+    <Route path="/diagnosis" handle={{ title: "眼底影像判读 · Iris", scene: "clinical" }} element={<DiagnosisPage />} />
     <Route path="/agent" handle={{ title: "诊断 Agent · Iris" }} element={<AgentPage />} />
-    <Route path="/agent/collaboration" handle={{ title: "多智能体协作 · Iris" }} element={<CollaborationPage />} />
-    <Route path="/doctor-reviews" handle={{ title: "医生复核 · Iris" }} element={<DoctorReviewsPage />} />
-    <Route path="/news" handle={{ title: "健康资讯 · Iris" }} element={<NewsPage />} />
-    <Route path="/news/:id" handle={{ title: "资讯详情 · Iris" }} element={<NewsDetailPage />} />
-    <Route path="/profile" handle={{ title: "个人中心 · Iris" }} element={<ProfilePage />} />
-    <Route path="/records" handle={{ title: "判读记录 · Iris" }} element={<RecordsPage />} />
-    <Route path="/records/:id" handle={{ title: "判读详情 · Iris" }} element={<RecordDetailPage />} />
-    <Route path="/feedback" handle={{ title: "使用反馈 · Iris" }} element={<FeedbackPage />} />
-    <Route path="/notifications" handle={{ title: "通知 · Iris" }} element={<NotificationsPage />} />
+    <Route path="/agent/collaboration" handle={{ title: "多智能体协作 · Iris", scene: "intelligence" }} element={<CollaborationPage />} />
+    <Route path="/doctor-reviews" handle={{ title: "医生复核 · Iris", scene: "intelligence" }} element={<DoctorReviewsPage />} />
+    <Route path="/news" handle={{ title: "健康资讯 · Iris", scene: "editorial" }} element={<NewsPage />} />
+    <Route path="/news/:id" handle={{ title: "资讯详情 · Iris", scene: "editorial" }} element={<NewsDetailPage />} />
+    <Route path="/profile" handle={{ title: "个人中心 · Iris", scene: "clinical" }} element={<ProfilePage />} />
+    <Route path="/records" handle={{ title: "判读记录 · Iris", scene: "clinical" }} element={<RecordsPage />} />
+    <Route path="/records/:id" handle={{ title: "判读详情 · Iris", scene: "clinical" }} element={<RecordDetailPage />} />
+    <Route path="/feedback" handle={{ title: "使用反馈 · Iris", scene: "clinical" }} element={<FeedbackPage />} />
+    <Route path="/notifications" handle={{ title: "通知 · Iris", scene: "clinical" }} element={<NotificationsPage />} />
     <Route path="/login" handle={{ title: "登录 · Iris" }} element={<LoginPage />} />
     <Route path="/register" handle={{ title: "注册 · Iris" }} element={<RegisterPage />} />
 
@@ -228,17 +230,22 @@ const appRoutes = createRoutesFromElements(
       />
     </Route>
 
-    <Route path="*" handle={{ title: "页面未找到 · Iris" }} element={<NotFoundPage />} />
+    <Route path="*" handle={{ title: "页面未找到 · Iris", scene: "brand" }} element={<NotFoundPage />} />
     {DesignHeroComparePage ? (
-      <Route path="/design/hero-compare" handle={{ title: "首页设计对照 · Iris" }} element={<DesignHeroComparePage />} />
+      <Route path="/design/hero-compare" handle={{ title: "首页设计对照 · Iris", scene: "brand" }} element={<DesignHeroComparePage />} />
     ) : null}
   </>,
 )
 
+function refreshRouteBackdrop(stage: HTMLDivElement | null) {
+  if (stage) document.querySelector(".product-head__inner")?.dispatchEvent(new Event("glass-measure"))
+}
+
 function AppRoutes() {
   const location = useLocation()
-  const title = matchRoutes(appRoutes, location)?.at(-1)?.route.handle?.title
-    ?? "Iris · 眼底影像判读"
+  const handle: { title: string; scene?: ProductScene } | undefined =
+    matchRoutes(appRoutes, location)?.at(-1)?.route.handle
+  const title = handle?.title ?? "Iris · 眼底影像判读"
   const content = useRoutes(appRoutes)
 
   // 标题跟随匹配结果，页面懒加载或渲染失败时也能更新。
@@ -246,10 +253,18 @@ function AppRoutes() {
     document.title = title
   }, [title])
 
+  // 路由顶层段作为入场过渡键：管理后台内子页切换保持侧栏不动，公开路由切换柔和过渡。
+  const routeStageKey = location.pathname.startsWith("/admin") ? "/admin" : location.pathname
+
   return (
-    <Suspense fallback={<PageSkeleton />}>
-      <RouteBoundary>{content}</RouteBoundary>
-    </Suspense>
+    <RouteBoundary>
+      {handle?.scene ? <ProductHeader scene={handle.scene} /> : null}
+      <Suspense fallback={<PageSkeleton />}>
+        <div key={routeStageKey} ref={refreshRouteBackdrop} className="route-stage">
+          {content}
+        </div>
+      </Suspense>
+    </RouteBoundary>
   )
 }
 

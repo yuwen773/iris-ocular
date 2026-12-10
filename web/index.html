@@ -30,6 +30,8 @@
         var manualTheme = t === "light" || t === "dark"
         var dark = manualTheme ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches
         document.documentElement.classList.add(dark ? "dark" : "light")
+        // Glisse 按 data-theme 取色；与应用主题类同帧写好，首屏不闪。
+        document.documentElement.dataset.theme = dark ? "dark" : "light"
         document.querySelector('meta[name="theme-color"]').content = dark ? "#0b1425" : "#f2f6fc"
         document.querySelector('meta[name="color-scheme"]').content = manualTheme ? t : "light dark"
       })()

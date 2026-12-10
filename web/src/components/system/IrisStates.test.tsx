@@ -138,8 +138,6 @@ describe("NotFoundPage", () => {
       </ThemeProvider>,
     )
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("这个地址不在 Iris 里")
-    // 404 与其他公开路由共享同一套产品顶栏。
-    expect(document.querySelector("header.product-head")).not.toBeNull()
     const home = screen.getByRole("link", { name: /回到首页/ })
     expect(home.getAttribute("href")).toBe("/")
     // react-router 的 replace 链接不会留下可返回的错误历史项（用 DOM 属性验证出口存在）。

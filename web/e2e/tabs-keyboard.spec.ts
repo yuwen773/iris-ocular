@@ -16,6 +16,8 @@ const doc = {
 }
 
 test.beforeEach(async ({ page }) => {
+  // 键盘用例直接进入工作区；首次过渡页由 Agent 自己的用例覆盖。
+  await page.addInitScript(() => localStorage.setItem("iris_agent_intro_seen", "1"))
   const data: Record<string, unknown> = {
     "/api/user/get/login": workbench.session,
     "/api/notifications": emptyPage,
@@ -75,25 +77,23 @@ test("通知范围可用键盘操作，并将当前筛选状态暴露给辅助�
 
 test("Agent 资源面板支持方向键和 Home/End，并命名当前面板", async ({ page }) => {
   await page.goto("/agent")
-  const toggle = page.getByRole("button", { name: "资源面板" })
-  await toggle.press("Enter")
-  const list = page.getByRole("tablist", { name: "资源类型" })
-  const images = list.getByRole("tab", { name: /^影像/ })
-  const documents = list.getByRole("tab", { name: /^知识来源/ })
-  const links = list.getByRole("tab", { name: /^链接/ })
+  const toggle = page.getByRole("button", { name: "资源面板", exact: true })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  const group = page.getByRole("radiogroup", { name: "资源面板视图" })
+  const evidence = group.getByRole("radio", { name: "证据与资源" })
+  const summary = group.getByRole("radio", { name: "对话摘要" })
 
-  await expectActivePanel(page, images, /^影像/)
-  await page.getByRole("button", { name: "关闭资源面板" }).focus()
-  await page.keyboard.press("Tab")
-  await expect(images).toBeFocused()
+  await expect(evidence).toBeChecked()
+  await evidence.focus()
   await page.keyboard.press("ArrowRight")
-  await expect(documents).toBeFocused()
-  await expectActivePanel(page, documents, /^知识来源/)
-  await page.keyboard.press("End")
-  await expect(links).toBeFocused()
-  await expectActivePanel(page, links, /^链接/)
+  await expect(summary).toBeFocused()
+  await expect(summary).toBeChecked()
+  await expect(page.getByRole("heading", { name: "本次对话摘要" })).toBeVisible()
   await page.keyboard.press("Home")
-  await expect(images).toBeFocused()
+  await expect(evidence).toBeFocused()
+  await expect(evidence).toBeChecked()
 })
 
 test("资讯工作台用方向键浏览，显式激活后才加载目标面板", async ({ page }) => {

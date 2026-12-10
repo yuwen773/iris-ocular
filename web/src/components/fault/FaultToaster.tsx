@@ -11,6 +11,7 @@ import {
 } from "react"
 import type { Fault, FaultSeverity } from "@/lib/faults"
 import { newId } from "@/lib/id"
+import { prefersReducedMotion } from "@/lib/motion"
 
 /**
  * 瞬时故障读数（右上角浮条）+ 全局投放口。
@@ -29,8 +30,8 @@ type Toast = {
 type FaultApi = {
   /** 丢一条故障进来。 */
   push: (fault: Fault) => void
-  /** 收掉一条。 */
-  dismiss: (id: string) => void
+  /** 收掉一条。`immediate` 用于划出完成或减弱动效，跳过二次退场等待。 */
+  dismiss: (id: string, immediate?: boolean) => void
 }
 
 const NOOP: FaultApi = { push: () => {}, dismiss: () => {} }
@@ -63,9 +64,9 @@ const SWIPE_FLICK_DISTANCE = 24
 const SWIPE_VELOCITY = 0.8
 /** 往上拽只给 20% 位移：提示条不该被拉出界。 */
 const PULL_RESIST = 0.2
-/** 收掉前的滑出距离与时长。 */
+/** 收掉前的滑出距离与时长（与 fault.css 退场时长统一）。 */
 const EXIT_DISTANCE = 72
-const EXIT_MS = 200
+const EXIT_MS = 160
 
 type Sample = { t: number; y: number }
 
@@ -82,13 +83,17 @@ function velocityOf(samples: Sample[]): number {
 export function FaultProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
-  const dismiss = useCallback((id: string) => {
+  const dismiss = useCallback((id: string, immediate = false) => {
+    if (immediate || prefersReducedMotion()) {
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+      return
+    }
     setToasts((prev) =>
       prev.map((t) => (t.id === id ? { ...t, phase: "out" as const } : t)),
     )
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id))
-    }, 200)
+    }, EXIT_MS + 20)
   }, [])
 
   const push = useCallback((fault: Fault) => {
@@ -121,7 +126,13 @@ function useToasts(): Toast[] {
   return useContext(ToastListContext)
 }
 
-function FaultToast({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
+function FaultToast({
+  toast,
+  onDismiss,
+}: {
+  toast: Toast
+  onDismiss: (id: string, immediate?: boolean) => void
+}) {
   const { fault } = toast
   const [paused, setPaused] = useState(false)
   const left = useRef(DWELL[fault.severity])
@@ -218,20 +229,25 @@ function FaultToast({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string
     const far = d.y >= SWIPE_DISTANCE
     const fast = d.y >= SWIPE_FLICK_DISTANCE && velocityOf(d.samples) >= SWIPE_VELOCITY
     if (far || fast) {
-      // 甩出去了：卡片自己滑出屏幕，滑完再收掉。
+      // 甩出去了：卡片自己滑出屏幕，滑完直接移除，不再经历二次退场等待。
+      const skip = reduced()
       if (el) {
-        el.style.transition = reduced()
+        el.style.transition = skip
           ? "none"
-          : `transform ${EXIT_MS}ms var(--ease), opacity ${EXIT_MS}ms var(--ease)`
+          : `transform ${EXIT_MS}ms var(--ease-exit), opacity ${EXIT_MS}ms var(--ease-exit)`
         el.style.transform = `translate3d(0, ${d.y + EXIT_DISTANCE}px, 0)`
         el.style.opacity = "0"
       }
-      window.setTimeout(() => onDismiss(toast.id), reduced() ? 0 : EXIT_MS)
+      if (skip) {
+        onDismiss(toast.id, true)
+      } else {
+        window.setTimeout(() => onDismiss(toast.id, true), EXIT_MS)
+      }
       return
     }
     // 没甩够：弹回原位。
     if (el) {
-      el.style.transition = reduced() ? "none" : "transform 240ms var(--ease)"
+      el.style.transition = reduced() ? "none" : "transform var(--motion-base) var(--ease-spring)"
       el.style.transform = "translate3d(0, 0, 0)"
     }
   }

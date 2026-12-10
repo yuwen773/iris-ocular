@@ -49,7 +49,7 @@ function AuthedNotificationBell({ variant }: { variant: "product" | "admin" }) {
     >
       <Bell size={16} strokeWidth={1.75} aria-hidden="true" />
       {unread > 0 ? (
-        <span className="notif-bell__badge num" aria-hidden="true">
+        <span key={unread} className="notif-bell__badge iris-badge-pop num" aria-hidden="true">
           {unread > 99 ? "99+" : unread}
         </span>
       ) : null}
