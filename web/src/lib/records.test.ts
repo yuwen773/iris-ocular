@@ -30,13 +30,13 @@ function row(overrides: Partial<DiagnosisManage> = {}): DiagnosisManage {
 
 describe("reexamineLabel", () => {
   it("三种复审状态各有文案", () => {
-    expect(reexamineLabel(1)).toBe("未复审")
-    expect(reexamineLabel(2)).toBe("复审中")
-    expect(reexamineLabel(3)).toBe("已复审")
+    expect(reexamineLabel(1)).toBe("未申请")
+    expect(reexamineLabel(2)).toBe("已申请")
+    expect(reexamineLabel(3)).toBe("已处理")
   })
 
   it("缺省按未复审处理", () => {
-    expect(reexamineLabel(undefined)).toBe("未复审")
+    expect(reexamineLabel(undefined)).toBe("未申请")
   })
 })
 
@@ -54,7 +54,7 @@ describe("summarizeRecords", () => {
         row({ severity: "moderate" }),
         row({ aiRejected: true }),
       ],
-      4,
+      4
     )
     expect(stats.highRisk).toBe(1)
     // severe + moderate 是有分级的两条；拒识记录即便残留 severity 也不算。
@@ -64,7 +64,7 @@ describe("summarizeRecords", () => {
   it("全部 NOT_ASSESSED：assessed 为 0，highRisk 的 0 不代表医学结论", () => {
     const stats = summarizeRecords(
       [row({ severity: "NOT_ASSESSED" }), row({ severity: null })],
-      2,
+      2
     )
     expect(stats.assessed).toBe(0)
     expect(stats.highRisk).toBe(0)
@@ -72,8 +72,12 @@ describe("summarizeRecords", () => {
 
   it("全部有有效分级：assessed 等于记录条数", () => {
     const stats = summarizeRecords(
-      [row({ severity: "normal" }), row({ severity: "severe" }), row({ severity: "mild" })],
-      3,
+      [
+        row({ severity: "normal" }),
+        row({ severity: "severe" }),
+        row({ severity: "mild" }),
+      ],
+      3
     )
     expect(stats.assessed).toBe(3)
     expect(stats.highRisk).toBe(1)
@@ -81,15 +85,22 @@ describe("summarizeRecords", () => {
 
   it("有分级与未评估混合：assessed 只数有分级的那部分", () => {
     const stats = summarizeRecords(
-      [row({ severity: "severe" }), row({ severity: "NOT_ASSESSED" }), row({ severity: null })],
-      3,
+      [
+        row({ severity: "severe" }),
+        row({ severity: "NOT_ASSESSED" }),
+        row({ severity: null }),
+      ],
+      3
     )
     expect(stats.assessed).toBe(1)
     expect(stats.highRisk).toBe(1)
   })
 
   it("拒识记录的人工复核要求照常计入", () => {
-    const stats = summarizeRecords([row({ aiRejected: true, requiresReview: true })], 1)
+    const stats = summarizeRecords(
+      [row({ aiRejected: true, requiresReview: true })],
+      1
+    )
     expect(stats.awaitingReview).toBe(1)
     expect(stats.assessed).toBe(0)
   })
@@ -101,8 +112,11 @@ describe("summarizeRecords", () => {
 
   it("最近判读时间取 createTime 的最大值", () => {
     const stats = summarizeRecords(
-      [row({ createTime: "2026-11-01 10:00:00" }), row({ createTime: "2026-11-08 09:30:00" })],
-      2,
+      [
+        row({ createTime: "2026-11-01 10:00:00" }),
+        row({ createTime: "2026-11-08 09:30:00" }),
+      ],
+      2
     )
     expect(stats.lastReadAt).toBe("2026-11-08 09:30:00")
   })
@@ -156,7 +170,9 @@ describe("resolveScopedStats", () => {
   }
 
   it("服务端聚合可用时用全量口径", () => {
-    expect(resolveScopedStats(serverStats, [row({ severity: "severe" })], 1)).toEqual({
+    expect(
+      resolveScopedStats(serverStats, [row({ severity: "severe" })], 1)
+    ).toEqual({
       stats: serverStats,
       scope: "all",
     })
@@ -267,7 +283,13 @@ describe("statsLabels", () => {
 })
 
 describe("highRiskCell：未知与零必须分开", () => {
-  const base = { total: 10, assessed: 0, highRisk: 0, awaitingReview: 0, lastReadAt: null }
+  const base = {
+    total: 10,
+    assessed: 0,
+    highRisk: 0,
+    awaitingReview: 0,
+    lastReadAt: null,
+  }
 
   it("全部未评估：显示「未评估」，不显示 0", () => {
     const cell = highRiskCell(base, "page")
@@ -285,7 +307,12 @@ describe("highRiskCell：未知与零必须分开", () => {
 
   it("全部有分级：读数就是真实条数", () => {
     const cell = highRiskCell({ ...base, assessed: 10, highRisk: 3 }, "all")
-    expect(cell).toEqual({ label: "高风险 · SEVERE", value: "3", note: null, unknown: false })
+    expect(cell).toEqual({
+      label: "高风险 · SEVERE",
+      value: "3",
+      note: null,
+      unknown: false,
+    })
   })
 
   it("部分有分级：口径写明已分级多少条", () => {
@@ -303,13 +330,19 @@ describe("highRiskCell：未知与零必须分开", () => {
 
   it("page 口径的分母用本页条数，不拿本页分子配全量分母", () => {
     // total=57 是名下全量，assessed=3 只数到本页；分母必须也是本页的 5。
-    const cell = highRiskCell({ ...base, total: 57, pageTotal: 5, assessed: 3, highRisk: 1 }, "page")
+    const cell = highRiskCell(
+      { ...base, total: 57, pageTotal: 5, assessed: 3, highRisk: 1 },
+      "page"
+    )
     expect(cell.label).toBe("本页高风险 · 已分级 3/5")
     expect(cell.note).toContain("3 条")
   })
 
   it("all 口径忽略本页条数，分母是服务端全量", () => {
-    const cell = highRiskCell({ ...base, total: 57, pageTotal: 5, assessed: 3, highRisk: 1 }, "all")
+    const cell = highRiskCell(
+      { ...base, total: 57, pageTotal: 5, assessed: 3, highRisk: 1 },
+      "all"
+    )
     expect(cell.label).toBe("高风险 · 已分级 3/57")
   })
 })

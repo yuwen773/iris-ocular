@@ -15,13 +15,16 @@ export function AgentIntro({
   composer,
   onBack,
   onSelectCapability,
+  leaving = false,
 }: {
   composer: ReactNode
   onBack: () => void
   onSelectCapability: (id: CapabilityId) => void
+  /** 首句已发出，页面正在让位给工作区。 */
+  leaving?: boolean
 }) {
   return (
-    <div className="agent-entry">
+    <div className={`agent-entry${leaving ? " is-leaving" : ""}`}>
       <div className="agent-entry__ambient" aria-hidden="true" />
 
       <header className="agent-entry__top">

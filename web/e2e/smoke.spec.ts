@@ -54,6 +54,7 @@ test.describe("验收冒烟", () => {
           data: {
             records,
             total: records.length,
+            assessed: records.length,
             current: 1,
             size: 10,
             pages: 1,
@@ -81,14 +82,14 @@ test.describe("验收冒烟", () => {
     await expect(page.getByText("还没有属于你的判读")).toBeVisible()
     records = [record]
     await page.reload()
-    const firstRow = page.locator(".records__row").first()
+    const firstRow = page.locator(".records-table__result").first()
     await expect(firstRow).toBeVisible({ timeout: 15_000 })
     await firstRow.click()
     // R3 Phase 3：报告不再在列表里展开，而是独立路由，刷新后仍可取。
     await expect(page).toHaveURL(/\/records\/81001$/)
-    await expect(page.locator(".sheet")).toBeVisible()
-    await expect(page.locator(".sheet")).toContainText("synthetic-smoke")
-    await expect(page.locator(".sheet__verdict")).toContainText("青光眼")
+    await expect(page.locator(".report-hero")).toBeVisible()
+    await expect(page.locator(".report-page")).toContainText("synthetic-smoke")
+    await expect(page.locator(".report-verdict__name")).toContainText("青光眼")
   })
 
   // 来自 Roundtable 集成分支：真实后端（专用测试库）的记录链。
@@ -106,23 +107,23 @@ test.describe("验收冒烟", () => {
     expect(Array.isArray(records)).toBe(true)
     if (records.length === 0) {
       await expect(page.getByText("还没有属于你的判读")).toBeVisible()
-      await expect(page.locator(".records__row")).toHaveCount(0)
+      await expect(page.locator(".records-table__result")).toHaveCount(0)
       return
     }
     const id = String(records[0].id)
     const detail = page.waitForResponse(
       (response) => new URL(response.url()).pathname === `/api/diagnosis/get/${id}`
     )
-    const firstRow = page.locator(".records__row").first()
+    const firstRow = page.locator(".records-table__result").first()
     await expect(firstRow).toBeVisible({ timeout: 15_000 })
     await firstRow.click()
     const selected = await (await detail).json()
     expect(selected.code).toBe(0)
     expect(String(selected.data.id)).toBe(id)
     await expect(page).toHaveURL(new RegExp(`/records/${id}$`))
-    await expect(page.locator(".sheet")).toBeVisible()
-    await expect(page.locator(".sheet__head")).toContainText(id)
-    await expect(page.locator(".sheet__verdict")).toBeVisible()
+    await expect(page.locator(".report-hero")).toBeVisible()
+    await expect(page.locator(".report-strip")).toContainText(id)
+    await expect(page.locator(".report-panel--verdict")).toBeVisible()
   })
 
   test("资讯页读取真实后端已发布条目：详情正文非空", async ({ page }) => {

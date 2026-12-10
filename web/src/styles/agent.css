@@ -49,6 +49,7 @@
   flex: 1;
   min-height: 0;
   background: var(--brand-canvas);
+  animation: iris-content-in var(--motion-base) var(--ease) both;
 }
 
 /* 会话导航：玻璃分层，右边一道发丝线。收起靠宽度动画——
@@ -1285,6 +1286,17 @@
   overflow: hidden;
   color: var(--brand-text);
   background: var(--brand-canvas);
+  animation: iris-content-in var(--motion-base) var(--ease) both;
+  transition:
+    opacity var(--motion-fast) var(--ease-exit),
+    transform var(--motion-fast) var(--ease-exit);
+}
+
+/* 首句发出后先让渡画面，再挂载工作区：不让两块整屏界面硬切。 */
+.agent-entry.is-leaving {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.996);
+  pointer-events: none;
 }
 
 .agent-entry__ambient {
