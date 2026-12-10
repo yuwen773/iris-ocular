@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Iris × Glisse · 令牌映射与首批控件约束
+   --------------------------------------------------------------------------
+   Glisse（glisse@1.0.2，MIT）自带一套 `--lg-*` 颜色与材质变量，默认按
+   `[data-theme="light" | "dark"]` 取值。本文件只做两件事：
+
+   1. 把 `--lg-*` 指向 Iris 令牌（`tokens.css`），让 Glisse 控件与全站同一套
+      品牌色 / 玻璃材质走，不出现第二套蓝与第二套灰。Iris 令牌本身随
+      `html.dark` 翻转，所以这里**只写一份**，不按主题抄两套值。
+   2. 把首批用到的控件抬到 44px 触控底线，并修掉 Glisse 在填充按钮上写死的
+      白字（暗主题的钴蓝是提亮版，压白字过不了对比度）。
+
+   为什么覆盖一定赢：Glisse 的变量声明写在 `:where(...)` 里（特异性 0），并且
+   它把自己的样式表 `prepend` 到 `<head>` 最前面；本文件由 `index.css` 引入，
+   选择器特异性更高、文档顺序更靠后，两条都站在我们这边。
+
+   本文件不写任何字面色：颜色一律 `var(--*)` 或 `color-mix()`，
+   与 `hardcoded-colors.test.ts` 的「新文件零字面色」一致。
+   ========================================================================== */
+
+html[data-theme="light"],
+html[data-theme="dark"] {
+  /* ── 动效：与全站统一曲线 ────────────────────────────────────── */
+  --lg-ease: var(--ease);
+
+  /* ── 文字与玻璃材质 ─────────────────────────────────────────── */
+  --lg-foreground: var(--brand-text);
+  --lg-muted: var(--brand-muted);
+  --lg-glass: var(--brand-glass);
+  --lg-glass-active: var(--brand-glass-strong);
+  --lg-sidebar-glass: var(--brand-glass);
+  --lg-edge: var(--brand-line);
+  --lg-drop: color-mix(in srgb, var(--brand-text) 10%, transparent);
+  --lg-selection: var(--brand-soft);
+  --lg-tab-selection: var(--brand-soft);
+  --lg-within: var(--brand-soft);
+  --lg-within-active: color-mix(in srgb, var(--brand-primary) 18%, transparent);
+  --lg-hover: var(--brand-soft);
+  --lg-highlight: var(--brand-soft);
+  --lg-separator: var(--brand-line);
+  --lg-rail: var(--brand-line);
+  --lg-track: var(--brand-line-strong);
+  --lg-shadow: color-mix(in srgb, var(--brand-text) 16%, transparent);
+
+  /* ── 浮层表面（菜单 / 弹层 / 工具条）─────────────────────────── */
+  --lg-surface: var(--brand-surface);
+  --lg-surface-edge: var(--brand-line);
+  --lg-dialog-action: var(--brand-soft);
+  --lg-dialog-action-active: color-mix(in srgb, var(--brand-primary) 18%, transparent);
+
+  /* ── 分段控件 ───────────────────────────────────────────────── */
+  --lg-segment-track: var(--brand-soft);
+  --lg-segment-thumb: var(--brand-surface);
+  --lg-segment-label: var(--brand-text);
+  --lg-segment-lens: color-mix(in srgb, var(--brand-text) 4%, transparent);
+
+  /* ── 字段玻璃（按钮 / 输入 / 工具条分组）────────────────────── */
+  --lg-field-glass: var(--brand-glass);
+  --lg-field-glass-active: var(--brand-glass-strong);
+  --lg-field-outline: var(--brand-line);
+  --lg-field-shade: color-mix(in srgb, var(--brand-text) 8%, transparent);
+  --lg-field-inner: color-mix(in srgb, var(--brand-text) 3%, transparent);
+  --lg-placeholder: var(--brand-muted);
+  --lg-input-clear: var(--brand-muted);
+
+  /* ── 语义：强调 / 焦点 / 破坏性 ──────────────────────────────── */
+  --lg-fill: var(--brand-primary);
+  --lg-on: var(--brand-primary);
+  --lg-ring: var(--brand-primary);
+  --lg-destructive: var(--danger);
+}
+
+/* 填充按钮：底色走品牌主色，文字走 `--brand-primary-fg`。
+   Glisse 在这里写死白字，暗主题的钴蓝（提亮版）压白字只有 1.9:1；
+   Iris 的主色前景令牌在两个主题下都已由 tokens.contrast.test.ts 锁过。 */
+html :is(.lg-button, .lg-menu-item)[data-variant="filled"] {
+  --lg-button-fill: var(--brand-primary);
+  color: var(--brand-primary-fg);
+}
+
+/* 破坏性按钮同样不能压死白字：跟 `--danger-fg` 走。 */
+html :is(.lg-button, .lg-menu-item)[data-destructive] {
+  color: var(--danger-fg);
+}
+
+/* 触控底线：Glisse 的 lg 档是 40px、无档位默认也是 40px，
+   本批页面（顶栏、任务条、观片工具条、首页 CTA）一律 44px。
+   sm / md 两档保留 Glisse 原值，供密集工具条按需取用。 */
+html :is(.lg-button, .lg-segmented, .lg-input, .lg-select, .lg-stepper)[data-size="lg"],
+html :is(.lg-button, .lg-segmented, .lg-input, .lg-select, .lg-stepper):not([data-size]) {
+  --lg-control-size: 44px;
+  --lg-control-pad: 18px;
+  --lg-control-font: 14px;
+}
+
+/* 工具条分组：Glisse 的分组高度写死 36px，图标项 28px。
+   观片工具条是触屏上也要用的控件，统一抬到 44px。 */
+html .lg-toolbar-group.lg-glass {
+  height: 44px;
+  border-radius: 22px;
+}
+
+html .lg-toolbar-item {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+
+html .lg-toolbar-item:only-child {
+  height: 44px;
+  border-radius: 22px;
+}
+
+/* 减弱透明与无 backdrop-filter 降级：保留不透明底与发丝边，避免玻璃塌成透明空气
+   （与 brand.css 的 --brand-glass-fallback 同一口径）。 */
+@supports not (backdrop-filter: blur(1px)) {
+  html :is(.lg-glass, .lg-button, .lg-segmented > .lg-tab-bar-glass) {
+    background-color: var(--brand-glass-fallback);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html :is(.lg-glass, .lg-button, .lg-segmented > .lg-tab-bar-glass) {
+    background-color: var(--brand-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

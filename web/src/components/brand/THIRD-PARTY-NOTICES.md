@@ -10,6 +10,9 @@
 `LandingHero.tsx`、`BrandPanel.tsx`、`BrandFooter.tsx` 及各自的测试）由本项目编写。
 品牌顶栏的虹膜标与字标已随 R2.5-01 移到 `src/components/shell/Wordmark.tsx`，同样是本项目编写。
 
+另有**一个 npm 依赖**属于第三方：首批 UI 改版引入的控件库 **Glisse**
+（`glisse@1.0.2`，MIT），见下文「Glisse」一节。它不是 vendor 副本，仓库里没有它的源码。
+
 > **E-09（2026-11-18）**：`OpticFlow.tsx` / `beamsEngine.ts` / `beamsMount.ts` 是**逐字**从
 > `feat/iris21-multiagent-integration@9a6dbcb6` 取回的方案 A 基线，为的是让三方案对照
 > 跑的是真实组件，而不是复刻版。E-09 没有引入任何新的第三方依赖。
@@ -256,6 +259,68 @@ Prism 一节记录的**风险接受**（2026-11-16，负责人确认）在本轮
 > 决定）。Iris 2.2 由产品负责人于 2026-11-21 明确推翻这一条：认证页改为
 > Threads 主视觉 + 纯 CSS 光学资产降级，仍满足「同一时刻只有一个 GPU 主视觉」。
 > 该决定需在 `DESIGN.md` 下次改版时写回，规则正文以 `DESIGN.md` 为准。
+
+---
+
+## Glisse（首批 UI 改版的控件库，2026-12-08）
+
+| 项 | 内容 |
+|----|------|
+| 上游 | https://github.com/0kzh/glisse · https://glisse.kelvinzhang.com |
+| 引入方式 | **npm 依赖**（不是 vendor 副本）：`web/package.json` 锁 `glisse@1.0.2`（`--save-exact`） |
+| 作者 | Kelvin Zhang（`0kzh <me@kelvinzhang.ca>`） |
+| 许可 | MIT License（包内 `LICENSE`） |
+| 用在何处 | 首批三处：共享顶栏的主题切换按钮；P04 首页的 CTA 与任务卡入口；P01 影像判读的顶部任务条、观片工具条与右侧「判读摘要 · 任务信息」分段控件 |
+| 署名位置 | 本文件 |
+
+### 与上游的关系
+
+- **没有复制上游源码**：全部通过 `import { Button, SegmentedControl, Toolbar } from "glisse"` 使用。
+- **样式走上游自己的注入**（运行时把样式表 prepend 到 `<head>`），本仓库不复制其 CSS；
+  `web/src/styles/glisse.css` 只做**令牌映射**（`--lg-*` → Iris 令牌）与触控尺寸约束，
+  不含任何上游规则。
+- **颜色与材质一律走 Iris 令牌**：上游默认色值不进入产品；
+  主题真源仍是 `<html class="dark">`，`data-theme` 只是同步给 Glisse 的同一份结果
+  （`theme-provider.tsx` 与 `index.html` 的防闪烁脚本同帧写两个属性）。
+- **上游依赖**：仅 `react` / `react-dom`（peer，`>=18`），本仓库已满足；未引入其它包。
+
+### 已知限制与降级
+
+- Glisse 的「绘制玻璃」（压在图片 / 视频 / canvas 上的折射）需要 WebGL2；
+  不可用或 `webglcontextlost` 时回退到 CSS 玻璃，控件本身仍可操作。
+  首批页面只在按钮 / 分段 / 工具条上用它，**不压在影像上**，因此判读原图不受影响。
+- Glisse 在 `prefers-reduced-motion` / `prefers-reduced-transparency` 下自行停掉动效与折射。
+- 许可原文以包内 `LICENSE` 为准（MIT）。
+
+---
+
+## liquid-glass（顶栏 dock 的光学玻璃，2026-12-08）
+
+| 项 | 内容 |
+|----|------|
+| 上游 | https://github.com/bilalgursen/liquid-glass · https://liquidglass.onemorethink.dev |
+| 引入方式 | **vendor 副本**（shadcn registry 的 `card.json`）：`web/src/components/liquid-glass/` 四个文件 |
+| 许可 | MIT License（`Copyright (c) 2026 Bilal Abdullah Gürşen`） |
+| 用在何处 | 只用在共享顶栏：`ProductHeader` 用 `GlassCard` 画整条 dock |
+| 署名位置 | 本文件 |
+
+### 与上游的关系
+
+- 四个文件（`glass-card.tsx` / `glass-layer.tsx` / `engine.ts` / `dom-snapshot.ts`）
+  基于上游源码。本仓维护 WebGL 降级、监听器清理与 React 生命周期适配，
+  配置与形状由 `ProductHeader` 和 `.product-head__inner` 提供。
+- **没有引入上游的 `@ui-sdk/core` / `@ui-sdk/react`**：`card.json` 不含按钮、分段与工具条，
+  那部分仍走 Glisse（见上一节）。
+- `src/components/liquid-glass` 纳入本仓 TypeScript 与 ESLint 检查。
+- `npm run check:css-boundary` 会报 1 处「utility + 手写类混用」，位置是
+  `glass-layer.tsx` 的 `ps-[var(--glass-gap,0.5em)]`，该名称属于 Tailwind 任意值工具类。
+
+### 已知限制与降级
+
+- 与 Glisse 一样需要 WebGL2；不可用或上下文丢失时 `GlassCard` 退到 CSS 玻璃，
+  顶栏的品牌、导航与控件仍可点击。
+- registry 只分发源码、不带 `LICENSE` 文件；许可原文取自上游仓库根 `LICENSE`（MIT），
+  MIT 要求保留的版权声明即上表那一行。
 
 ---
 

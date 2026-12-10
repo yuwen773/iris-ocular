@@ -2,6 +2,7 @@
 @import "./styles/tokens.css";
 @import "./styles/app.css";
 @import "./styles/shell.css";
+@import "./styles/glisse.css";
 @import "./styles/disclaimer.css";
 @import "./styles/fault.css";
 @import "./styles/system-states.css";

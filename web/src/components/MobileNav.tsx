@@ -1,168 +1,95 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { Dialog } from "@base-ui/react/dialog"
+import { useLayoutEffect, useRef, useState } from "react"
 import { ShieldCheck, X } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { useSession } from "@/lib/session"
-import { NAV_LINKS } from "./shell/navLinks"
+import { visibleNavLinks } from "./shell/navLinks"
 
-/**
- * 移动端导航。顶栏收成一个汉堡按钮，点开是左侧滑入的窄抽屉；
- * 桌面端这整块不显示（见 .burger / .drawer 的媒体查询）。
- */
 export function MobileNav() {
   const { user, status, signOut } = useSession()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const panelRef = useRef<HTMLDivElement | null>(null)
-  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false)
-        buttonRef.current?.focus()
-      }
-    }
-    document.addEventListener("keydown", onKey)
-
-    panelRef.current?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true })
-
-    return () => {
-      document.body.style.overflow = prevOverflow
-      document.removeEventListener("keydown", onKey)
-    }
+  useLayoutEffect(() => {
+    const app = triggerRef.current?.closest<HTMLElement>("#root")
+    if (!open || !app) return
+    const wasInert = app.inert
+    // Base UI 管理 Tab、Esc 与焦点返回。Portal 在应用根节点外，
+    // inert 进一步拦住脚本聚焦和其他背景交互。
+    app.inert = true
+    return () => { app.inert = wasInert }
   }, [open])
 
-  // 焦点锁在抽屉里，别跑到后面的页面上去。
-  const trap = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab") return
-    const nodes = panelRef.current?.querySelectorAll<HTMLElement>(
-      "a[href], button:not([disabled])",
-    )
-    if (!nodes || nodes.length === 0) return
-    const first = nodes[0]
-    const last = nodes[nodes.length - 1]
-    const active = document.activeElement
-    if (event.shiftKey && active === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
-
   const authed = status === "authed" && user
-  // 与 AccountMenu 同一条角色判断：窄屏把顶栏账号区收进抽屉后，/admin
-  // 不能跟着消失。这里只补管理员入口，不改任何服务端的业务权限。
+  const links = visibleNavLinks(Boolean(authed))
   const isAdmin = authed && user.userRole === "admin"
+  const close = () => setOpen(false)
 
   return (
-    <>
-      <button
-        ref={buttonRef}
-        type="button"
-        className="burger"
-        aria-label="打开导航"
-        aria-expanded={open}
-        aria-controls="mobile-nav"
-        onClick={() => setOpen((value) => !value)}
-      >
+    <Dialog.Root open={open} onOpenChange={setOpen} modal>
+      <Dialog.Trigger ref={triggerRef} className="burger" aria-label="打开导航">
         <span className="burger__bars" aria-hidden="true">
           <span />
           <span />
         </span>
-      </button>
+      </Dialog.Trigger>
 
-      <div
-        className="scrim"
-        data-open={open ? "true" : "false"}
-        aria-hidden="true"
-        onClick={() => setOpen(false)}
-      />
+      {/* Portal 越过玻璃顶栏的 backdrop-filter 包含块。 */}
+      <Dialog.Portal>
+        <Dialog.Backdrop className="scrim" />
+        <Dialog.Popup className="drawer" aria-label="主导航" initialFocus={closeRef}>
+          <div className="drawer__head">
+            <span className="overline">导航 · NAVIGATION</span>
+            <Dialog.Close ref={closeRef} className="drawer__close" aria-label="关闭导航">
+              <X size={18} strokeWidth={2} aria-hidden="true" />
+            </Dialog.Close>
+          </div>
 
-      <div
-        id="mobile-nav"
-        ref={panelRef}
-        className="drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="主导航"
-        aria-hidden={!open}
-        data-open={open ? "true" : "false"}
-        inert={!open}
-        onKeyDown={trap}
-      >
-        <div className="drawer__head">
-          <span className="overline">导航 · NAVIGATION</span>
-          <button
-            type="button"
-            className="drawer__close"
-            aria-label="关闭导航"
-            onClick={() => setOpen(false)}
-          >
-            <X size={18} strokeWidth={2} aria-hidden="true" />
-          </button>
-        </div>
-
-        <nav className="drawer__nav" aria-label="产品">
-          {NAV_LINKS.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="drawer__link"
-              onClick={() => setOpen(false)}
-            >
-              <item.icon size={15} strokeWidth={1.75} aria-hidden="true" />
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="drawer__rule" aria-hidden="true" />
-
-        <nav className="drawer__nav" aria-label="账号">
-          {authed ? (
-            <>
-              <Link to="/profile" className="drawer__link" onClick={() => setOpen(false)}>
-                个人中心
+          <nav className="drawer__nav" aria-label="产品">
+            {links.map((item) => (
+              <Link key={item.to} to={item.to} className="drawer__link" onClick={close}>
+                <item.icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                {item.label}
               </Link>
-              <Link to="/records" className="drawer__link" onClick={() => setOpen(false)}>
-                判读记录
-              </Link>
-              {isAdmin && (
-                <Link
-                  to="/admin"
-                  className="drawer__link"
-                  onClick={() => setOpen(false)}
-                >
-                  <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />
-                  系统管理
+            ))}
+          </nav>
+
+          <div className="drawer__rule" aria-hidden="true" />
+
+          <nav className="drawer__nav" aria-label="账号">
+            {authed ? (
+              <>
+                <Link to="/profile" className="drawer__link" onClick={close}>
+                  个人中心
                 </Link>
-              )}
-              <button
-                type="button"
-                className="drawer__link"
-                onClick={async () => {
-                  setOpen(false)
-                  await signOut()
-                  navigate("/")
-                }}
-              >
-                退出登录
-              </button>
-            </>
-          ) : (
-            <Link to="/login" className="drawer__link" onClick={() => setOpen(false)}>
-              登录
-            </Link>
-          )}
-        </nav>
-      </div>
-    </>
+                {isAdmin && (
+                  <Link to="/admin" className="drawer__link" onClick={close}>
+                    <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />
+                    系统管理
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  className="drawer__link"
+                  onClick={async () => {
+                    close()
+                    await signOut()
+                    navigate("/")
+                  }}
+                >
+                  退出登录
+                </button>
+              </>
+            ) : (
+              <Link to="/login" className="drawer__link" onClick={close}>
+                登录
+              </Link>
+            )}
+          </nav>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

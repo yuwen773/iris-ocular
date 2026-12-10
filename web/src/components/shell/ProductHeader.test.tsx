@@ -5,8 +5,24 @@ import { MemoryRouter } from "react-router-dom"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ProductHeader, type ProductScene } from "./ProductHeader"
 
+const sessionState = vi.hoisted(() => ({
+  status: "anon" as "anon" | "authed",
+  user: null as null | { id: string; userRole: string },
+}))
+
 vi.mock("@/lib/session", () => ({
-  useSession: () => ({ status: "anon", user: null, signIn: vi.fn(), signOut: vi.fn(), refresh: vi.fn() }),
+  useSession: () => ({
+    status: sessionState.status,
+    user: sessionState.user,
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}))
+
+// 顶栏铃铛有独立用例（NotificationBell.test.tsx）；本文件不提供 QueryClientProvider。
+vi.mock("@/components/NotificationBell", () => ({
+  NotificationBell: () => null,
 }))
 
 function renderAt(path: string, scene: ProductScene = "brand") {
@@ -20,6 +36,11 @@ function renderAt(path: string, scene: ProductScene = "brand") {
 }
 
 afterEach(cleanup)
+
+afterEach(() => {
+  sessionState.status = "anon"
+  sessionState.user = null
+})
 
 describe("ProductHeader · 共享产品外壳", () => {
   it.each<ProductScene>(["brand", "editorial", "clinical", "intelligence"])(
@@ -57,17 +78,21 @@ describe("ProductHeader · 共享产品外壳", () => {
     expect(container.querySelectorAll('.product-head__link[aria-current="page"]')).toHaveLength(0)
   })
 
-  it("右侧功能区有可访问名称：主题切换、账号、主 CTA", () => {
+  it("右侧功能区有可访问名称：主题切换、账号；顶栏不再放主 CTA", () => {
     renderAt("/")
     expect(screen.getByRole("button", { name: /切换到(浅色|暗色)主题/ })).toBeTruthy()
     expect(screen.getByRole("link", { name: "登录" })).toBeTruthy()
-    expect(screen.getByRole("link", { name: /开始判读/ }).getAttribute("href")).toBe("/diagnosis")
+    // 母版把「开始判读」放在首页首屏与判读页任务条上，顶栏右侧只有主题切换 / 通知 / 账号。
+    expect(screen.queryByRole("link", { name: /开始判读/ })).toBeNull()
   })
 
-  // U2 复检：主 CTA 所有页面恒在，判读页也不例外——四页顶栏构图完全一致。
-  it("判读页也显示「开始判读」CTA（指向本页上传起点）", () => {
+  it("判读页顶栏同样没有主 CTA（任务条上才有）", () => {
     renderAt("/diagnosis", "clinical")
-    expect(screen.getByRole("link", { name: /开始判读/ }).getAttribute("href")).toBe("/diagnosis")
+    expect(screen.queryByRole("link", { name: /开始判读/ })).toBeNull()
+    // 当前路由仍然高亮，导航身份没有因为去掉 CTA 而变化。
+    const current = document.querySelectorAll('.product-head__link[aria-current="page"]')
+    expect(current).toHaveLength(1)
+    expect(current[0].getAttribute("href")).toBe("/diagnosis")
   })
 
   it("导航链接带 lucide 图标，读屏只读一次标签", () => {
@@ -76,6 +101,25 @@ describe("ProductHeader · 共享产品外壳", () => {
     const first = nav.querySelector("a")!
     expect(first.textContent).toContain("判读")
     expect(first.querySelector(".product-head__icon")?.getAttribute("aria-hidden")).toBe("true")
+  })
+
+  it("登录后多出「记录」入口，未登录不显示它", () => {
+    const { container, unmount } = renderAt("/")
+    expect(
+      Array.from(container.querySelectorAll(".product-head__nav a")).map((a) =>
+        a.getAttribute("href"),
+      ),
+    ).toEqual(["/diagnosis", "/agent", "/news"])
+    unmount()
+
+    sessionState.status = "authed"
+    sessionState.user = { id: "1", userRole: "user" }
+    const authed = renderAt("/")
+    expect(
+      Array.from(authed.container.querySelectorAll(".product-head__nav a")).map((a) =>
+        a.getAttribute("href"),
+      ),
+    ).toEqual(["/diagnosis", "/agent", "/news", "/records"])
   })
 
   // U2（DESIGN.md §2.1.2）：scene 变体只允许改画布与密度，不允许换导航设计语言。

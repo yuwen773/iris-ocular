@@ -64,9 +64,7 @@ function setAnon() {
 async function openDrawer(mod: HeaderModule) {
   renderHeader(mod)
   fireEvent.click(screen.getByRole("button", { name: "打开导航" }))
-  const drawer = screen.getByRole("dialog", { name: "主导航" })
-  expect(drawer.getAttribute("aria-hidden")).toBe("false")
-  return drawer
+  return screen.getByRole("dialog", { name: "主导航" })
 }
 
 /** 在每个视口宽度上模拟折叠判定：≤900 用共享断点，901–1099 用协作专用断点。 */

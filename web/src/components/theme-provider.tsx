@@ -140,6 +140,9 @@ export function ThemeProvider({
 
     root.classList.remove("light", "dark")
     root.classList.add(resolvedTheme)
+    // Glisse（首批控件库）按 `data-theme` 取色，不看 class。
+    // 两个属性必须同时写，否则「系统浅色 + 手动暗色」时控件会留在浅色一套。
+    root.dataset.theme = resolvedTheme
     syncThemeMeta(theme, resolvedTheme)
     restoreTransitions?.()
   }, [theme, resolvedTheme, disableTransitionOnChange])
