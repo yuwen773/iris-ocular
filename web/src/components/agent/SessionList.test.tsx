@@ -38,6 +38,7 @@ function setup(sessions: AgentSessionVO[]) {
     onTogglePin: vi.fn(),
     onExport: vi.fn(),
     onCollapse: vi.fn(),
+    onBack: vi.fn(),
   }
   render(
     <SessionList sessions={sessions} activeId="" busy={false} {...handlers} />,

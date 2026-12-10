@@ -8,9 +8,15 @@
    ========================================================================== */
 
 .news {
-  padding-block: clamp(36px, 5vh, 60px) clamp(56px, 8vh, 96px);
+  padding-block: 0 clamp(56px, 8vh, 96px);
   /* 换页后回到列表开头时，给吸顶导航留出位置，别把第一行卡在导航底下。 */
   scroll-margin-top: var(--nav-h);
+}
+
+.news > .journal {
+  max-width: none;
+  padding-inline: 0;
+  margin-bottom: clamp(24px, 3.6vh, 38px);
 }
 
 /* ── 期刊抬头 ───────────────────────────────────────────────────
@@ -21,11 +27,13 @@
    横向留白与 .wrap 对齐，抬头与下面那张列表用的是同一条基准线。 */
 
 .journal {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: var(--maxw);
   margin-inline: auto;
   padding-inline: var(--gutter);
-  padding-block: clamp(24px, 3.6vh, 42px) clamp(16px, 2.4vh, 24px);
+  padding-block: clamp(30px, 4.6vh, 52px) clamp(18px, 2.6vh, 28px);
   border-bottom: 1px solid var(--brand-line);
   background: linear-gradient(
     180deg,
@@ -34,11 +42,36 @@
   );
 }
 
+/* 母版右侧那组光学弧带在真实页面里没有对应素材；这里用同心细弧做一层
+   极淡的纵深，不承载信息，也不冒充影像。 */
+.journal::after {
+  content: "";
+  position: absolute;
+  top: -46%;
+  right: -8%;
+  width: min(620px, 52vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    circle at 50% 50%,
+    transparent 0 38px,
+    color-mix(in srgb, var(--brand-primary) 14%, transparent) 39px 40px,
+    transparent 41px 76px
+  );
+  opacity: 0.42;
+  pointer-events: none;
+}
+
 .journal__top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
-  gap: clamp(18px, 3.4vw, 48px);
-  align-items: end;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.journal__id {
+  max-width: 46em;
 }
 
 .journal__eyebrow {
@@ -49,74 +82,162 @@
 }
 
 .journal__title {
-  margin: 8px 0 0;
-  font-family: var(--font-serif);
-  font-size: clamp(26px, 2.6vw, 34px);
-  font-weight: 400;
-  line-height: 1.14;
-  letter-spacing: -0.015em;
+  margin: 10px 0 0;
+  font-family: var(--font-brand);
+  font-size: clamp(32px, 3.4vw, 46px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
   color: var(--brand-text);
 }
 
 .journal__sub {
-  margin: 8px 0 0;
-  max-width: 40em;
-  font-size: 13.5px;
-  line-height: 1.8;
+  margin: 12px 0 0;
+  max-width: 38em;
+  font-size: 14px;
+  line-height: 1.7;
   color: var(--brand-muted);
 }
 
-.journal__search {
-  width: 100%;
+.journal__tools {
+  position: relative;
+  z-index: 1;
+  margin-top: clamp(20px, 3vh, 30px);
 }
 
-/* 头条：抬头里的真实最新一条。有真实封面就是「图 + 文」双栏，没有封面
-   就是纯文字排版占满整行——两种都是真实数据摆出来的样子，不拿占位图
-   补位。标题即入口，不另设「阅读全文」按钮。 */
-.journal__latest {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
-  gap: clamp(20px, 3vw, 44px);
+.journal__tools .lg-toolbar-slot:first-child {
+  flex: 1 1 auto;
+}
+
+.journal__tools .lg-toolbar-slot:last-child {
+  flex: none;
+}
+
+.news__search {
+  display: flex;
   align-items: center;
-  margin-top: clamp(18px, 2.8vh, 30px);
-  padding-top: clamp(14px, 2.2vh, 22px);
-  border-top: 1px solid var(--brand-line);
-  /* 整块头条是一个 <a>：清掉链接默认色与下划线，外观保持原样。 */
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.journal__search {
+  max-width: 640px;
+}
+
+.journal__search-field {
+  flex: 1 1 auto;
+  max-width: none;
+}
+
+/* Glisse 的 filled 按钮默认用系统蓝；资讯页跟 Iris 钴蓝，暗色下压深墨字。 */
+.journal .news__search .journal__search-submit {
+  --lg-fill: var(--brand-primary);
+  flex: none;
+  color: var(--brand-primary-fg);
+}
+
+.journal__sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.journal__sort-label {
+  color: var(--brand-muted);
+  white-space: nowrap;
+}
+
+/* 分段控件沿用 Glisse 的结构与动效，颜色换回 Iris 令牌。 */
+.journal__sort .lg-segmented {
+  --lg-segment-track: color-mix(in srgb, var(--brand-primary) 9%, var(--brand-surface));
+  --lg-segment-thumb: var(--brand-surface);
+  --lg-segment-label: var(--brand-text);
+  --lg-field-glass: var(--brand-glass);
+  --lg-field-outline: var(--brand-line);
+}
+
+/* ── 主区 + 右栏 ───────────────────────────────────────────────── */
+
+.journal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 336px);
+  align-items: start;
+  gap: clamp(24px, 3vw, 40px);
+}
+
+.journal-main {
+  min-width: 0;
+}
+
+/* ── 本期焦点 ───────────────────────────────────────────────────
+   母版的「本期焦点」是图左文右的大卡。这里用 Glisse Glass 做材质，
+   内容仍然只来自当前接口字段。 */
+
+.journal-feature {
+  position: relative;
+  margin-bottom: clamp(22px, 3.4vh, 34px);
+  border-radius: var(--radius-xl);
+}
+
+.journal-feature > .journal-feature__glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 1px solid var(--brand-line);
+  border-radius: inherit;
+  background: var(--brand-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.14);
+  backdrop-filter: blur(14px) saturate(1.14);
+}
+
+.journal-feature__link {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  gap: clamp(20px, 3vw, 36px);
+  padding: clamp(14px, 1.8vw, 20px);
+  border-radius: inherit;
   color: inherit;
   text-decoration: none;
 }
 
-/* 整块可点，键盘上也要看得见焦点落在哪一块。 */
-.journal__latest:focus-visible {
-  outline: 2px solid var(--brand-primary);
-  outline-offset: 6px;
-  border-radius: var(--radius-md);
-}
-
-.journal__latest.is-text {
+.journal-feature__link.is-text {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.journal__latest-text {
-  min-width: 0;
+.journal-feature__link:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 4px;
 }
 
-.journal__latest-plate {
-  border-radius: var(--radius-lg);
+.journal-feature__plate {
+  position: relative;
+  overflow: hidden;
+  align-self: stretch;
+  border-radius: calc(var(--radius-xl) - 6px);
   background: var(--brand-canvas);
 }
 
-.journal__latest-img {
+.journal-feature__img {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  /* 窄屏上图位叠到整行宽，不限高的话一张图就吃掉半屏，
-     读者还没看到正文就已经滚过去了。 */
-  max-height: clamp(180px, 42vw, 320px);
+  height: 100%;
+  min-height: clamp(240px, 28vw, 360px);
+  max-height: 400px;
   object-fit: cover;
 }
 
-.journal__latest-eyebrow {
+.journal-feature__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(4px, 1.2vw, 14px);
+}
+
+.journal-feature__eyebrow {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -125,102 +246,57 @@
   color: var(--brand-primary);
 }
 
-.journal__latest-meta {
+.journal-feature__meta {
   color: var(--brand-muted);
   letter-spacing: 0.06em;
 }
 
-.journal__latest-title {
-  margin: 8px 0 0;
-  max-width: 15em;
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-size: clamp(23px, 2.5vw, 33px);
-  line-height: 1.24;
-  letter-spacing: -0.012em;
+.journal-feature__title {
+  margin: 10px 0 0;
+  max-width: 18em;
+  font-family: var(--font-brand);
+  font-size: clamp(24px, 2.5vw, 34px);
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: -0.02em;
   color: var(--brand-text);
   text-wrap: balance;
-}
-
-.journal__latest-title {
   transition: color var(--fast);
 }
 
-/* 悬停/聚焦在整块上时标题转主色——入口是整块，不再只认标题那几个字。 */
-.journal__latest:hover .journal__latest-title,
-.journal__latest:focus-visible .journal__latest-title {
+.journal-feature__link:hover .journal-feature__title,
+.journal-feature__link:focus-visible .journal-feature__title {
   color: var(--brand-primary);
 }
 
-/* ── 报头 ─────────────────────────────────────────────────────── */
-
-.news__search {
-  display: grid;
-  gap: 9px;
-}
-
-.news__search-label {
+.journal-feature__excerpt {
+  display: -webkit-box;
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.8;
   color: var(--brand-muted);
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 
-.news__search-row {
-  display: flex;
-  gap: 8px;
+.journal-feature__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 18px;
+  color: var(--brand-primary);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
-.news__input {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding-inline: 16px;
-  background: var(--brand-surface);
-  border: 1px solid var(--brand-line-strong);
-  border-radius: var(--radius-pill);
-  color: var(--brand-text);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  transition:
-    border-color var(--fast),
-    box-shadow var(--fast);
+.journal-feature__more svg {
+  transition: transform var(--fast);
 }
 
-.news__input::placeholder {
-  color: var(--brand-muted);
-}
-
-.news__input:hover {
-  border-color: var(--brand-primary);
-}
-
-/* 焦点环不压掉：全局 1px currentColor 保留，这里只把底色描边与柔光补上
-   （DESIGN.md §3.5：模块不得写 outline: none）。 */
-.news__input:focus {
-  border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 28%, transparent);
-}
-
-.news__submit {
-  height: 44px;
-  padding-inline: 20px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--brand-primary);
-  color: var(--brand-primary-fg);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background var(--fast);
-}
-
-.news__submit:hover {
-  background: color-mix(in srgb, var(--brand-primary) 86%, #000);
-}
-
-/* 实心钴蓝按钮上，全局 currentColor 焦点环是白字色——在浅色画布上几乎看不见。
-   这里提高特异度重画：用正文墨色，深浅主题都成立。 */
-.news__submit:focus-visible {
-  outline: 2px solid var(--brand-text);
-  outline-offset: 3px;
+.journal-feature__link:hover .journal-feature__more svg {
+  transform: translateX(3px);
 }
 
 .news__clear {
@@ -238,7 +314,175 @@
 }
 
 .news__clear:hover {
-  color: color-mix(in srgb, var(--brand-primary) 78%, #000);
+  color: color-mix(in srgb, var(--brand-primary) 78%, var(--brand-text));
+}
+
+/* ── 右栏 ───────────────────────────────────────────────────────
+   母版三张卡依赖分类 / 精选 / 研究类型字段；这里换成三张真实卡：
+   最新发布、更新统计、阅读说明。 */
+
+.journal-rail {
+  position: sticky;
+  top: calc(var(--nav-h) + 18px);
+  display: grid;
+  gap: 16px;
+}
+
+.journal-rail__panel {
+  position: relative;
+  border-radius: var(--radius-xl);
+}
+
+.journal-rail__panel > .journal-rail__glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 1px solid var(--brand-line);
+  border-radius: inherit;
+  background: var(--brand-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+
+.journal-rail__body {
+  position: relative;
+  z-index: 1;
+  padding: 18px;
+}
+
+.journal-rail__title {
+  margin: 0 0 14px;
+  font-family: var(--font-brand);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--brand-text);
+}
+
+.journal-rail__latest {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-rail__latest-link {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.journal-rail__thumb {
+  width: 64px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--brand-canvas);
+}
+
+.journal-rail__thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.journal-rail__latest-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.journal-rail__latest-title {
+  display: -webkit-box;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--brand-text);
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  transition: color var(--fast);
+}
+
+.journal-rail__latest-date {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--brand-muted);
+}
+
+.journal-rail__latest-link:hover .journal-rail__latest-title,
+.journal-rail__latest-link:focus-visible .journal-rail__latest-title {
+  color: var(--brand-primary);
+}
+
+.journal-rail__latest-link:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
+  border-radius: var(--radius-chip-sm);
+}
+
+.journal-rail__empty {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--brand-muted);
+}
+
+.journal-rail__stats {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.journal-rail__stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--brand-line);
+}
+
+.journal-rail__stats > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.journal-rail__stats dt {
+  font-size: 12px;
+  color: var(--brand-muted);
+}
+
+.journal-rail__stats dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--brand-text);
+}
+
+.journal-rail__notes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-rail__notes li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--brand-muted);
+}
+
+.journal-rail__notes svg {
+  flex: none;
+  color: var(--brand-primary);
 }
 
 /* ── 编辑口径的一行元信息（不是四列 KPI）────────────────────── */
@@ -248,7 +492,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 0 0 clamp(26px, 4vh, 40px);
+  margin: 0 0 clamp(22px, 3.2vh, 32px);
   padding: 14px 0;
   border-block: 1px solid var(--brand-line);
   font-size: 11px;
@@ -263,9 +507,9 @@
 
 .journal-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: clamp(16px, 2vw, 26px);
+  gap: clamp(16px, 1.8vw, 24px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -286,25 +530,30 @@
 }
 
 .journal-card__link {
+  position: relative;
   display: grid;
   grid-template-rows: auto 1fr;
   gap: 13px;
   height: 100%;
-  padding: 13px;
+  padding: 12px;
   border: 1px solid var(--brand-line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--brand-surface);
   color: var(--brand-text);
   transition:
     border-color var(--fast),
-    transform var(--fast),
-    box-shadow var(--fast);
+    transform var(--fast);
 }
 
 .journal-card__link:hover {
   border-color: color-mix(in srgb, var(--brand-primary) 40%, var(--brand-line));
   transform: translateY(-2px);
   box-shadow: var(--brand-shadow);
+}
+
+.journal-card__link:active {
+  transform: scale(0.985);
+  transition: transform var(--press);
 }
 
 .journal-card__link:focus-visible {
@@ -322,15 +571,16 @@
 .journal-card__img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 16 / 10;
   object-fit: cover;
 }
 
 .journal-card__body {
+  position: relative;
   display: grid;
   gap: 7px;
   align-content: start;
-  padding: 0 3px 4px;
+  padding: 0 3px 26px;
 }
 
 .journal-card__date {
@@ -342,10 +592,10 @@
 
 .journal-card__title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-weight: 400;
-  font-size: 17.5px;
-  line-height: 1.45;
+  font-family: var(--font-brand);
+  font-weight: 600;
+  font-size: 16.5px;
+  line-height: 1.42;
   color: inherit;
   text-wrap: pretty;
 }
@@ -360,6 +610,23 @@
   -webkit-line-clamp: 3;
   line-clamp: 3;
   -webkit-box-orient: vertical;
+}
+
+.journal-card__more {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  color: var(--brand-muted);
+  transition:
+    color var(--fast),
+    transform var(--fast);
+}
+
+.journal-card__link:hover .journal-card__more {
+  color: var(--brand-primary);
+  transform: translateX(3px);
 }
 
 /* ── 聚光（Glare Hover）─────────────────────────────────────────
@@ -394,6 +661,23 @@
   .glare__sheen {
     display: none;
   }
+
+  .journal-feature__link:hover .journal-feature__more svg,
+  .journal-card__link:hover,
+  .journal-card__link:active,
+  .journal-card__link:hover .journal-card__more,
+  .news__pager-step:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .journal-feature > .journal-feature__glass,
+  .journal-rail__panel > .journal-rail__glass {
+    background: var(--brand-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /* ── 载入骨架 ─────────────────────────────────────────────────── */
@@ -402,8 +686,8 @@
    加载完切换过去时版式不跳。 */
 .news-skeleton {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
-  gap: clamp(16px, 2vw, 26px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 1.8vw, 24px);
 }
 
 .news-skeleton__card {
@@ -411,7 +695,7 @@
   gap: 10px;
   padding: 13px;
   border: 1px solid var(--brand-line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--brand-surface);
 }
 
@@ -492,6 +776,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
   padding: 8px 18px;
   background: var(--brand-surface);
   border: 1px solid var(--brand-line-strong);
@@ -501,7 +786,12 @@
   cursor: pointer;
   transition:
     border-color var(--fast),
-    color var(--fast);
+    color var(--fast),
+    transform var(--press);
+}
+
+.news__pager-step:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .news__pager-step:hover:not(:disabled) {
@@ -741,6 +1031,22 @@
   letter-spacing: 0.04em;
 }
 
+.news-toc--compact::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    block-size var(--base),
+    opacity var(--fast),
+    content-visibility var(--motion-base);
+  transition-behavior: allow-discrete;
+}
+
+.news-toc--compact[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
 .news-toc--compact .news-toc__list {
   padding: 0 14px 10px;
 }
@@ -872,24 +1178,60 @@
 
 /* ── 断点：只用 900 / 768 两档 ───────────────────────────────── */
 
+@media (max-width: 1120px) {
+  .journal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .journal-rail {
+    position: static;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .news-article__body {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .journal__top {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+  .journal__tools {
+    flex-wrap: wrap;
   }
 
-  /* 头条的图文两栏在窄屏叠起来：留着两栏的话，标题栏会被挤成一字一行。 */
-  .journal__latest {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+  .journal__tools .lg-toolbar-slot:first-child {
+    flex: 1 1 100%;
   }
 
   .journal__search {
-    width: min(420px, 100%);
+    max-width: none;
+  }
+
+  .journal__sort {
+    margin-left: auto;
+  }
+
+  /* 头条的图文两栏在窄屏叠起来：留着两栏的话，标题栏会被挤成一字一行。 */
+  .journal-feature__link {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .journal-feature__img {
+    min-height: 220px;
+    max-height: 300px;
+  }
+
+  .journal-feature__body {
+    padding: 2px 4px 8px;
+  }
+
+  .journal-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .journal-grid,
+  .news-skeleton {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .news-toc {
@@ -905,6 +1247,37 @@
 @media (max-width: 768px) {
   .news-paper {
     padding-inline: 18px;
+  }
+
+  .journal__title {
+    font-size: clamp(30px, 9vw, 38px);
+  }
+
+  .journal::after {
+    top: -30%;
+    right: -32%;
+    width: 88vw;
+    opacity: 0.3;
+  }
+
+  .journal__tools {
+    gap: 12px;
+  }
+
+  .journal__sort {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .journal-grid,
+  .news-skeleton {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .journal-feature__title {
+    max-width: none;
+    font-size: clamp(23px, 6.4vw, 30px);
   }
 
   /* 触控目标 ≥ 44×44（DESIGN.md §2.1.2）：翻页、目录、返回都按手指尺寸来。 */

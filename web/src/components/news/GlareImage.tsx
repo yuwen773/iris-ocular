@@ -1,4 +1,5 @@
-import { useCallback, useRef, type CSSProperties, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from "react"
+import { prefersReducedMotion } from "@/lib/motion"
 
 /**
  * 真实封面上的低强度聚光（Glare Hover）。
@@ -33,24 +34,59 @@ export function GlareImage({
   children?: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const rafRef = useRef<number | null>(null)
+  const pendingRef = useRef<{ x: number; y: number } | null>(null)
 
-  const onPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    // 触屏没有 hover：不跟手，也不制造「点一下会发光」的错觉。
-    if (event.pointerType === "touch") return
-    const el = ref.current
-    if (!el) return
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+    }
+  }, [])
+
+  const applyPointer = useCallback((el: HTMLDivElement, clientX: number, clientY: number) => {
     const rect = el.getBoundingClientRect()
     // 还没排版（或被 display:none 藏起来）时尺寸是 0，算出来的百分比没有
     // 意义——这一帧直接跳过，等下一次指针事件。
     if (rect.width === 0 || rect.height === 0) return
-    const x = ((event.clientX - rect.left) / rect.width) * 100
-    const y = ((event.clientY - rect.top) / rect.height) * 100
+    const x = ((clientX - rect.left) / rect.width) * 100
+    const y = ((clientY - rect.top) / rect.height) * 100
     el.style.setProperty("--gx", `${x.toFixed(2)}%`)
     el.style.setProperty("--gy", `${y.toFixed(2)}%`)
     el.dataset.glare = "on"
   }, [])
 
+  const onPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      // 触屏与减弱动效不做聚光跟随：跳过 getBoundingClientRect，零无用开销。
+      if (event.pointerType === "touch" || prefersReducedMotion()) return
+      const el = ref.current
+      if (!el) return
+      // 首帧同步落位（无延迟），高频连动合并进下一动画帧，避免每毫秒触发重排读取。
+      if (rafRef.current === null) {
+        applyPointer(el, event.clientX, event.clientY)
+        if (typeof requestAnimationFrame !== "undefined") {
+          rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null
+            const next = pendingRef.current
+            pendingRef.current = null
+            if (next && ref.current && ref.current.dataset.glare === "on") {
+              applyPointer(ref.current, next.x, next.y)
+            }
+          })
+        }
+      } else {
+        pendingRef.current = { x: event.clientX, y: event.clientY }
+      }
+    },
+    [applyPointer],
+  )
+
   const onPointerLeave = useCallback(() => {
+    pendingRef.current = null
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
     const el = ref.current
     if (!el) return
     el.dataset.glare = "off"

@@ -1,4 +1,5 @@
 import { Wordmark } from "./shell/Wordmark"
+import { scrollBehavior } from "@/lib/motion"
 
 export type FooterSection = {
   href: string
@@ -24,7 +25,7 @@ export function SiteFooter({ sections = [] }: { sections?: FooterSection[] }) {
           onClick={(event) => {
             // 显式滚回顶部：页面上并没有 #top 这个锚点，交给浏览器会落空。
             event.preventDefault()
-            window.scrollTo({ top: 0, behavior: "smooth" })
+            window.scrollTo({ top: 0, behavior: scrollBehavior() })
           }}
         >
           回到顶部
