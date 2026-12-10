@@ -87,9 +87,9 @@ test.describe("验收冒烟", () => {
     await firstRow.click()
     // R3 Phase 3：报告不再在列表里展开，而是独立路由，刷新后仍可取。
     await expect(page).toHaveURL(/\/records\/81001$/)
-    await expect(page.locator(".sheet")).toBeVisible()
-    await expect(page.locator(".sheet")).toContainText("synthetic-smoke")
-    await expect(page.locator(".sheet__verdict")).toContainText("青光眼")
+    await expect(page.locator(".report-hero")).toBeVisible()
+    await expect(page.locator(".report-page")).toContainText("synthetic-smoke")
+    await expect(page.locator(".report-verdict__name")).toContainText("青光眼")
   })
 
   // 来自 Roundtable 集成分支：真实后端（专用测试库）的记录链。
@@ -121,9 +121,9 @@ test.describe("验收冒烟", () => {
     expect(selected.code).toBe(0)
     expect(String(selected.data.id)).toBe(id)
     await expect(page).toHaveURL(new RegExp(`/records/${id}$`))
-    await expect(page.locator(".sheet")).toBeVisible()
-    await expect(page.locator(".sheet__head")).toContainText(id)
-    await expect(page.locator(".sheet__verdict")).toBeVisible()
+    await expect(page.locator(".report-hero")).toBeVisible()
+    await expect(page.locator(".report-strip")).toContainText(id)
+    await expect(page.locator(".report-panel--verdict")).toBeVisible()
   })
 
   test("资讯页读取真实后端已发布条目：详情正文非空", async ({ page }) => {
