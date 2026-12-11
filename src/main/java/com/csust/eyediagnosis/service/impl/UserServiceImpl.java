@@ -436,12 +436,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return passwordService.encode(rawPassword);
     }
 
-    /**
-     * 可由管理员直接指派给用户的角色。
-     *
-     * <p>{@code ban} 是封禁档：账号还在、不能登录，用来表达「先停用」而不是删除。
-     */
-    private static final Set<String> ASSIGNABLE_ROLES = Set.of(
+    /** 现有批量改角色接口支持的角色和封禁状态。 */
+    private static final Set<String> BATCH_ASSIGNABLE_ROLES = Set.of(
             AuthConstant.DEFAULT_ROLE, AuthConstant.BAN_ROLE, AuthConstant.ADMIN_ROLE);
 
     @Override
@@ -478,7 +474,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public BatchResultVO updateUserRole(List<Long> userIds, String userRole) {
-        ThrowUtils.throwIf(!ASSIGNABLE_ROLES.contains(userRole), ErrorCode.PARAMS_ERROR,
+        ThrowUtils.throwIf(userRole == null || !BATCH_ASSIGNABLE_ROLES.contains(userRole), ErrorCode.PARAMS_ERROR,
                 "角色只能是 user / ban / admin");
         List<Long> targets = normalizeIds(userIds);
         List<String> failedIds = new ArrayList<>();
@@ -531,15 +527,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         ThrowUtils.throwIf(target == null, ErrorCode.NOT_FOUND_ERROR);
         String role = input.getUserRole();
         if (role != null) {
-            ThrowUtils.throwIf(!ASSIGNABLE_ROLES.contains(role), ErrorCode.PARAMS_ERROR,
-                    "角色只能是 user / ban / admin");
+            ThrowUtils.throwIf(!AuthConstant.isAssignableRole(role), ErrorCode.PARAMS_ERROR,
+                    "不支持此用户角色");
             ThrowUtils.throwIf(AuthConstant.ADMIN_ROLE.equals(target.getUserRole())
                             && !AuthConstant.ADMIN_ROLE.equals(role),
                     ErrorCode.FORBIDDEN_ERROR, "管理员账号不可单条降级");
         }
         User patch = new User();
         BeanUtils.copyProperties(input, patch);
-        return this.updateById(patch);
+        if (role == null || AuthConstant.ADMIN_ROLE.equals(role)) {
+            return this.updateById(patch);
+        }
+        // 将管理员保护带入更新条件，防止账号在读取后被其他请求提升为管理员。
+        return this.update(patch, new QueryWrapper<User>().eq("id", input.getId())
+                .and(query -> query.isNull("userRole").or().ne("userRole", AuthConstant.ADMIN_ROLE)));
     }
 
     /** id 列表去重 + 去空。 */

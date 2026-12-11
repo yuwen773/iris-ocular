@@ -182,10 +182,12 @@ export function userRoleView(role?: string | null): { label: string; risk: Risk 
       return { label: "已封禁", risk: "critical" }
     case "user":
       return { label: "普通用户", risk: "normal" }
+    case "doctor":
+      return { label: "医生", risk: "unknown" }
+    case "evidence_reviewer":
+      return { label: "领域审核人员", risk: "unknown" }
     default:
-      // 未知角色不猜：老数据里没写角色的账号按「未标注」显示，
-      // 而不是被显示成「普通用户」。
-      return { label: role || "未标注", risk: "unknown" }
+      return { label: "未标注", risk: "unknown" }
   }
 }
 
@@ -194,12 +196,16 @@ export const USER_ROLE_FILTER_OPTIONS = [
   { value: "", label: "全部角色" },
   { value: "user", label: "普通用户" },
   { value: "admin", label: "管理员" },
+  { value: "doctor", label: userRoleView("doctor").label },
+  { value: "evidence_reviewer", label: userRoleView("evidence_reviewer").label },
   { value: "ban", label: "已封禁" },
 ] as const
 
-/** 可被指派的角色（新建 / 编辑 / 批量改角色都用这一份）。 */
+/** 管理员新建或编辑单个账号时可选的角色。 */
 export const USER_ROLE_ASSIGN_OPTIONS = [
   { value: "user", label: "普通用户" },
+  { value: "doctor", label: userRoleView("doctor").label },
+  { value: "evidence_reviewer", label: userRoleView("evidence_reviewer").label },
   { value: "ban", label: "已封禁" },
   { value: "admin", label: "管理员" },
 ] as const
