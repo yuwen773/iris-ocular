@@ -5,7 +5,6 @@ import { MemoryRouter } from "react-router-dom"
 
 import { AuthShell } from "./AuthShell"
 import { ThemeProvider } from "@/components/theme-provider"
-import { installFakeWebgl2, installRafHarness } from "@/test/webglHarness"
 
 afterEach(() => {
   cleanup()
@@ -17,7 +16,7 @@ function renderShell() {
   return render(
     <ThemeProvider>
       <MemoryRouter>
-        <AuthShell kicker="Sign in · 登录" title="进入判读台" sub="用已有账号登录。">
+        <AuthShell mode="login" redirect="/">
           <div />
         </AuthShell>
       </MemoryRouter>
@@ -25,24 +24,22 @@ function renderShell() {
   )
 }
 
-describe("AuthShell 背景降级", () => {
-  it("有 WebGL2 时用纤维光场，虹膜环不进 DOM", () => {
-    installFakeWebgl2()
-    installRafHarness()
-
+describe("AuthShell 装饰层", () => {
+  it("光学背景是纯 CSS 资产，整层 aria-hidden，不挂 WebGL 画布", () => {
     const { container } = renderShell()
 
-    expect(container.querySelector(".threads-canvas")).not.toBeNull()
-    expect(container.querySelector(".auth-auth__iris")).toBeNull()
+    const atmosphere = container.querySelector(".auth-atmosphere")
+    expect(atmosphere).not.toBeNull()
+    expect(atmosphere?.getAttribute("aria-hidden")).toBe("true")
+    expect(container.querySelector("canvas")).toBeNull()
   })
 
-  it("WebGL2 不可用时退回纯 CSS 光学资产", () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => null)
-
+  it("示意台与信任说明是静态结构，不承载业务状态", () => {
     const { container } = renderShell()
 
-    expect(container.querySelector(".threads-canvas")).toBeNull()
-    expect(container.querySelector(".auth-auth__iris")).not.toBeNull()
-    expect(container.querySelector(".auth-auth__beam")).not.toBeNull()
+    const scene = container.querySelector(".auth-demo__scene")
+    expect(scene).not.toBeNull()
+    expect(scene?.getAttribute("aria-hidden")).toBe("true")
+    expect(container.querySelectorAll(".auth-trust__item")).toHaveLength(3)
   })
 })

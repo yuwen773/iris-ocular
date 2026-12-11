@@ -481,7 +481,7 @@ test("Agent 首次发送遇到登录：回跳地址和草稿随登录页保留",
   await expect(page).toHaveURL(/\/login\?redirect=/)
   expect(new URL(page.url()).searchParams.get("redirect")).toBe("/agent?intro=1")
 
-  await page.getByPlaceholder("useraccount").fill("synthetic")
+  await page.getByLabel("账号").fill("synthetic")
   await page.locator('input[type="password"]').fill("synthetic-password")
   await page.getByRole("button", { name: "登录", exact: true }).click()
   await expect(page).toHaveURL(/\/agent\?intro=1$/)

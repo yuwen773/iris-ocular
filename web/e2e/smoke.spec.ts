@@ -14,7 +14,7 @@ const hasAccount = Boolean(user && password)
 
 async function login(page: Page) {
   await page.goto("/login")
-  await page.getByPlaceholder("useraccount").fill(user!)
+  await page.getByLabel("账号").fill(user!)
   await page.locator('input[type="password"]').fill(password!)
   await page.getByRole("button", { name: "登录" }).click()
   await expect(page).not.toHaveURL(/\/login$/, { timeout: 15_000 })
