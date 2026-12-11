@@ -6,9 +6,12 @@ import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.mapper.UserMapper;
 import com.csust.eyediagnosis.model.dto.user.UserUpdateDTO;
 import com.csust.eyediagnosis.model.entity.User;
+import com.csust.eyediagnosis.model.enums.UserRole;
 import com.csust.eyediagnosis.service.impl.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -17,12 +20,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -84,17 +90,34 @@ class UserAdminProtectionTest {
 
         assertEquals(ErrorCode.FORBIDDEN_ERROR.getCode(), error.getCode());
         verify(userMapper, never()).updateById(any(User.class));
+        verify(userMapper, never()).update(any(User.class), any());
     }
 
     @Test
     void singleUpdateStillAllowsOrdinaryRoleChange() {
         when(userMapper.selectById(2L)).thenReturn(user(2L, "user"));
-        when(userMapper.updateById(any(User.class))).thenReturn(1);
+        when(userMapper.update(any(User.class), any())).thenReturn(1);
         UserUpdateDTO input = new UserUpdateDTO();
         input.setId(2L);
         input.setUserRole("ban");
 
         assertTrue(userService.updateUser(input));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"DOCTOR", "EVIDENCE_REVIEWER"})
+    void singleUpdateGrantsProfessionalRoleAndProtectsConcurrentAdminPromotion(UserRole role) {
+        when(userMapper.selectById(2L)).thenReturn(user(2L, AuthConstant.DEFAULT_ROLE));
+        when(userMapper.update(any(User.class), any())).thenReturn(1, 0);
+        UserUpdateDTO input = new UserUpdateDTO();
+        input.setId(2L);
+        input.setUserRole(role.getValue());
+
+        assertTrue(userService.updateUser(input));
+        assertFalse(userService.updateUser(input));
+        verify(userMapper, times(2)).update(
+                argThat(patch -> patch.getId() == 2L && role.getValue().equals(patch.getUserRole())),
+                argThat(query -> query.getSqlSegment().contains("userRole <>")));
     }
 
     /**

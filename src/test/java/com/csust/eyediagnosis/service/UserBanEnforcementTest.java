@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 /**
  * 封禁账号（userRole = "ban"）的登录与会话拦截契约。
  *
- * <p>文档口径见 {@link UserServiceImpl}（{@code ASSIGNABLE_ROLES} 注释）：
+ * <p>批量角色范围见 {@link UserServiceImpl} 中的 {@code BATCH_ASSIGNABLE_ROLES}：
  * {@code ban} 表示账号保留但不能登录。本用例验证两条路径：
  * 1) 被封禁账号不能凭正确密码登录或建立会话；
  * 2) 已登录账号被管理员封禁后，下一次 {@code getLoginUser} 立即拒绝并清掉会话态。

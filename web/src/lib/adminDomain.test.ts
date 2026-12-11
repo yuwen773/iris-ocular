@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
+  USER_ROLE_ASSIGN_OPTIONS,
+  USER_ROLE_FILTER_OPTIONS,
   barLabelFits,
   canDeleteUser,
   diagnosisFilterParams,
@@ -155,16 +157,25 @@ describe("barLabelFits", () => {
 })
 
 describe("userRoleView", () => {
-  it("三档角色各归其位", () => {
-    expect(userRoleView("admin").label).toBe("管理员")
-    expect(userRoleView("user").label).toBe("普通用户")
-    expect(userRoleView("ban").label).toBe("已封禁")
+  it.each([
+    ["user", "普通用户"],
+    ["admin", "管理员"],
+    ["doctor", "医生"],
+    ["evidence_reviewer", "领域审核人员"],
+    ["ban", "已封禁"],
+  ])("显示和筛选角色 %s", (role, label) => {
+    expect(userRoleView(role).label).toBe(label)
+    expect(USER_ROLE_FILTER_OPTIONS).toContainEqual({ value: role, label })
   })
-  it("未知角色不猜成「普通用户」", () => {
-    // 老数据里没写角色的账号，按「未标注」显示，而不是被显示成普通用户。
+  it("只提供现有管理端可指派的角色", () => {
+    expect(USER_ROLE_ASSIGN_OPTIONS.map(({ value }) => value)).toEqual([
+      "user", "doctor", "evidence_reviewer", "ban", "admin",
+    ])
+  })
+  it("缺失或未知角色显示为未标注", () => {
     expect(userRoleView(undefined).label).toBe("未标注")
     expect(userRoleView("").label).toBe("未标注")
-    expect(userRoleView("root").label).toBe("root")
+    expect(userRoleView("root").label).toBe("未标注")
   })
 })
 

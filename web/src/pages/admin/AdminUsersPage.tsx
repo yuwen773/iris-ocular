@@ -136,6 +136,10 @@ export function AdminUsersPage(): ReactElement {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null)
+  const currentRole = editTarget?.userRole ?? ""
+  const retainedRole = USER_ROLE_ASSIGN_OPTIONS.some(({ value }) => value === currentRole)
+    ? null
+    : currentRole
   const [form, setForm] = useState<UserForm>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<ErrorDetail | null>(null)
@@ -230,7 +234,7 @@ export function AdminUsersPage(): ReactElement {
       userAccount: row.userAccount ?? "",
       userName: row.userName ?? "",
       userProfile: row.userProfile ?? "",
-      userRole: row.userRole ?? "user",
+      userRole: row.userRole ?? "",
       userPassword: "",
     })
     setFormError(null)
@@ -284,7 +288,7 @@ export function AdminUsersPage(): ReactElement {
         id: editTarget.id,
         userName: form.userName.trim(),
         userProfile: form.userProfile.trim(),
-        userRole: form.userRole,
+        userRole: form.userRole === currentRole ? undefined : form.userRole,
       })
       setEditTarget(null)
       setActionNote("已保存修改")
@@ -767,6 +771,7 @@ export function AdminUsersPage(): ReactElement {
               value={form.userRole}
               onChange={(event) => setForm({ ...form, userRole: event.target.value })}
               aria-label="角色"
+              aria-describedby="admin-users-create-role-help"
             >
               {USER_ROLE_ASSIGN_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -774,6 +779,9 @@ export function AdminUsersPage(): ReactElement {
                 </option>
               ))}
             </select>
+            <span className="admin-form__hint" id="admin-users-create-role-help">
+              医生执业认证需单独审核。
+            </span>
           </label>
           {formError ? (
             <FaultNote
@@ -840,13 +848,20 @@ export function AdminUsersPage(): ReactElement {
               value={form.userRole}
               onChange={(event) => setForm({ ...form, userRole: event.target.value })}
               aria-label="角色"
+              aria-describedby="admin-users-edit-role-help"
             >
+              {retainedRole !== null && (
+                <option value={retainedRole}>{userRoleView(retainedRole).label}（当前角色）</option>
+              )}
               {USER_ROLE_ASSIGN_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
             </select>
+            <span className="admin-form__hint" id="admin-users-edit-role-help">
+              医生执业认证需单独审核。
+            </span>
           </label>
           {formError ? (
             <FaultNote

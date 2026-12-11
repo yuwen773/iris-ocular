@@ -1,5 +1,7 @@
 package com.csust.eyediagnosis.constant;
 
+import com.csust.eyediagnosis.model.enums.UserRole;
+
 /**
  * @ClassNameUserAuthConstant
  * @Author钰玟
@@ -20,6 +22,11 @@ public class AuthConstant {
      * 封禁角色（账号保留但禁止登录与访问）
      */
     public static final String BAN_ROLE = "ban";
+
+    /** 管理员可在单账号管理中设定的角色或封禁状态。 */
+    public static boolean isAssignableRole(String role) {
+        return isBanned(role) || UserRole.getEnumByValue(role) != null;
+    }
 
     /**
      * 封禁判据的唯一实现。
