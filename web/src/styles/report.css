@@ -188,14 +188,38 @@
 
 .report-lower {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  grid-template-areas:
+    "review provenance"
+    "advice provenance";
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
   margin-top: 18px;
+}
+
+/* 复核 + 建议在左列上下叠放，来源与授权横跨右列，三块高度自然对齐。 */
+.report-panel--review {
+  grid-area: review;
+}
+
+.report-panel--advice {
+  grid-area: advice;
+}
+
+.report-panel--provenance {
+  grid-area: provenance;
+}
+
+/* 没有来源信息时退回两栏并排，避免右侧留一块空列。 */
+.report-lower:not(:has(.report-panel--provenance)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "review advice";
 }
 
 .report-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   padding: 20px;
@@ -725,21 +749,50 @@
 
 .report-disclaimer {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   align-items: flex-start;
   margin-top: 18px;
-  padding: 14px 18px;
-  border: 1px solid color-mix(in srgb, var(--brand-primary) 14%, var(--brand-line));
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--brand-line));
   border-radius: 16px;
-  background: color-mix(in srgb, var(--brand-primary) 5%, var(--brand-surface));
+  background:
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--brand-primary) 9%, var(--brand-surface)),
+      color-mix(in srgb, var(--brand-primary) 4%, var(--brand-surface))
+    );
   color: var(--brand-primary);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--brand-primary) 62%, transparent);
+}
+
+.report-disclaimer__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
+  color: var(--brand-primary);
+}
+
+.report-disclaimer__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.report-disclaimer__label {
+  font-size: 12px;
+  font-weight: 640;
+  letter-spacing: 0.14em;
 }
 
 .report-disclaimer p {
   margin: 0;
-  color: var(--brand-muted);
-  font-size: 11.5px;
-  line-height: 1.7;
+  color: color-mix(in srgb, var(--brand-text) 84%, var(--brand-muted));
+  font-size: 12.5px;
+  line-height: 1.72;
 }
 
 .report-empty {
@@ -939,6 +992,9 @@
 
   .report-lower {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "review advice"
+      "provenance provenance";
   }
 
   .report-panel--provenance {
@@ -1062,14 +1118,29 @@
   }
 }
 
+@page {
+  size: A4;
+  margin: 12mm 12mm 15mm;
+}
+
 @media print {
+  html,
+  body {
+    background: white !important;
+  }
+
   .no-print,
-  .report-preview {
+  .report-preview,
+  .report-back,
+  .report-hero__actions,
+  .report-image__hint,
+  .report-image__zoom {
     display: none !important;
   }
 
-  .report-page {
+  .is-brand-page.report-page {
     padding: 0;
+    background: white !important;
     /* 深色主题打印也回到纸面：内部卡片都消费这些令牌。 */
     --brand-text: black;
     --brand-muted: color-mix(in srgb, black 70%, white);
@@ -1098,10 +1169,182 @@
     --rp-shadow: none;
   }
 
-  .report-panel,
-  .report-strip {
+  .report-page__main {
+    max-width: none;
+    padding: 0;
+  }
+
+  /* 首屏压缩成报告抬头，别把整块内容挤到下一页。 */
+  .report-hero {
+    display: block;
+    padding: 0 0 4mm;
     break-inside: avoid;
+  }
+
+  .report-hero__title {
+    font-size: 24pt;
+    letter-spacing: -0.02em;
+  }
+
+  .report-hero__sub {
+    margin-top: 3mm;
+    font-size: 9pt;
+    line-height: 1.6;
+  }
+
+  .report-badge {
+    font-size: 8pt;
+  }
+
+  .report-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2.5mm 0;
+    padding: 2.5mm 4mm;
+    border-radius: 3mm;
+    background: white;
     box-shadow: none;
     backdrop-filter: none;
+    break-inside: avoid;
+  }
+
+  .report-strip__item {
+    padding: 1mm 4mm;
+  }
+
+  .report-strip__item:nth-child(3n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .report-strip__item > span {
+    font-size: 7.5pt;
+  }
+
+  .report-strip__item strong {
+    font-size: 9pt;
+  }
+
+  .report-grid {
+    grid-template-columns: 66mm minmax(0, 1fr);
+    gap: 6mm;
+    margin-top: 6mm;
+    align-items: start;
+  }
+
+  .report-panel {
+    padding: 5mm;
+    border-radius: 3mm;
+    background: white;
+    box-shadow: none;
+    backdrop-filter: none;
+    break-inside: avoid;
+  }
+
+  .report-panel__head {
+    margin-bottom: 3mm;
+    flex-wrap: wrap;
+    row-gap: 1mm;
+  }
+
+  .report-panel__eyebrow {
+    font-size: 6.5pt;
+  }
+
+  .report-panel__head h2 {
+    font-size: 11pt;
+  }
+
+  .report-copy p:last-child {
+    font-size: 9pt;
+    line-height: 1.65;
+  }
+
+  .report-facts > div {
+    padding: 2mm 3mm;
+  }
+
+  .report-panel--image .report-image img {
+    max-height: 54mm;
+  }
+
+  .report-panel--classes {
+    grid-column: 1 / -1;
+  }
+
+  /* 八类概率在纸上压成紧凑刻度，整段还能留在第一页。 */
+  .report-panel--classes .scale {
+    gap: 0;
+  }
+
+  .report-panel--classes .scale__row {
+    gap: 4px 8px;
+    padding-block: 0;
+  }
+
+  .report-panel--classes .scale__name {
+    font-size: 8pt;
+    line-height: 1.15;
+  }
+
+  .report-panel--classes .scale__track {
+    margin-top: 0;
+  }
+
+  .report-panel__aside {
+    margin-left: auto;
+    font-size: 7.5pt;
+  }
+
+  .report-panel--classes .report-note {
+    margin-top: 3mm;
+  }
+
+  .report-lower {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6mm;
+    margin-top: 6mm;
+  }
+
+  .report-panel--provenance {
+    grid-column: 1 / -1;
+  }
+
+  .report-tech {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 6mm;
+    background: var(--brand-line);
+    break-inside: avoid;
+  }
+
+  .report-tech > div {
+    padding: 3mm 4mm;
+    background: white;
+  }
+
+  .report-tech span {
+    font-size: 7pt;
+  }
+
+  .report-tech strong {
+    font-size: 8.5pt;
+  }
+
+  .report-disclaimer {
+    margin-top: 6mm;
+    padding: 4mm 5mm;
+    border: 1.5px solid black;
+    border-radius: 3mm;
+    background: white;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .report-disclaimer__label {
+    font-size: 9pt;
+  }
+
+  .report-disclaimer p {
+    font-size: 9pt;
+    line-height: 1.6;
   }
 }

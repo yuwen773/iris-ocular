@@ -177,7 +177,7 @@ const appRoutes = createRoutesFromElements(
     <Route path="/news/:id" handle={{ title: "资讯详情 · Iris", scene: "editorial" }} element={<NewsDetailPage />} />
     <Route path="/profile" handle={{ title: "个人中心 · Iris", scene: "clinical" }} element={<ProfilePage />} />
     <Route path="/records" handle={{ title: "判读记录 · Iris", scene: "clinical" }} element={<RecordsPage />} />
-    <Route path="/records/:id" handle={{ title: "判读详情 · Iris", scene: "clinical" }} element={<RecordDetailPage />} />
+      <Route path="/records/:id" handle={{ title: "判读报告 · Iris", scene: "clinical" }} element={<RecordDetailPage />} />
     <Route path="/feedback" handle={{ title: "使用反馈 · Iris", scene: "clinical" }} element={<FeedbackPage />} />
     <Route path="/notifications" handle={{ title: "通知 · Iris", scene: "clinical" }} element={<NotificationsPage />} />
     <Route path="/login" handle={{ title: "登录 · Iris" }} element={<LoginPage />} />

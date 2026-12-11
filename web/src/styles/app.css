@@ -4760,4 +4760,13 @@ html:not(.dark) .auth__beam {
     background: #fff;
     color: #000;
   }
+
+  /* 屏幕上的导航与跳转辅助不该出现在纸上。 */
+  .skip-link,
+  .product-head,
+  .back-to-top,
+  .disclaimer-bar,
+  .site-foot {
+    display: none !important;
+  }
 }
