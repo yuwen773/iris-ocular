@@ -627,11 +627,16 @@ export function RecordDetailPage() {
         </section>
 
         <footer className="report-disclaimer">
-          <CircleAlert size={18} strokeWidth={1.7} aria-hidden="true" />
-          <p>
-            {data.disclaimer ||
-              "本报告为 AI 辅助判读结果，仅供临床医生参考，不替代执业医师的独立临床诊断。最终诊断、治疗决策及随访方案应由具备资质的临床医生结合患者病史、其他检查及临床表现综合判断。"}
-          </p>
+          <span className="report-disclaimer__icon" aria-hidden="true">
+            <CircleAlert size={20} strokeWidth={1.8} />
+          </span>
+          <div className="report-disclaimer__body">
+            <strong className="report-disclaimer__label">免责声明</strong>
+            <p>
+              {data.disclaimer ||
+                "本报告为 AI 辅助判读结果，仅供临床医生参考，不替代执业医师的独立临床诊断。最终诊断、治疗决策及随访方案应由具备资质的临床医生结合患者病史、其他检查及临床表现综合判断。"}
+            </p>
+          </div>
         </footer>
       </main>
 
