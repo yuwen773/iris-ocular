@@ -104,6 +104,51 @@ function ReviewState({ status }: { status?: string | null }) {
   return <RiskTag risk={review.risk}>{review.label}</RiskTag>
 }
 
+function ReportCover({ reportId }: { reportId: string }) {
+  return (
+    <header className="report-cover" aria-label="Iris 报告封面">
+      <div className="report-cover__copy">
+        <div className="report-cover__brand">
+          <span className="report-cover__name">Iris</span>
+          <span className="report-cover__brandline">FUNDUS READING</span>
+        </div>
+        <p className="report-cover__title">完整医学报告</p>
+        <p className="report-cover__sub">影像保真 · 证据可追溯 · 隐私与权限</p>
+      </div>
+      <div className="report-cover__art" aria-hidden="true">
+        <svg viewBox="0 0 160 160" fill="none">
+          <circle cx="80" cy="80" r="58" className="report-cover__orbit" />
+          <ellipse
+            cx="80"
+            cy="80"
+            rx="66"
+            ry="26"
+            transform="rotate(-32 80 80)"
+            className="report-cover__orbit report-cover__orbit--wide"
+          />
+          <path
+            d="M80 18C103 43 103 117 80 142C57 117 57 43 80 18Z"
+            className="report-cover__iris"
+          />
+          <path
+            d="M18 80C43 57 117 57 142 80C117 103 43 103 18 80Z"
+            className="report-cover__iris"
+          />
+          <path
+            d="M80 66L84 76L94 80L84 84L80 94L76 84L66 80L76 76L80 66Z"
+            className="report-cover__star"
+          />
+          <circle cx="80" cy="80" r="7" className="report-cover__pupil" />
+        </svg>
+      </div>
+      <div className="report-cover__meta">
+        <span>REPORT</span>
+        <strong className="num">{reportId}</strong>
+      </div>
+    </header>
+  )
+}
+
 export function RecordDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { status, scope } = useSession()
@@ -216,6 +261,7 @@ export function RecordDetailPage() {
   return (
     <div className="is-field is-brand-page report-page">
       <main id="main-content" tabIndex={-1} className="wrap report-page__main">
+        <ReportCover reportId={reportId} />
         <header className="report-hero">
           <div className="report-hero__identity">
             <Link className="report-back" to="/records">

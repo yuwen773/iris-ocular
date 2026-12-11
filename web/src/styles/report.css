@@ -1,6 +1,7 @@
 /* P08 · 完整医学报告（DS-00 母版结构） */
 
 .report-page {
+  --rp-cover-accent: var(--brand-primary);
   --rp-panel: color-mix(in srgb, var(--brand-surface) 82%, transparent);
   --rp-panel-strong: color-mix(in srgb, var(--brand-surface) 94%, transparent);
   --rp-line: color-mix(in srgb, var(--brand-primary) 12%, var(--brand-line));
@@ -13,6 +14,11 @@
 
 .report-page__main {
   max-width: 1420px;
+}
+
+.report-cover {
+  --rp-cover-accent: var(--report-print-accent);
+  display: none;
 }
 
 .report-hero {
@@ -1120,13 +1126,43 @@
 
 @page {
   size: A4;
-  margin: 12mm 12mm 15mm;
+  margin: 12mm 12mm 17mm;
+  background: white;
+
+  @bottom-left {
+    content: "Iris · FUNDUS READING";
+    color: color-mix(in srgb, black 55%, white);
+    font-family: var(--font-mono);
+    font-size: 7pt;
+    letter-spacing: 0.08em;
+  }
+
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    color: color-mix(in srgb, black 55%, white);
+    font-family: var(--font-mono);
+    font-size: 7pt;
+  }
 }
 
 @media print {
   html,
   body {
     background: white !important;
+    color-scheme: light;
+  }
+
+  #root {
+    background: white !important;
+  }
+
+  #root > .route-stage {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  #root > .route-stage > .is-brand-page.report-page {
+    min-height: 0;
   }
 
   .no-print,
@@ -1174,32 +1210,188 @@
     padding: 0;
   }
 
+  .report-cover {
+    --rp-cover-accent: var(--report-print-accent);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18mm;
+    grid-template-rows: auto auto;
+    gap: 1mm 4mm;
+    min-height: 23mm;
+    margin-bottom: 2mm;
+    padding: 2.5mm 6mm;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--rp-cover-accent) 28%, white);
+    border-radius: 4mm;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    background:
+      radial-gradient(
+        ellipse at 88% 20%,
+        color-mix(in srgb, var(--rp-cover-accent) 12%, transparent),
+        transparent 58%
+      ),
+      linear-gradient(
+        120deg,
+        color-mix(in srgb, var(--rp-cover-accent) 5%, white),
+        white 70%
+      );
+    break-inside: avoid;
+  }
+
+  .report-cover::before {
+    content: "";
+    position: absolute;
+    top: -28mm;
+    right: -12mm;
+    width: 76mm;
+    height: 76mm;
+    border: 0.5mm solid color-mix(in srgb, var(--rp-cover-accent) 13%, transparent);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 5mm color-mix(in srgb, var(--rp-cover-accent) 3%, transparent),
+      0 0 0 10mm color-mix(in srgb, var(--rp-cover-accent) 2%, transparent);
+    pointer-events: none;
+  }
+
+  .report-cover__copy {
+    align-self: center;
+  }
+
+  .report-cover__brand {
+    display: flex;
+    align-items: baseline;
+    gap: 3mm;
+    color: var(--rp-cover-accent);
+  }
+
+  .report-cover__name,
+  .report-cover__brandline {
+    color: var(--rp-cover-accent);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .report-cover__name {
+    font-family: var(--font-sans);
+    font-size: 14pt;
+    font-weight: 680;
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+
+  .report-cover__brandline {
+    font-family: var(--font-mono);
+    font-size: 6.5pt;
+    letter-spacing: 0.18em;
+  }
+
+  .report-cover__title {
+    margin: 1mm 0 0;
+    color: var(--brand-text);
+    font-family: var(--font-sans);
+    font-size: 17pt;
+    font-weight: 620;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+  }
+
+  .report-cover__sub {
+    margin: 1mm 0 0;
+    color: var(--brand-muted);
+    font-size: 8pt;
+    letter-spacing: 0.08em;
+  }
+
+  .report-cover__art {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: 17mm;
+    height: 17mm;
+    color: var(--rp-cover-accent);
+  }
+
+  .report-cover__art svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .report-cover__orbit {
+    stroke: currentColor;
+    stroke-width: 0.6;
+    opacity: 0.28;
+  }
+
+  .report-cover__orbit--wide {
+    stroke-width: 1.2;
+    opacity: 0.52;
+  }
+
+  .report-cover__iris {
+    stroke: currentColor;
+    stroke-width: 0.9;
+    opacity: 0.68;
+  }
+
+  .report-cover__star {
+    fill: currentColor;
+  }
+
+  .report-cover__pupil {
+    fill: white;
+    stroke: currentColor;
+    stroke-width: 0.8;
+  }
+
+  .report-cover__meta {
+    grid-column: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 3mm;
+    min-width: 0;
+    color: var(--brand-muted);
+    font-family: var(--font-mono);
+    font-size: 6.5pt;
+    letter-spacing: 0.1em;
+  }
+
+  .report-cover__meta strong {
+    overflow: hidden;
+    color: var(--brand-text);
+    font-size: 7.5pt;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* 首屏压缩成报告抬头，别把整块内容挤到下一页。 */
   .report-hero {
-    display: block;
-    padding: 0 0 4mm;
+    display: flex;
+    padding: 0 0 2mm;
     break-inside: avoid;
   }
 
   .report-hero__title {
-    font-size: 24pt;
-    letter-spacing: -0.02em;
+    display: none;
   }
 
   .report-hero__sub {
-    margin-top: 3mm;
-    font-size: 9pt;
-    line-height: 1.6;
+    margin-top: 0;
+    font-size: 8pt;
+    line-height: 1.5;
   }
 
   .report-badge {
+    flex: none;
     font-size: 8pt;
   }
 
   .report-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2.5mm 0;
-    padding: 2.5mm 4mm;
+    gap: 1.5mm 0;
+    padding: 2mm 4mm;
     border-radius: 3mm;
     background: white;
     box-shadow: none;
@@ -1226,13 +1418,13 @@
 
   .report-grid {
     grid-template-columns: 66mm minmax(0, 1fr);
-    gap: 6mm;
-    margin-top: 6mm;
+    gap: 3mm;
+    margin-top: 2mm;
     align-items: start;
   }
 
   .report-panel {
-    padding: 5mm;
+    padding: 3.5mm;
     border-radius: 3mm;
     background: white;
     box-shadow: none;
@@ -1241,7 +1433,7 @@
   }
 
   .report-panel__head {
-    margin-bottom: 3mm;
+    margin-bottom: 1.5mm;
     flex-wrap: wrap;
     row-gap: 1mm;
   }
@@ -1277,7 +1469,7 @@
   }
 
   .report-panel--classes .scale__row {
-    gap: 4px 8px;
+    gap: 2px 8px;
     padding-block: 0;
   }
 
@@ -1296,17 +1488,32 @@
   }
 
   .report-panel--classes .report-note {
-    margin-top: 3mm;
+    margin-top: 2mm;
   }
 
   .report-lower {
+    break-before: page;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6mm;
-    margin-top: 6mm;
+    margin-top: 0;
   }
 
   .report-panel--provenance {
+    grid-area: provenance;
+  }
+
+  .report-panel--classes {
     grid-column: 1 / -1;
+  }
+
+  .report-lower:has(.report-panel--provenance) {
+    grid-template-areas:
+      "review provenance"
+      "advice provenance";
+  }
+
+  .report-lower:not(:has(.report-panel--provenance)) {
+    grid-template-areas: "review advice";
   }
 
   .report-tech {
