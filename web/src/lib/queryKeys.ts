@@ -16,7 +16,7 @@ import type {
   UserQuery,
   KnowledgeQuery,
 } from "./adminApi"
-import type { NotificationQuery } from "./api"
+import type { MyDiagnosisQuery, NotificationQuery } from "./api"
 
 /**
  * 跟登录身份走、不能跨账号复用的缓存域。身份一变就整域作废。
@@ -87,10 +87,7 @@ export const queryKeys = {
     feedbackPendingCount: ["admin", "feedback", "pending-count"] as const,
   },
   records: {
-    mine: (
-      scope: string,
-      q: { current?: number; pageSize?: number; result?: string },
-    ) => ["records", "mine", scope, q] as const,
+    mine: (scope: string, q: MyDiagnosisQuery) => ["records", "mine", scope, q] as const,
     /**
      * 账号级统计：与分页无关，所以键里不带页码。
      * 翻页时列表换键、统计不换——否则同一个全量接口会被翻页重复请求，

@@ -226,6 +226,8 @@
   --brand-muted: #5b6b82;
   --brand-primary: #2457c9; /* 钴蓝：主 CTA、链接、当前态 */
   --brand-primary-fg: #ffffff; /* 压在钴蓝上的文字 */
+  --report-brand-optical: #2457c9;
+  --report-print-accent: var(--report-brand-optical);
   --brand-cyan: #006f82; /* 光学材质里的冷调高光 */
   --brand-aurora: #6b56c5; /* 极光紫：只做局部点缀 */
   --brand-spark: #2e8bdd;

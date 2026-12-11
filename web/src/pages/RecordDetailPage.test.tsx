@@ -122,7 +122,7 @@ describe("RecordDetailPage", () => {
     renderAt("/records/9001")
 
     expect(await screen.findByText("这份报告没有读出来")).toBeTruthy()
-    expect(screen.queryByText("来源与授权 · PROVENANCE")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "来源与授权" })).toBeNull()
     expect(screen.queryByText(/回执/)).toBeNull()
   })
 
@@ -139,7 +139,7 @@ describe("RecordDetailPage", () => {
     renderAt("/records/9001")
 
     expect(await screen.findByText(/AI 判读结果/)).toBeTruthy()
-    expect(screen.queryByText("来源与授权 · PROVENANCE")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "来源与授权" })).toBeNull()
     // AI_ONLY 没有被排进复核队列，就不能显示成「待复核」
     expect(screen.queryByText("待复核")).toBeNull()
   })
@@ -166,12 +166,34 @@ describe("RecordDetailPage", () => {
 
     renderAt("/records/9001")
 
-    expect(await screen.findByText("来源与授权 · PROVENANCE")).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "来源与授权" })).toBeTruthy()
     expect(screen.getByText("协作任务 · 由草稿生成")).toBeTruthy()
     expect(screen.getByText(/患者已授权保存 · 2026-11-17 22:10:00（未标注时区） · 回执 abcdef12…/)).toBeTruthy()
-    expect(screen.getByText("已归档 · 按隐私策略不公开")).toBeTruthy()
+    expect(screen.getAllByText("已归档 · 按隐私策略不公开").length).toBeGreaterThan(0)
+    // 归档但不公开 ≠ 未归档：不能同时出现相反文案。
+    expect(screen.queryByText("原始影像未归档")).toBeNull()
+    expect(screen.queryByText(/点击画面可放大核对/)).toBeNull()
     // D-01b：写复核的人是管理员，报告上就不能出现「医生」
     expect(screen.getByText("管理员（admin）")).toBeTruthy()
     expect(screen.queryByText(/医生复核/)).toBeNull()
+  })
+
+  it("OOD 未评估时不把占位 0.0 当成测量读数", async () => {
+    vi.mocked(getMyDiagnosis).mockResolvedValue({
+      id: "9001",
+      result: "正常",
+      confidence: 0.9,
+      severity: "NORMAL",
+      createTime: "2026-11-17 22:00:00",
+      humanReviewStatus: "AI_ONLY",
+      oodStatus: "NOT_EVALUATED",
+      oodScore: 0,
+    } as never)
+
+    renderAt("/records/9001")
+
+    expect(await screen.findByText(/AI 判读结果/)).toBeTruthy()
+    expect(screen.getAllByText("未评估").length).toBeGreaterThan(0)
+    expect(screen.queryByText("0.000")).toBeNull()
   })
 })

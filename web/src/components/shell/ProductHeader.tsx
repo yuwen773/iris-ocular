@@ -172,14 +172,14 @@ export function ProductHeader({ scene = "brand" }: { scene?: ProductScene }) {
         </nav>
 
         {/* 换路由只复位右侧交互菜单与抽屉状态，不再重建整块玻璃 dock。 */}
-        <div key={location.pathname} className="product-head__actions">
+        <div className="product-head__actions">
           {/* 主题切换：首批统一控件（Glisse 按钮）。图标仍是品牌验收过的半满读数环，切主题时 180° 平滑旋位。 */}
           <Button
             className="product-head__toggle"
             icon={
               <svg
                 viewBox="0 0 16 16"
-                className="product-head__toggle-icon"
+                className="product-head__toggle-icon theme-motion"
                 data-dark={resolvedTheme === "dark" ? "true" : "false"}
                 aria-hidden="true"
               >

@@ -2782,6 +2782,17 @@ html.dark .hits__score {
   }
 }
 
+@keyframes iris-list-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @keyframes iris-badge-pop {
   0% {
     transform: scale(0.72);
@@ -2830,12 +2841,36 @@ html.dark .hits__score {
   animation: iris-route-in 190ms var(--ease);
 }
 
+/*
+ * Glisse 分段滑块不要补 CSS transition：库内部已用弹簧逐帧写
+ * `thumb.style.transform`，再套一层插值会让胶囊滞后于选中标签。
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 .iris-content-in {
   animation: iris-content-in var(--motion-base) var(--ease) both;
 }
 
 .iris-badge-pop {
   animation: iris-badge-pop var(--motion-base) var(--ease-spring) both;
+}
+
+/* Glisse 按钮的按压与禁用态过渡（不改 vendor，只补状态层）。 */
+.lg-button {
+  transition:
+    background-color 200ms ease,
+    opacity var(--fast),
+    transform var(--press);
+}
+
+.lg-button:active:not(:disabled):not([data-loading]),
+.lg-button[data-pressed]:not(:disabled):not([data-loading]) {
+  transform: scale(0.985);
 }
 
 /* 通用滑动高亮胶囊（合成层 transform + width，首帧先定位再开过渡） */
@@ -2900,6 +2935,8 @@ html.dark .hits__score {
 
   .wordmark:hover .wordmark__iris,
   .btn:active:not(:disabled),
+  .lg-button:active:not(:disabled),
+  .lg-button[data-pressed]:not(:disabled),
   .burger:active:not(:disabled),
   .drawer__close:active,
   .composer__send:hover:not(:disabled) {
@@ -4722,5 +4759,14 @@ html:not(.dark) .auth__beam {
   .is-night {
     background: #fff;
     color: #000;
+  }
+
+  /* 屏幕上的导航与跳转辅助不该出现在纸上。 */
+  .skip-link,
+  .product-head,
+  .back-to-top,
+  .disclaimer-bar,
+  .site-foot {
+    display: none !important;
   }
 }

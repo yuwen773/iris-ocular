@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react"
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react"
 import { SegmentedControl, type SegmentedControlProps } from "glisse"
 
 /**
@@ -7,7 +7,45 @@ import { SegmentedControl, type SegmentedControlProps } from "glisse"
  *
  * <p>键盘处理挂在控件根节点上，布局与类名仍由 glisse 自己承担；同时跳过禁用项。
  */
-export function SegmentedKeyboard({ onKeyDown, ...props }: SegmentedControlProps) {
+export function SegmentedKeyboard({
+  onKeyDown,
+  fill = false,
+  ...props
+}: SegmentedControlProps & {
+  /**
+   * 铺满容器时，把 Glisse 的 `--lg-tab-width` 同步成容器宽 / 选项数。
+   * Glisse 的滑块和标签副本都按这个变量定位；不锁步时轨道右侧会空出一段，
+   * 最后一项的滑块也会偏离标签。
+   */
+  fill?: boolean
+}) {
+  const controlRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (!fill) return
+    const control = controlRef.current
+    if (!control) return
+
+    const sync = () => {
+      const count =
+        control.querySelectorAll('[role="radio"], [role="tab"]').length || 0
+      const width = control.clientWidth
+      if (width > 0 && count > 0) {
+        control.style.setProperty("--lg-tab-width", `${width / count}px`)
+      }
+    }
+
+    sync()
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null
+    observer?.observe(control)
+    window.addEventListener("resize", sync, { passive: true })
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener("resize", sync)
+    }
+  }, [fill])
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     onKeyDown?.(event)
     if (event.defaultPrevented) return
@@ -36,5 +74,7 @@ export function SegmentedKeyboard({ onKeyDown, ...props }: SegmentedControlProps
     items[next].click()
   }
 
-  return <SegmentedControl {...props} onKeyDown={handleKeyDown} />
+  return (
+    <SegmentedControl ref={controlRef} {...props} onKeyDown={handleKeyDown} />
+  )
 }
