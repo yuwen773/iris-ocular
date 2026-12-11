@@ -67,7 +67,7 @@ WP-07 状态为 **CLOSED**。PR #168 从 `e131338e` Squash Merge 到 `534fd20d`�
 - 公开页在撤回后不再出现该标题；
 - 刊物预览按发布日期窗口列出该篇（要求「已发布 + 证据快照可追溯」两个条件同时成立）。
 
-复跑方式：起栈后执行预置脚本，再用 `E2E_BASE_URL=http://127.0.0.1:15187 IRIS_LIVE_E2E=1 IRIS_LIVE_E2E_ACCOUNT=… IRIS_LIVE_E2E_PASSWORD=… IRIS_LIVE_E2E_TITLE=… IRIS_LIVE_E2E_DATE=YYYY-MM-DD npx playwright test e2e/news-engine-live.spec.ts`。
+复跑方式：起栈后执行预置脚本，再用 `E2E_BASE_URL=http://127.0.0.1:15187 IRIS_LIVE_E2E=1 IRIS_LIVE_E2E_ACCOUNT=… IRIS_LIVE_E2E_PASSWORD=… IRIS_LIVE_E2E_REVIEWER_ACCOUNT=… IRIS_LIVE_E2E_REVIEWER_PASSWORD=… IRIS_LIVE_E2E_TITLE=… IRIS_LIVE_E2E_DATE=YYYY-MM-DD npx playwright test e2e/news-engine-live.spec.ts`。
 
 ## 验证证据与 HEAD 对应
 

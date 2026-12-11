@@ -156,7 +156,13 @@ html:not(.dark) .admin-side__mark--dark {
   text-decoration: none;
   transition:
     color var(--fast),
-    background var(--fast);
+    background var(--fast),
+    box-shadow var(--fast),
+    transform var(--press);
+}
+
+.admin-side__link:active {
+  transform: scale(0.985);
 }
 
 .admin-side__link:hover {
@@ -1005,15 +1011,25 @@ html.dark .admin-theme__btn[aria-pressed="true"] {
   border: 1px solid var(--admin-line-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--admin-shadow-overlay);
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(1);
   opacity: 1;
-  transition: opacity var(--base);
+  transition:
+    opacity var(--base),
+    transform var(--base);
 }
 
 /* Base UI 只在打开时挂载 Popup；进出场用 data-starting/ending-style。 */
-.admin-modal[data-starting-style],
+.admin-modal[data-starting-style] {
+  opacity: 0;
+  transform: translate(-50%, -48%) scale(0.96);
+}
+
 .admin-modal[data-ending-style] {
   opacity: 0;
+  transform: translate(-50%, -49%) scale(0.97);
+  transition:
+    opacity var(--exit),
+    transform var(--exit);
 }
 
 .admin-modal__head {
@@ -1119,6 +1135,17 @@ html.dark .admin-theme__btn[aria-pressed="true"] {
   min-height: 0;
   overflow-y: auto;
   padding: 22px;
+}
+
+/* 弹层内的失败回执槽。弹层是模态的：只把错误画在页面体上，它会被遮罩挡在后面，
+   看得见的人看不见、读屏也读不到，用户唯一的反应是再点一次同样的按钮。
+   这里只留间距与伸缩，颜色和语义由 .fault-note 自己的 --risk-* 承担。 */
+.admin-dialog__error {
+  margin: 0 0 16px;
+}
+
+.admin-dialog__error:last-child {
+  margin-bottom: 0;
 }
 /* ==========================================================================
    管理后台 · 图表段（Recharts）
@@ -1791,6 +1818,14 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
 .admin-news__noteinput:focus-visible {
   outline: 2px solid var(--admin-primary);
   outline-offset: 1px;
+}
+
+/* 审核意见的说明：只解释口径，不重复字段名；字号沿用管理端的辅助读数档。 */
+.admin-news__notehint {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-text-muted);
 }
 
 /* ==========================================================================
@@ -2487,7 +2522,7 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
   color: var(--admin-text);
 }
 
-.admin-newsedit__tab[aria-selected="true"] {
+.admin-newsedit__tab[aria-pressed="true"] {
   border-color: var(--admin-text-muted);
   background: var(--admin-surface-deep);
   color: var(--admin-text);
@@ -2776,6 +2811,7 @@ html.dark .admin-viz__toggle-btn[aria-pressed="true"] {
   border: 1px solid var(--admin-line-strong);
   border-left: 3px solid var(--admin-accent);
   border-radius: var(--radius-md);
+  animation: iris-content-in var(--motion-fast) var(--ease) both;
 }
 
 .admin-batch__count {
@@ -3916,4 +3952,56 @@ html.dark .feature-card__cta {
   flex-wrap: wrap;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--admin-line);
+}
+
+/* ── 行操作菜单（RowMenu）进出场与交互 ─────────────────────
+   admin-redesign.css 已冻结，新增动效统一落在 admin.css。 */
+.admin-menu {
+  transform-origin: top right;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity var(--fast),
+    transform var(--fast);
+}
+
+.admin-menu[data-starting-style] {
+  opacity: 0;
+  transform: scale(0.96) translateY(-4px);
+}
+
+.admin-menu[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97) translateY(-2px);
+  transition:
+    opacity var(--exit),
+    transform var(--exit);
+}
+
+.admin-menu__item {
+  transition:
+    background var(--fast),
+    color var(--fast),
+    transform var(--press);
+}
+
+.admin-menu__item:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-batch {
+    animation: none;
+  }
+
+  .admin-modal,
+  .admin-menu {
+    transition: none;
+  }
+
+  .admin-side__link:active,
+  .admin-menu__item:active,
+  .feature-card__cta:hover {
+    transform: none;
+  }
 }

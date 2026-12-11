@@ -1,4 +1,6 @@
 import "@/styles/diagnosis.css"
+import { Button, Toolbar } from "glisse"
+import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { ApiError, cancelDiagnosis, runDiagnosis, type DiagnosisResult } from "@/lib/api"
@@ -23,19 +25,19 @@ import {
 import { FaultNote } from "@/components/fault"
 import { faultFromError, infoFault, validationFault, type Fault } from "@/lib/faults"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
+import { SegmentedKeyboard } from "@/components/ui/segmented"
 
 type Stage = "empty" | "ready" | "running" | "done" | "error"
+type Segment = "summary" | "task"
 
 /**
  * 单张影像上限 = 服务端真实上限（`FileManager.validPicture`），
  * 口径集中在 `@/lib/uploadLimits`，不在页面里写字面量。
- *
- * <p>之前前端写 5 MB、服务端只收 2 MB：2–5 MB 的片子能判读出结果，
- * 但存图那步失败被吞掉，记录里**没有原图**——用户拿到结论却核验不了影像。
- * 前端口径与服务端对齐：本地就拦下并说清楚。
  */
 const ACCEPTED = ACCEPTED_IMAGE_TYPES
+
+/** 观片缩放档位。1 = 完整适应视口（默认），再往上是滚动查看。 */
+const ZOOM_STEPS = [1, 1.5, 2, 3, 4]
 
 function validate(file: File): string | null {
   if (!ACCEPTED.includes(file.type as (typeof ACCEPTED)[number]))
@@ -63,12 +65,6 @@ function outcomeOf(result: DiagnosisResult): Outcome {
   return { key: "classified", label: "已给出分类", risk: "normal" }
 }
 
-const STEPS = [
-  { key: "upload", zh: "上传影像" },
-  { key: "read", zh: "等待判读" },
-  { key: "result", zh: "查看结果" },
-] as const
-
 export function DiagnosisPage() {
   const { status } = useSession()
   const navigate = useNavigate()
@@ -92,7 +88,19 @@ export function DiagnosisPage() {
   // 真实等待秒数：只用于显示已经等了多久，不做进度条。
   const [elapsed, setElapsed] = useState(0)
 
-  const inputRef = useRef<HTMLInputElement>(null)
+  // 右侧两个分段：判读摘要 / 任务信息（母版 P01）。
+  const [segment, setSegment] = useState<Segment>("summary")
+  // 观片：默认完整适应视口；放大后靠滚动查看。
+  const [zoom, setZoom] = useState(1)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [panning, setPanning] = useState(false)
+  const panRef = useRef<{ startX: number; startY: number; scrollLeft: number; scrollTop: number } | null>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const fullscreenRef = useRef<HTMLDivElement | null>(null)
+  const fullscreenSupported =
+    typeof document !== "undefined" && Boolean(document.fullscreenEnabled)
+
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const startedAt = useRef<number>(0)
   // 本次判读的代号。每次真正发起判读就换号，回来时先核对号对不对得上：
   // 对不上说明这次结果已经被换图或重置取代了，直接丢掉，绝不落到新的影像上。
@@ -118,6 +126,14 @@ export function DiagnosisPage() {
     return () => window.clearInterval(timer)
   }, [stage])
 
+  // 全屏状态跟着浏览器走（Esc 退出时也要把按钮图标换回来）。
+  useEffect(() => {
+    if (!fullscreenSupported) return
+    const onChange = () => setFullscreen(document.fullscreenElement === fullscreenRef.current)
+    document.addEventListener("fullscreenchange", onChange)
+    return () => document.removeEventListener("fullscreenchange", onChange)
+  }, [fullscreenSupported])
+
   function accept(next: File | null) {
     if (!next) return
     // 判读进行中不换图。在途请求的结论属于旧影像，落到新影像上就是张冠李戴。
@@ -136,6 +152,7 @@ export function DiagnosisPage() {
     setFault(null)
     setNeedsLogin(false)
     setResult(null)
+    setZoom(1)
     if (previewRef.current) URL.revokeObjectURL(previewRef.current)
     const url = URL.createObjectURL(next)
     previewRef.current = url
@@ -206,6 +223,7 @@ export function DiagnosisPage() {
     setFault(null)
     setNeedsLogin(false)
     setElapsed(0)
+    setZoom(1)
     if (inputRef.current) inputRef.current.value = ""
   }
 
@@ -252,43 +270,115 @@ export function DiagnosisPage() {
       })
   }
 
+  /** 观片缩放：只在档位里上下走，不做自由缩放（免得出现画不出来的中间态）。 */
+  function stepZoom(delta: number) {
+    setZoom((current) => {
+      const index = ZOOM_STEPS.indexOf(current)
+      const next = Math.min(ZOOM_STEPS.length - 1, Math.max(0, (index < 0 ? 0 : index) + delta))
+      return ZOOM_STEPS[next]
+    })
+  }
+
+  async function toggleFullscreen() {
+    const node = fullscreenRef.current
+    if (!node) return
+    try {
+      if (document.fullscreenElement === node) await document.exitFullscreen()
+      else await node.requestFullscreen()
+    } catch {
+      setFaultScope("slot")
+      setFault(infoFault("当前无法切换全屏"))
+    }
+  }
+
+  /** 放大后支持 1:1 拖拽平移观片（直接跟手、随时可打断）。 */
+  function onStagePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (zoom <= 1 || event.button !== 0) return
+    const el = stageRef.current
+    if (!el) return
+    panRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    }
+    setPanning(true)
+    try {
+      el.setPointerCapture(event.pointerId)
+    } catch {
+      /* 某些环境不支持指针捕获 */
+    }
+  }
+
+  function onStagePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    const pan = panRef.current
+    const el = stageRef.current
+    if (!pan || !el) return
+    el.scrollLeft = pan.scrollLeft - (event.clientX - pan.startX)
+    el.scrollTop = pan.scrollTop - (event.clientY - pan.startY)
+  }
+
+  function onStagePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+    if (!panRef.current) return
+    panRef.current = null
+    setPanning(false)
+    try {
+      stageRef.current?.releasePointerCapture(event.pointerId)
+    } catch {
+      /* 同上 */
+    }
+  }
+
   // 未登录时撞上 40100：路由层会送人去登录页，这里只把话说清楚。
   const showLoginHint = needsLogin && status === "anon"
-
-  const stepIndex = result ? 2 : stage === "running" ? 1 : 0
   const sizeMB = file ? (file.size / 1048576).toFixed(1) : null
+  const busy = stage === "running"
+  const panelKey = segment === "task" ? "task" : result ? `result-${result.id ?? "done"}` : busy ? "running" : file ? "ready" : "empty"
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="clinical" />
 
       <main id="main-content" tabIndex={-1} className="wrap dx">
-        <header className="dx__head">
-          <p className="dx__kicker">影像判读</p>
-          <h1 className="dx__title">上传一张彩色眼底照片</h1>
-          <p className="dx__lead">
-            单眼、清晰、光照均匀。系统先过质量门，不合格的影像不会给出结论。
-          </p>
-        </header>
+        {/* ── 顶部任务条：当前影像 + 替换 / 开始 / 取消 ─────────── */}
+        <section className="dx-bar" aria-label="当前影像任务">
+          <div className="dx-bar__main">
+            <h1 className="dx-bar__title">当前影像任务</h1>
+            {file ? (
+              <span className="dx-bar__file">
+                {preview ? (
+                  <img className="dx-bar__thumb" src={preview} alt="" aria-hidden="true" />
+                ) : null}
+                <span className="dx-bar__name">{file.name}</span>
+                <span className="dx-bar__meta num">
+                  眼底影像 · {file.type === "image/png" ? "PNG" : "JPEG"} · {sizeMB} MB
+                </span>
+              </span>
+            ) : (
+              <span className="dx-bar__meta">
+                还没有选择影像 · JPG / PNG · {UPLOAD_LIMIT_HINT} · 单眼彩色眼底照
+              </span>
+            )}
+          </div>
 
-        <ol className="dx__steps" aria-label="判读流程">
-          {STEPS.map((step, index) => (
-            <li
-              key={step.key}
-              className="dx__step"
-              data-state={
-                index < stepIndex ? "done" : index === stepIndex ? "current" : "todo"
-              }
-              aria-current={index === stepIndex ? "step" : undefined}
-            >
-              <span className="dx__step-no">{index + 1}</span>
-              <span className="dx__step-zh">{step.zh}</span>
-            </li>
-          ))}
-        </ol>
+          <div className="dx-bar__actions">
+            {busy ? (
+              <Button onClick={cancelRun}>取消判读</Button>
+            ) : (
+              <>
+                <Button onClick={() => inputRef.current?.click()} disabled={busy}>
+                  {file ? "替换影像" : "选择影像"}
+                </Button>
+                <Button variant="filled" onClick={() => void diagnose()} disabled={!file || busy}>
+                  开始判读
+                </Button>
+              </>
+            )}
+          </div>
+        </section>
 
         <div className="dx__body">
-          <section className="dx__media" aria-label="影像">
+          {/* ── 左：深色观片框 ─────────────────────────────────── */}
+          <section className="dx-viewer" aria-label="影像">
             {/* 键盘与读屏只走可见的拖拽区：隐藏输入不占 Tab 位，也不重复播报。 */}
             <input
               ref={inputRef}
@@ -297,19 +387,94 @@ export function DiagnosisPage() {
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
-              disabled={stage === "running"}
+              disabled={busy}
               onChange={(event) => accept(event.target.files?.[0] ?? null)}
             />
 
             {preview ? (
-              <div className="dx__frame" data-busy={stage === "running"}>
-                <img className="dx__img" src={preview} alt="待判读的眼底照片" />
-                {stage === "running" ? (
-                  <span className="dx__waiting" role="status">
-                    <span className="dx__waiting-dot" aria-hidden="true" />
-                    正在判读 · 已等待 {clock(elapsed)}
-                  </span>
-                ) : null}
+              <div className="dx-viewer__fullscreen" ref={fullscreenRef}>
+                <div className="dx-viewer__frame">
+                  <div
+                    className="dx-viewer__stage"
+                    ref={stageRef}
+                    data-busy={busy ? "true" : "false"}
+                    data-zoomed={zoom > 1 ? "true" : "false"}
+                    data-panning={panning ? "true" : "false"}
+                    tabIndex={0}
+                    aria-label="影像预览，放大后可拖拽或滚动查看"
+                    onPointerDown={onStagePointerDown}
+                    onPointerMove={onStagePointerMove}
+                    onPointerUp={onStagePointerUp}
+                    onPointerCancel={onStagePointerUp}
+                  >
+                    {/* 原图保持原色：不加滤镜、不压暗，等待提示与缩放读数单独成层不随画布滚走。 */}
+                    <img
+                      className="dx-viewer__img"
+                      src={preview}
+                      alt="待判读的眼底照片"
+                      draggable={false}
+                      // 放大后必须同时放开 max-width / max-height，否则 100% 的上限
+                      // 会把图卡回容器宽度（窄屏上尤其明显），滚动查看就没了。
+                      style={
+                        zoom > 1
+                          ? { width: `${zoom * 100}%`, maxWidth: "none", maxHeight: "none" }
+                          : undefined
+                      }
+                    />
+                  </div>
+                  {zoom > 1 ? (
+                    <span className="dx-viewer__zoom num" aria-live="polite">
+                      {Math.round(zoom * 100)}%
+                    </span>
+                  ) : null}
+                  {busy ? (
+                    <span className="dx-viewer__waiting num" role="status">
+                      <span className="dx-viewer__dot" aria-hidden="true" />
+                      正在判读 · 已等待 {clock(elapsed)}
+                    </span>
+                  ) : null}
+                </div>
+
+                <Toolbar
+                  className="dx-viewer__tools"
+                  aria-label="观片工具"
+                  items={[
+                    [
+                      {
+                        label: "缩小",
+                        icon: <ZoomOut size={18} strokeWidth={1.75} aria-hidden="true" />,
+                        onSelect: () => stepZoom(-1),
+                        disabled: zoom <= ZOOM_STEPS[0],
+                      },
+                      {
+                        label: "放大",
+                        icon: <ZoomIn size={18} strokeWidth={1.75} aria-hidden="true" />,
+                        onSelect: () => stepZoom(1),
+                        disabled: zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1],
+                      },
+                      {
+                        label: "重置",
+                        icon: <RotateCcw size={18} strokeWidth={1.75} aria-hidden="true" />,
+                        onSelect: () => setZoom(1),
+                        disabled: zoom === 1,
+                      },
+                      // 全屏只在浏览器真的支持时才出现，不给一个点了没反应按钮。
+                      ...(fullscreenSupported
+                        ? [
+                            {
+                              label: fullscreen ? "退出全屏" : "全屏",
+                              icon: fullscreen ? (
+                                <Minimize2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                              ) : (
+                                <Maximize2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                              ),
+                              onSelect: () => void toggleFullscreen(),
+                            },
+                          ]
+                        : []),
+                    ],
+                  ]}
+                />
               </div>
             ) : (
               <button
@@ -343,24 +508,9 @@ export function DiagnosisPage() {
                 </span>
               </button>
             )}
-
-            {file ? (
-              <div className="dx__filebar">
-                <p className="dx__filemeta">
-                  {file.name} · {file.type === "image/png" ? "PNG" : "JPEG"} · {sizeMB} MB
-                </p>
-                <button
-                  className="link"
-                  type="button"
-                  onClick={reset}
-                  disabled={stage === "running"}
-                >
-                  换一张
-                </button>
-              </div>
-            ) : null}
           </section>
 
+          {/* ── 右：判读摘要 / 任务信息 ─────────────────────────── */}
           <aside className="dx__panel">
             {/* 故障贴着动作放：说清「刚才那一下为什么没成」，而不是排在八类清单后面。 */}
             {showLoginHint ? (
@@ -386,18 +536,29 @@ export function DiagnosisPage() {
               </div>
             ) : null}
 
-            {result ? (
-              <ResultSummary result={result} onReset={reset} />
-            ) : stage === "running" ? (
-              <RunningPanel elapsed={elapsed} file={file} onCancel={cancelRun} />
-            ) : (
-              <UploadPanel
-                file={file}
-                stage={stage}
-                onStart={() => void diagnose()}
-                onPick={() => inputRef.current?.click()}
-              />
-            )}
+            <SegmentedKeyboard
+              className="dx__segments"
+              aria-label="判读面板"
+              size="lg"
+              value={segment}
+              onValueChange={(value) => setSegment(value === "task" ? "task" : "summary")}
+              items={[
+                { value: "summary", label: "判读摘要" },
+                { value: "task", label: "任务信息" },
+              ]}
+            />
+
+            <div key={panelKey} className="dx__panel-body iris-content-in">
+              {segment === "task" ? (
+                <TaskInfo file={file} />
+              ) : result ? (
+                <ResultSummary result={result} onReset={reset} />
+              ) : busy ? (
+                <RunningPanel elapsed={elapsed} file={file} />
+              ) : (
+                <UploadPanel file={file} onPick={() => inputRef.current?.click()} />
+              )}
+            </div>
           </aside>
         </div>
       </main>
@@ -407,15 +568,10 @@ export function DiagnosisPage() {
   )
 }
 
-/* ── 阶段一：上传与预览 ─────────────────────────────── */
+/* ── 阶段一：还没有结果 ─────────────────────────────── */
 
-function UploadPanel(props: {
-  file: File | null
-  stage: Stage
-  onStart: () => void
-  onPick: () => void
-}) {
-  const { file, stage, onStart, onPick } = props
+function UploadPanel(props: { file: File | null; onPick: () => void }) {
+  const { file, onPick } = props
   return (
     <>
       <h2 className="dx__panel-title">{file ? "影像已就绪" : "先选一张影像"}</h2>
@@ -425,18 +581,96 @@ function UploadPanel(props: {
           : "选图后可以在本机先看清，再决定是否判读。"}
       </p>
 
-      <div className="dx__actions">
-        {file ? (
-          <button className="btn" type="button" onClick={onStart} disabled={stage === "running"}>
-            开始判读
-          </button>
-        ) : (
-          /* 主按钮只有一个：空态的主动作是左侧拖拽区，这里只做补充入口。 */
-          <button className="link" type="button" onClick={onPick}>
-            或从本机选择…
-          </button>
-        )}
-      </div>
+      {file ? null : (
+        <>
+          <div className="dx__actions">
+            {/* 空态的主动作是左侧拖拽区，这里只做补充入口。 */}
+            <Button onClick={onPick}>或从本机选择…</Button>
+          </div>
+          <ol className="dx__steps" aria-label="判读流程">
+            <li>
+              <span className="dx__step-code num">01</span>
+              上传影像
+            </li>
+            <li>
+              <span className="dx__step-code num">02</span>
+              质量门与判读
+            </li>
+            <li>
+              <span className="dx__step-code num">03</span>
+              复核与归档
+            </li>
+          </ol>
+        </>
+      )}
+
+      <section className="dx__scope" aria-label="判读范围">
+        <h3 className="dx__sub-title">可识别的八类改变</h3>
+        <ul className="dx__chips">
+          {CLASSES.map((item) => (
+            <li className="dx__chip" key={item.code}>
+              <span className="dx__chip-code num">{item.code}</span>
+              {item.name}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <p className="dx__fineprint dx__panel-foot">
+        质量门不通过会明确写「拒识」，不会硬给类别；结果需医生复核，不构成诊断。
+      </p>
+    </>
+  )
+}
+
+/* ── 阶段二：真实等待 ─────────────────────────────── */
+
+function RunningPanel(props: { elapsed: number; file: File | null }) {
+  return (
+    <>
+      <h2 className="dx__panel-title">正在判读</h2>
+      <p className="dx__panel-text">
+        影像已上传。模型需要完成质量门与分类，耗时取决于排队情况。
+      </p>
+      <dl className="dx__facts">
+        <div>
+          <dt>已等待</dt>
+          <dd className="num">{clock(props.elapsed)}</dd>
+        </div>
+        {props.file ? (
+          <div>
+            <dt>本次影像</dt>
+            <dd>{props.file.name}</dd>
+          </div>
+        ) : null}
+      </dl>
+      <p className="dx__fineprint">
+        这里没有进度条：后端不返回判读进度，画出百分比就是编的。质量门不通过时，结果会明确写成「拒识」而不是硬给一个类别。取消在顶部任务条上；取消后影像仍留在本机，可以重新开始。
+      </p>
+    </>
+  )
+}
+
+/* ── 任务信息：本次影像、上传规则、八类范围、复核与免责 ───── */
+
+function TaskInfo({ file }: { file: File | null }) {
+  return (
+    <>
+      <h2 className="dx__panel-title">任务信息</h2>
+      <dl className="dx__facts">
+        <div>
+          <dt>本次影像</dt>
+          <dd>{file ? file.name : "尚未选择"}</dd>
+        </div>
+        <div>
+          <dt>格式与体积</dt>
+          <dd>JPG · PNG · {UPLOAD_LIMIT_HINT}</dd>
+        </div>
+        <div>
+          <dt>影像类型</dt>
+          <dd>眼底相机拍摄的彩色眼底照片</dd>
+        </div>
+      </dl>
 
       <section className="dx__range" aria-label="判读范围">
         <h3 className="dx__sub-title">可识别的八类改变</h3>
@@ -452,38 +686,9 @@ function UploadPanel(props: {
           无法归入八类的改变会标为「其他」并转人工判读。判读结果不构成诊断，需由医生结合临床判断。
         </p>
       </section>
-    </>
-  )
-}
 
-/* ── 阶段二：真实等待 ─────────────────────────────── */
-
-function RunningPanel(props: { elapsed: number; file: File | null; onCancel: () => void }) {
-  return (
-    <>
-      <h2 className="dx__panel-title">正在判读</h2>
-      <p className="dx__panel-text">
-        影像已上传。模型需要完成质量门与分类，耗时取决于排队情况。
-      </p>
-      <dl className="dx__facts">
-        <div>
-          <dt>已等待</dt>
-          <dd>{clock(props.elapsed)}</dd>
-        </div>
-        {props.file ? (
-          <div>
-            <dt>本次影像</dt>
-            <dd>{props.file.name}</dd>
-          </div>
-        ) : null}
-      </dl>
-      <div className="dx__actions">
-        <button className="link" type="button" onClick={props.onCancel}>
-          取消判读
-        </button>
-      </div>
       <p className="dx__fineprint">
-        这里没有进度条：后端不返回判读进度，画出百分比就是编的。质量门不通过时，结果会明确写成「拒识」而不是硬给一个类别。取消后影像仍留在本机，可以重新开始。
+        复核说明：任务完成不等于医生批准。复核状态与复核结论分开记录，复核完成前这条记录不构成诊断。
       </p>
     </>
   )
@@ -509,8 +714,7 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
       <div className="dx__outcome" data-outcome={outcome.key} data-risk={outcome.risk}>
         <span className="dx__outcome-label">{outcome.label}</span>
         {/* 拒识与待复核是两个独立维度：算法在拒识时同样会置 requiresReview，
-            拒识记录也在人工复核队列里。不能因为拒识就把复核要求藏起来。
-            待复核时标题已经说了「已转入人工复核队列」，副句只补它没说的事。 */}
+            拒识记录也在人工复核队列里。不能因为拒识就把复核要求藏起来。 */}
         {result.requiresReview ? (
           <span className="dx__outcome-note">
             {outcome.key === "review"
@@ -537,15 +741,15 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
             <div>
               <dt>{reading.label}</dt>
               <dd>
-                {confidencePercent(result.confidence ?? result.probability)}
+                <span className="dx__reading">
+                  {confidencePercent(result.confidence ?? result.probability)}
+                </span>
                 {reading.calibrated ? (
                   <span className="dx__band" data-risk={band.risk}>
                     {band.label}
                   </span>
                 ) : null}
-                {reading.note ? (
-                  <span className="dx__band-note">{reading.note}</span>
-                ) : null}
+                {reading.note ? <span className="dx__band-note">{reading.note}</span> : null}
               </dd>
             </div>
             <div>
@@ -555,7 +759,7 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
             {typeof result.qualityScore === "number" ? (
               <div>
                 <dt>质量门</dt>
-                <dd>{result.qualityScore.toFixed(2)}</dd>
+                <dd className="num">{Math.round(result.qualityScore)}</dd>
               </div>
             ) : null}
           </dl>
@@ -569,14 +773,13 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
       )}
 
       <div className="dx__actions">
+        {/* 已归档时链接现有白纸报告（/records/:id 渲染 RecordSheet）；样式与 Glisse 44px 胶囊统一。 */}
         {recordId ? (
-          <Link className="btn" to={`/records/${recordId}`}>
+          <Link className="dx__cta-link" to={`/records/${recordId}`}>
             查看完整报告
           </Link>
         ) : null}
-        <button className="btn btn--ghost" type="button" onClick={onReset}>
-          换一张影像
-        </button>
+        <Button onClick={onReset}>换一张影像</Button>
       </div>
 
       {recordId ? (

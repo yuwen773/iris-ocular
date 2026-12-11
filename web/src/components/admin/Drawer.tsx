@@ -23,8 +23,10 @@ export function Drawer(props: {
   /** 隐藏抽屉标题栏，由内容自己提供头部（工作台场景）。 */
   headless?: boolean
   children: ReactNode
+  /** 抽屉内的错误槽：理由同 Modal，写失败的回执必须落在抽屉里，不能落在被遮住的页面上。 */
+  error?: ReactNode
 }): ReactElement {
-  const { open, title, onClose, size = "default", headless = false, children } = props
+  const { open, title, onClose, size = "default", headless = false, children, error } = props
 
   return (
     <Dialog
@@ -47,7 +49,10 @@ export function Drawer(props: {
         </header>
       )}
 
-      <div className="admin-drawer__body">{children}</div>
+      <div className="admin-drawer__body">
+        {error ? <div className="admin-dialog__error">{error}</div> : null}
+        {children}
+      </div>
     </Dialog>
   )
 }

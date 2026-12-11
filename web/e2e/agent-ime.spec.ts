@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill(envelope(null))
   })
 
-  await page.goto("/agent")
+  await page.goto("/agent?intro=0")
 })
 
 const compositionEvents = [

@@ -1,4 +1,5 @@
 import { useInView } from "@/lib/useInView"
+import { useAnimatedNumber } from "@/lib/motion"
 
 type DialProps = {
   /** 0–1 */
@@ -35,6 +36,8 @@ export function ConfidenceDial({ value, size = 104, label = "置信度", unit = 
   const clamped = Math.min(Math.max(value, 0), 1)
   const offset = inView ? 100 - clamped * 100 : 100
   const reading = `${(clamped * 100).toFixed(1)}%`
+  const animatedPct = useAnimatedNumber(clamped * 100, inView, 560)
+  const displayReading = `${animatedPct.toFixed(1)}%`
 
   return (
     <div
@@ -71,7 +74,7 @@ export function ConfidenceDial({ value, size = 104, label = "置信度", unit = 
         />
       </svg>
       <div className="dial__center">
-        <span className="dial__num">{reading}</span>
+        <span className="dial__num">{displayReading}</span>
         <span className="dial__unit">{unit}</span>
       </div>
     </div>

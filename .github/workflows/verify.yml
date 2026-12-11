@@ -751,7 +751,8 @@ jobs:
           grep -q '^MIGRATED=4 ' /tmp/upgrade-to-v4.txt
           psql -h 127.0.0.1 -U postgres -d iris_flyway_upgrade -v ON_ERROR_STOP=1             -c "INSERT INTO diagnosis.t_user (useraccount, userpassword) VALUES ('drill-account', 'drill-hash')"
           IRIS_FLYWAY_PASSWORD=ci-migrator-password java -cp "target/classes:$(cat /tmp/cp.txt)"             scripts/postgresql/FlywayMigrate.java "$URL" | tee /tmp/upgrade-to-head.txt
-          grep -q '^MIGRATED=3 ' /tmp/upgrade-to-head.txt
+          expected=$(ls src/main/resources/db/postgresql/V*.sql | sed -E 's#.*/V([0-9]+)__.*#\1#' | awk '$1 > 4 {c++} END {print c+0}')
+          grep -q "^MIGRATED=${expected} " /tmp/upgrade-to-head.txt
           rows=$(psql -h 127.0.0.1 -U postgres -d iris_flyway_upgrade -Atc             "SELECT count(*) FROM diagnosis.t_user WHERE useraccount = 'drill-account' AND userpassword = 'drill-hash'")
           test "$rows" = "1" || { echo "pre-existing row lost during upgrade (rows=$rows)"; exit 1; }
           echo "upgrade_preserved_rows=ok"

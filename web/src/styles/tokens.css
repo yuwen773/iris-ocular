@@ -118,13 +118,30 @@
   --gutter: 40px;
   --nav-h: 80px;
 
-  /* ── 动效 ──────────────────────────────────── */
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --motion-fast: 140ms;
+  /* ── 动效 · 统一物理语言 ───────────────────────────────────
+     全站只用这一组曲线与时长，不各处发明：
+     - --ease        快起柔落（Apple quint-out）：入场、面板、滑移、读数
+     - --ease-spring 轻弹回位（极克制微过冲）：徽标、勾选、胶囊落位
+     - --ease-exit   干脆加速离场：离开比进入更快，不拖尾
+     - --ease-press  瞬时跟手按压：触觉回应
+     高频动作走 instant/fast（90–150ms），结构变化走 base（240ms），
+     页面级与数据读数走 slow（380ms）。 */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
   --motion-base: 240ms;
-  --motion-slow: 420ms;
+  --motion-slow: 380ms;
   --fast: var(--motion-fast) var(--ease);
   --base: var(--motion-base) var(--ease);
+  --exit: var(--motion-fast) var(--ease-exit);
+  --spring: var(--motion-base) var(--ease-spring);
+  --press: var(--motion-instant) var(--ease-press);
+
+  /* 原生支持固有尺寸插值（accordion / details 展开收起渐进增强，不支持的浏览器静默回退）。 */
+  interpolate-size: allow-keywords;
 
   /* ── 圆角梯（A 档临床默认 0；B 档浮层 2–8；C 档品牌面板 8–12）── */
   --radius-none: 0;
@@ -209,6 +226,8 @@
   --brand-muted: #5b6b82;
   --brand-primary: #2457c9; /* 钴蓝：主 CTA、链接、当前态 */
   --brand-primary-fg: #ffffff; /* 压在钴蓝上的文字 */
+  --report-brand-optical: #2457c9;
+  --report-print-accent: var(--report-brand-optical);
   --brand-cyan: #006f82; /* 光学材质里的冷调高光 */
   --brand-aurora: #6b56c5; /* 极光紫：只做局部点缀 */
   --brand-spark: #2e8bdd;
@@ -246,6 +265,11 @@
   /* 不支持 backdrop-filter 时的静态替代：提高不透明度、保留描边与内侧高光。
      不能让玻璃塌成一块灰，也不能让它变成完全透明的空气。 */
   --brand-glass-fallback: rgba(252, 253, 255, 0.94);
+
+  /* 顶栏光学玻璃 dock 令牌（ProductHeader 消费，避免 TSX 里写死色值）。 */
+  --dock-tint: rgb(255 252 250);
+  --dock-border: #ffffff;
+  --dock-outline: #8a76b8;
 
   /* 深海蓝实体品牌面：页脚与承载大量文字的区域，可读性优先于材质。 */
   --brand-surface-deep: #0a1a33;
@@ -453,9 +477,15 @@
    落地页的判读记录弹层（.landing-record__modal）与管理端新闻编辑的
    设备预览（.admin-newsedit__device-page）里，那两处是页内容器，
    不能被撑成一屏高。 */
-#root > .is-brand-page {
+#root > .is-brand-page,
+#root > .route-stage > .is-brand-page {
   min-height: 100vh;
   min-height: 100dvh;
+}
+
+#root > .product-head + .route-stage > .is-brand-page {
+  min-height: calc(100vh - var(--nav-h));
+  min-height: calc(100dvh - var(--nav-h));
 }
 
 /* ==========================================================================
@@ -491,11 +521,11 @@
    品牌页 / 管理页把 --field 换在内容容器上，body 仍是根级骨白（暗色近黑），
    于是右侧 12px 轨道会成一条异色竖带。这里让 body 与路由画布同底——
    只影响滚动条轨道与过卷区域，内容容器本来就已经铺了同一块底色。 */
-html:has(#root > .is-brand-page) body {
+html:has(#root > .product-head, #root > .is-brand-page, #root > .route-stage > .is-brand-page) body {
   background: var(--brand-canvas);
 }
 
-html:has(#root > .is-admin) body {
+html:has(#root > .is-admin, #root > .route-stage > .is-admin) body {
   background: var(--admin-canvas);
 }
 
@@ -600,6 +630,9 @@ html.dark {
   --brand-glass-soft-blur: 12px;
 
   --brand-glass-fallback: rgba(13, 29, 52, 0.94);
+  --dock-tint: rgb(19 39 68);
+  --dock-border: #ffffff;
+  --dock-outline: #000000;
 
   --brand-surface-deep: #071120;
   --brand-surface-deep-2: #0d1c33;

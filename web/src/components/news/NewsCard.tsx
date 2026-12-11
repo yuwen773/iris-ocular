@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import type { NewsItem } from "@/lib/api"
@@ -32,7 +33,7 @@ export function NewsCard({
       className={`journal-card reveal${item.coverImage ? "" : " journal-card--text"}`}
       style={{ "--d": `${Math.min(index, 8) * 60}ms` } as React.CSSProperties}
     >
-      <Link className="journal-card__link" to={`/news/${item.id}`} data-cursor data-cursor-label="阅读全文">
+      <Link className="journal-card__link" to={`/news/${item.id}`}>
         {item.coverImage ? (
           <GlareImage
             className="journal-card__plate"
@@ -46,6 +47,9 @@ export function NewsCard({
           {date ? <p className="journal-card__date num">{date}</p> : null}
           <h3 className="journal-card__title">{item.title || "未命名文章"}</h3>
           {excerpt ? <p className="journal-card__excerpt">{excerpt}</p> : null}
+          <span className="journal-card__more" aria-hidden="true">
+            <ArrowRight size={15} strokeWidth={2.1} />
+          </span>
         </div>
       </Link>
     </li>

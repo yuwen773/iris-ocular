@@ -1,7 +1,8 @@
 import "@/styles/agent.css"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Menu, PanelRight, X } from "lucide-react"
+import { useLocation, useNavigate } from "react-router-dom"
 import {
   batchDeleteSessions,
   deleteSession,
@@ -28,6 +29,7 @@ import {
   reconcileAcceptedUser,
 } from "@/lib/conversationHistory"
 import { createAgentUploader } from "@/lib/agentUpload"
+import { saveDraft } from "@/lib/agentDraft"
 import { countResources, type AgentResource } from "@/lib/agentResources"
 import { useSession } from "@/lib/session"
 import { downloadText, exportDescriptor } from "@/lib/sessionExport"
@@ -42,19 +44,52 @@ import { MessageList } from "@/components/agent/MessageList"
 import { ChatInput, type ChatInputHandle } from "@/components/agent/ChatInput"
 import { SessionList } from "@/components/agent/SessionList"
 import { ResourcePanel } from "@/components/agent/ResourcePanel"
-import { ProductHeader } from "@/components/shell/ProductHeader"
+import { AgentIntro } from "@/components/agent/AgentIntro"
+import {
+  capabilityPrompt,
+  type CapabilityId,
+} from "@/components/agent/CapabilityCards"
 import { IrisPageLoading } from "@/components/system/IrisStates"
+import { markAgentIntroSeen, shouldShowAgentIntro } from "@/lib/agentIntro"
+import { prefersReducedMotion, scrollBehavior, useLastNonNull } from "@/lib/motion"
 
 /**
- * 断点：1024px 以下会话导航与资源面板都改成抽屉。
+ * 断点：1280px 以下会话导航与资源面板都改成抽屉。
  *
  * 旧版用 900px，768px 平板上会挤成「导航 + 窄对话」两列，正文宽度不到
- * 400px。1024 把平板也交给抽屉，桌面才有完整的 264 / 320 两根侧栏。
+ * 400px。1024px 桌面档若同时保留 268 / 320 两根侧栏，正文只剩 436px，
+ * 三张能力卡会被挤成窄条；因此 1280 以下统一交给抽屉，桌面档才保留两根
+ * 侧栏。
  */
-const COMPACT_QUERY = "(max-width: 1023px)"
+const COMPACT_QUERY = "(max-width: 1279px)"
 
 export function AgentPage() {
   const { status, user } = useSession()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const introOverride = new URLSearchParams(location.search).get("intro")
+  // 首次进入先看过渡页；同一路由内发第一句后原地展开工作区。
+  const [introRequested] = useState(() =>
+    shouldShowAgentIntro(location.search),
+  )
+  const [introDismissed, setIntroDismissed] = useState(false)
+  const [introLeaving, setIntroLeaving] = useState(false)
+  // 过渡页让渡到工作区的那 140ms 必须是可取消的：用户在动画里离开页面时，
+  // 计时器不能把首句发送带进已经卸载的页面。
+  const introExit = useRef<{ timer: number; resolve: () => void } | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      const pending = introExit.current
+      if (pending) {
+        window.clearTimeout(pending.timer)
+        pending.resolve()
+        introExit.current = null
+      }
+    }
+  }, [])
 
   // 与 useAgentStream 的 messages 单一数据源：历史加载也走 setMessages
   const stream = useAgentStream()
@@ -69,7 +104,7 @@ export function AgentPage() {
   // 判断「是否还在这个会话」必须读 ref。渲染期写 ref 在并发模式下不安全，
   // 所以在 effect 里同步。
   const threadIdRef = useRef(threadId)
-  useEffect(() => {
+  useLayoutEffect(() => {
     threadIdRef.current = threadId
   }, [threadId])
   // 历史响应的序号：切会话后，旧请求晚到也不能把内容写进新会话。
@@ -88,7 +123,23 @@ export function AgentPage() {
   const [navCollapsed, setNavCollapsed] = useState(false)
   // 紧凑档的抽屉开关。
   const [navOpen, setNavOpen] = useState(false)
+  // 资源栏默认收起，先把正文留给对话；需要证据或摘要时再展开。
   const [panelOpen, setPanelOpen] = useState(false)
+  // 紧凑档用独立抽屉状态：跨断点时不会把桌面常驻栏的开关带过去。
+  const [compactPanelOpen, setCompactPanelOpen] = useState(false)
+  const panelVisible = compact ? compactPanelOpen : panelOpen
+  const togglePanel = useCallback(() => {
+    if (compact) setCompactPanelOpen((value) => !value)
+    else setPanelOpen((value) => !value)
+  }, [compact])
+  const openPanel = useCallback(() => {
+    if (compact) setCompactPanelOpen(true)
+    else setPanelOpen(true)
+  }, [compact])
+  const closePanel = useCallback(() => {
+    if (compact) setCompactPanelOpen(false)
+    else setPanelOpen(false)
+  }, [compact])
   const [historyLoading, setHistoryLoading] = useState<"latest" | "older" | null>(null)
   const [olderHistory, setOlderHistory] = useState<{ threadId: string; cursor: string } | null>(null)
   const [previewUrl, setPreviewUrl] = useState("")
@@ -98,10 +149,27 @@ export function AgentPage() {
   // 欢迎屏「上传眼底图像」→ 输入区选图：文件对话框必须由用户手势同步打开
   // （WebKit 限制），所以持有输入区的 ref 直接调 pickImage()，不走 effect/信号。
   const chatInputRef = useRef<ChatInputHandle>(null)
+  const workspaceInputRef = useRef<ChatInputHandle>(null)
+  const pendingIntroRetry = useRef<{
+    text: string
+    files: File[]
+    belongsToCurrentSession: () => boolean
+  } | null>(null)
+  const attachWorkspaceInput = useCallback((input: ChatInputHandle | null) => {
+    workspaceInputRef.current = input
+    chatInputRef.current = input
+    if (!input) return
+    const retry = pendingIntroRetry.current
+    pendingIntroRetry.current = null
+    if (retry?.belongsToCurrentSession()) input.restore(retry.text, retry.files)
+  }, [])
   const pickImage = useCallback((prefill: string) => {
     // 先预填引导句再开对话框：选完图回来，草稿已经在了。
     chatInputRef.current?.prefill(prefill)
     chatInputRef.current?.pickImage()
+  }, [])
+  const prefillPrompt = useCallback((prefill: string) => {
+    chatInputRef.current?.prefill(prefill)
   }, [])
 
   /**
@@ -121,11 +189,11 @@ export function AgentPage() {
         find("data-tool-call-id", resource.toolCallId) ??
         find("data-msg-id", resource.messageId)
       if (!target) return
-      target.scrollIntoView({ block: "center", behavior: "smooth" })
+      target.scrollIntoView({ block: "center", behavior: scrollBehavior() })
       target.classList.add("is-located")
       window.setTimeout(() => target.classList.remove("is-located"), 1600)
       // 紧凑档面板是抽屉，盖在正文上：定位后先收起，别让锚点藏在抽屉后面。
-      if (compact) setPanelOpen(false)
+      if (compact) setCompactPanelOpen(false)
     },
     [compact],
   )
@@ -136,15 +204,15 @@ export function AgentPage() {
    */
   const [citeFocus, setCiteFocus] = useState<{ key: string; nonce: number } | null>(null)
   const focusCitation = useCallback((key: string) => {
-    setPanelOpen(true)
+    openPanel()
     setCiteFocus({ key, nonce: Date.now() })
-  }, [])
+  }, [openPanel])
   // 失败一律走全站统一的瞬时读数，不再在正文里插一条横幅。
   const { push: pushFault } = useFault()
 
   // 当前身份的 ref 版本：异步回调回来时要能和「现在是谁」比对。
   const userKeyRef = useRef<string | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     userKeyRef.current = userKey
   }, [userKey])
 
@@ -258,6 +326,21 @@ export function AgentPage() {
     }
   }, [status, userKey, reset, refreshSessions, loadHistoryMessages])
 
+  // 已经有当前会话的用户不该在刷新时被拦在介绍页；显式 `?intro=1`
+  // 仍可强制展示，供演示与截图复现首次进入。
+  const hasSavedThreadAtEntry = useMemo(
+    () =>
+      status === "authed" &&
+      introOverride !== "1" &&
+      Boolean(loadThreadId(userKey)),
+    [status, userKey, introOverride],
+  )
+  const introOpen = introRequested && !introDismissed && !hasSavedThreadAtEntry
+
+  useEffect(() => {
+    if (hasSavedThreadAtEntry) markAgentIntroSeen()
+  }, [hasSavedThreadAtEntry])
+
   // 发送互斥：从「开始上传」到「这一回合的流结束」为止。
   //
   // <p>`isStreaming` 要等上传完、`send()` 真正开始才变 true——上传那几秒里
@@ -306,6 +389,7 @@ export function AgentPage() {
       if ((!text.trim() && files.length === 0) || isStreaming) return false
       if (sendingRef.current) return false
       sendingRef.current = true
+      setIntroDismissed(true)
 
       try {
         // 必须在 pushUser 之前判断：用户消息推入后 messages 已非空，
@@ -313,6 +397,9 @@ export function AgentPage() {
         const isFirstMessage = messages.length === 0
         // 本回合用的会话 id：发送过程中用户可能切了会话，收尾时只能写回这一个
         const usedThreadId = threadId
+        const expectedUser = userKeyRef.current
+        const isCurrentConversation = () =>
+          threadIdRef.current === usedThreadId && userKeyRef.current === expectedUser
 
         let imageUrls: string[] = []
         if (files.length > 0) {
@@ -321,10 +408,15 @@ export function AgentPage() {
             const result = await uploader.uploadFiles(files)
             imageUrls = result.urls
           } catch (e) {
+            if (!isCurrentConversation()) return true
             pushFault(faultFromError(e, { intent: "upload" }))
             return false
           } finally {
             setUploading(false)
+          }
+          if (!isCurrentConversation()) {
+            uploader.commitFailure(imageUrls)
+            return true
           }
         }
 
@@ -333,7 +425,6 @@ export function AgentPage() {
         // 发起时间：历史核对用它排除「以前问过一模一样的话」
         const sentAt = Date.now()
         // 发送期间换了账号：收尾一律不许把旧身份的结果写进新身份
-        const expectedUser = userKeyRef.current
         pushUser({
           id: localId,
           type: "user",
@@ -365,7 +456,7 @@ export function AgentPage() {
           uploader.commitSuccess(imageUrls)
           markDelivery(localId, "accepted")
           // 只在仍停留在这个会话、且还是同一个身份时才写回
-          if (threadIdRef.current === usedThreadId && userKeyRef.current === expectedUser) {
+          if (isCurrentConversation()) {
             saveThreadId(userKey, usedThreadId)
             setCurrentThreadId(usedThreadId)
           }
@@ -403,6 +494,7 @@ export function AgentPage() {
             uploader.commitUnknown(imageUrls)
             void reconcileDelivery(localId, usedThreadId, text, sentAt)
           }
+          if (!isCurrentConversation()) return true
           pushFault(faultFromError(inner, { intent: "send" }))
           return false
         }
@@ -411,6 +503,60 @@ export function AgentPage() {
       }
     },
     [isStreaming, messages.length, threadId, userKey, uploader, pushUser, send, refreshSessions, pushFault, markDelivery, reconcileDelivery],
+  )
+
+  const handleGoHome = useCallback(() => navigate("/"), [navigate])
+
+  /**
+   * 过渡页的第一句：先把介绍收掉，让用户立刻看到自己的工作区。
+   * 发送失败时工作区输入框已经挂载，再把原文与附件还回去。
+   */
+  const handleIntroSend = useCallback(
+    async (text: string, files: File[]): Promise<boolean> => {
+      markAgentIntroSeen()
+      if (status === "anon") {
+        // 登录会卸载本页，先保存文本草稿，回跳后由输入区读回。
+        saveDraft(text)
+        navigate("/login?redirect=" + encodeURIComponent(location.pathname + location.search), { replace: true })
+        return true
+      }
+      const threadAtSend = threadIdRef.current
+      const userAtSend = userKeyRef.current
+      const historyAtSend = historySeq.current
+      const belongsToCurrentSession = () =>
+        threadIdRef.current === threadAtSend &&
+        userKeyRef.current === userAtSend &&
+        historySeq.current === historyAtSend
+      setIntroLeaving(true)
+      if (!prefersReducedMotion()) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(() => {
+            introExit.current = null
+            resolve()
+          }, 140)
+          introExit.current = { timer, resolve }
+        })
+      }
+      if (!mounted.current) return true
+      setIntroDismissed(true)
+      const ok = await handleSend(text, files)
+      if (!ok && belongsToCurrentSession()) {
+        if (workspaceInputRef.current) workspaceInputRef.current.restore(text, files)
+        else pendingIntroRetry.current = { text, files, belongsToCurrentSession }
+      }
+      // 过渡页的输入区即将卸载，失败回填由工作区处理。
+      return true
+    },
+    [handleSend, location.pathname, location.search, navigate, status],
+  )
+
+  const handleIntroCapability = useCallback(
+    (id: CapabilityId) => {
+      const prompt = capabilityPrompt(id)
+      if (id === "image") pickImage(prompt)
+      else chatInputRef.current?.prefill(prompt)
+    },
+    [pickImage],
   )
 
   /**
@@ -459,6 +605,7 @@ export function AgentPage() {
   )
 
   const handleNewChat = useCallback(() => {
+    setIntroDismissed(true)
     historySeq.current++
     setHistoryLoading(null)
     setOlderHistory(null)
@@ -467,17 +614,20 @@ export function AgentPage() {
     setThreadId(newId())
     reset()
     setPanelOpen(false)
+    setCompactPanelOpen(false)
     // 紧凑档上会话栏是盖住对话的抽屉：选完就收回去，别让用户再手动收一次。
     if (compact) setNavOpen(false)
   }, [reset, userKey, compact])
 
   const handleSelectHistory = useCallback(
     async (id: string) => {
+      setIntroDismissed(true)
       setCurrentThreadId(id)
       setThreadId(id)
       saveThreadId(userKey, id)
       reset()
       setPanelOpen(false)
+      setCompactPanelOpen(false)
       if (compact) setNavOpen(false)
       await loadHistoryMessages(id)
     },
@@ -561,6 +711,30 @@ export function AgentPage() {
     [afterSessionChange],
   )
   const handleCollapseSessions = useCallback(() => setNavCollapsed(true), [])
+  const handleCloseNavDrawer = useCallback(() => setNavOpen(false), [])
+  const sessionSearchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (introOpen || status === "loading") return
+    let frame: number | undefined
+    function onShortcut(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return
+      const activeDialog = document.activeElement?.closest('[role="dialog"]')
+      if (activeDialog && !activeDialog.contains(sessionSearchRef.current)) return
+      event.preventDefault()
+      if (compact && !navOpen) {
+        setNavOpen(true)
+      } else {
+        setNavCollapsed(false)
+        if (frame !== undefined) cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => sessionSearchRef.current?.focus())
+      }
+    }
+    window.addEventListener("keydown", onShortcut)
+    return () => {
+      window.removeEventListener("keydown", onShortcut)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
+  }, [compact, introOpen, navOpen, status])
   const handleSendText = useCallback((text: string) => void handleSend(text), [handleSend])
 
   // 会话栏的全部操作打包成一份：桌面侧栏与紧凑档抽屉共用同一份组件。
@@ -577,13 +751,16 @@ export function AgentPage() {
       onTogglePin={handleTogglePinSession}
       onExport={handleExport}
       onCollapse={compact ? undefined : handleCollapseSessions}
+      onCloseDrawer={compact ? handleCloseNavDrawer : undefined}
+      searchRef={sessionSearchRef}
+      onBack={handleGoHome}
     />
   )
 
   // 顶栏标题用真实会话标题；新会话没有标题就写「新对话」，不编号。
+  const currentSession = sessions.find((s) => s.sessionId === currentThreadId) ?? null
   const threadTitle =
-    sessions.find((s) => s.sessionId === currentThreadId)?.title?.trim() ||
-    (currentThreadId ? "新对话" : "")
+    currentSession?.title?.trim() || (currentThreadId ? "新对话" : "")
 
   // 等待态：上传中，或已发送但第一条真实事件还没到。
   const lastMessage = messages[messages.length - 1]
@@ -597,16 +774,18 @@ export function AgentPage() {
     <ResourcePanel
       open
       resources={resources}
-      onClose={() => setPanelOpen(false)}
+      session={currentSession}
+      onClose={closePanel}
       onPreviewImage={setPreviewUrl}
       onLocate={locateResource}
       focus={citeFocus}
     />
   )
 
-  const previewDialog = previewUrl ? (
+  const lastPreviewUrl = useLastNonNull(previewUrl || null)
+  const previewDialog = (
     <Dialog
-      open
+      open={Boolean(previewUrl)}
       title="图片预览"
       onClose={() => setPreviewUrl("")}
       className="agent-preview"
@@ -620,18 +799,21 @@ export function AgentPage() {
       >
         <X size={16} strokeWidth={2} aria-hidden="true" />
       </button>
-      <img src={previewUrl} alt="预览" />
-      <a className="agent-preview__open" href={previewUrl} target="_blank" rel="noreferrer">
-        原图 ↗
-      </a>
+      {lastPreviewUrl ? (
+        <>
+          <img src={lastPreviewUrl} alt="预览" />
+          <a className="agent-preview__open" href={lastPreviewUrl} target="_blank" rel="noreferrer">
+            原图 ↗
+          </a>
+        </>
+      ) : null}
     </Dialog>
-  ) : null
+  )
 
   if (status === "loading") {
     return (
-      <div className="is-field is-brand-page">
-        <ProductHeader scene="intelligence" />
-        <main id="main-content" tabIndex={-1} className="agent-viewport">
+      <div className="is-field is-brand-page agent-page">
+        <main id="main-content" tabIndex={-1} className="agent-viewport agent-viewport--solo">
           <IrisPageLoading title="正在核对登录状态" hint="正在准备对话工作区，请稍候。" />
         </main>
       </div>
@@ -641,131 +823,153 @@ export function AgentPage() {
   // 未登录不拦页面：先把界面给出来，等真的调 agent 接口拿到 40100/40101
   // 再由路由层跳登录页（带回跳地址）。
   return (
-    <div className="is-field is-brand-page">
-      <ProductHeader scene="intelligence" />
-
-      <main id="main-content" tabIndex={-1} className="agent-viewport">
-        <div
-          className={`agent-workspace${compact ? " is-compact" : ""}${
-            !compact && navCollapsed ? " is-nav-collapsed" : ""
-          }${panelOpen && !compact ? " is-rail-open" : ""}`}
-        >
-          {/* 桌面：会话导航常驻左栏（收起靠宽度动画，从 DOM 摘掉会让
-              中栏自动排进左列而塌成窄条）。紧凑档：改抽屉，见下。 */}
-          {!compact ? (
-            <div className={`agent-nav${navCollapsed ? " is-collapsed" : ""}`}>
-              {sessionPanel}
-            </div>
-          ) : null}
-
-          <div className="agent-main">
-            <MessageList
-              key={threadId}
-              messages={messages}
-              resources={resources}
-              loading={historyLoading === "latest"}
-              loadingOlder={historyLoading === "older"}
-              onLoadOlder={olderHistory?.threadId === threadId && historyLoading !== "latest"
-                ? () => void loadHistoryMessages(threadId, olderHistory.cursor)
-                : undefined}
+    <div className={`is-field is-brand-page agent-page${introOpen ? " is-intro" : ""}`}>
+      {introOpen ? (
+        <AgentIntro
+          composer={
+            <ChatInput
+              ref={chatInputRef}
+              disabled={false}
               streaming={isStreaming}
-              waiting={waiting}
-              title={threadTitle}
-              onSend={handleSendText}
-              onPreviewImage={setPreviewUrl}
-              onPickImage={pickImage}
-              onCite={focusCitation}
-              onRegenerate={(userMessageId) => void handleRegenerate(userMessageId)}
-              onSelectVariant={(userMessageId, variantId) =>
-                void handleSelectVariant(userMessageId, variantId)
-              }
-              headLeft={
-                <>
-                  {compact ? (
-                    <button
-                      type="button"
-                      className="agent-iconbtn"
-                      onClick={() => setNavOpen(true)}
-                      aria-label="打开会话列表"
-                      title="会话列表"
-                    >
-                      <Menu size={18} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  ) : navCollapsed ? (
-                    <button
-                      type="button"
-                      className="agent-iconbtn"
-                      onClick={() => setNavCollapsed(false)}
-                      aria-label="展开会话栏"
-                      title="展开会话栏"
-                    >
-                      <Menu size={18} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  {status === "anon" ? (
-                    <span className="agent-anon">未登录 · 发送时将引导登录</span>
-                  ) : null}
-                </>
-              }
-              headRight={
-                <button
-                  type="button"
-                  className={`agent-iconbtn${panelOpen ? " is-active" : ""}`}
-                  onClick={() => setPanelOpen((v) => !v)}
-                  aria-expanded={panelOpen}
-                  aria-label="资源面板"
-                  title="资源面板"
-                >
-                  <PanelRight size={18} strokeWidth={2} aria-hidden="true" />
-                  {countResources(resources) > 0 ? (
-                    <span className="agent-iconbtn__badge">{countResources(resources)}</span>
-                  ) : null}
-                </button>
-              }
+              onSend={handleIntroSend}
+              onStop={abort}
             />
+          }
+          onBack={handleGoHome}
+          onSelectCapability={handleIntroCapability}
+          leaving={introLeaving}
+        />
+      ) : (
+        <>
+          <main id="main-content" tabIndex={-1} className="agent-viewport">
+            <div
+              className={`agent-workspace${compact ? " is-compact" : ""}${
+                !compact && navCollapsed ? " is-nav-collapsed" : ""
+              }${panelVisible && !compact ? " is-rail-open" : ""}`}
+            >
+              {/* 桌面：会话导航常驻左栏（收起靠宽度动画，从 DOM 摘掉会让
+                  中栏自动排进左列而塌成窄条）。紧凑档：改抽屉，见下。 */}
+              {!compact ? (
+                <div className={`agent-nav${navCollapsed ? " is-collapsed" : ""}`}>
+                  {sessionPanel}
+                </div>
+              ) : null}
 
-            <div className="agent-composer">
-              <ChatInput
-                ref={chatInputRef}
-                disabled={false}
-                streaming={isStreaming}
-                onSend={handleSend}
-                onStop={abort}
-              />
+              <div className="agent-main">
+                <MessageList
+                  key={threadId}
+                  messages={messages}
+                  resources={resources}
+                  loading={historyLoading === "latest"}
+                  loadingOlder={historyLoading === "older"}
+                  onLoadOlder={olderHistory?.threadId === threadId && historyLoading !== "latest"
+                    ? () => void loadHistoryMessages(threadId, olderHistory.cursor)
+                    : undefined}
+                  streaming={isStreaming}
+                  waiting={waiting}
+                  title={threadTitle}
+                  onSend={handleSendText}
+                  onPrefill={prefillPrompt}
+                  onPreviewImage={setPreviewUrl}
+                  onPickImage={pickImage}
+                  onCite={focusCitation}
+                  onRegenerate={(userMessageId) => void handleRegenerate(userMessageId)}
+                  onSelectVariant={(userMessageId, variantId) =>
+                    void handleSelectVariant(userMessageId, variantId)
+                  }
+                  headLeft={
+                    <>
+                      {compact ? (
+                        <button
+                          type="button"
+                          className="agent-iconbtn"
+                          onClick={() => setNavOpen(true)}
+                          aria-label="打开会话列表"
+                          title="会话列表"
+                        >
+                          <Menu size={18} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      ) : navCollapsed ? (
+                        <button
+                          type="button"
+                          className="agent-iconbtn"
+                          onClick={() => setNavCollapsed(false)}
+                          aria-label="展开会话栏"
+                          title="展开会话栏"
+                        >
+                          <Menu size={18} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {status === "anon" ? (
+                        <span className="agent-anon">未登录 · 发送时将引导登录</span>
+                      ) : null}
+                    </>
+                  }
+                  headRight={
+                    <button
+                      type="button"
+                      className={`agent-iconbtn${panelVisible ? " is-active" : ""}`}
+                      onClick={togglePanel}
+                      aria-expanded={panelVisible}
+                      aria-label="资源面板"
+                      title="资源面板"
+                    >
+                      <PanelRight size={18} strokeWidth={2} aria-hidden="true" />
+                      {countResources(resources) > 0 ? (
+                        <span key={countResources(resources)} className="agent-iconbtn__badge iris-badge-pop">
+                          {countResources(resources)}
+                        </span>
+                      ) : null}
+                    </button>
+                  }
+                />
+
+                <div className="agent-composer">
+                  <ChatInput
+                    ref={attachWorkspaceInput}
+                    disabled={false}
+                    streaming={isStreaming}
+                    onSend={handleSend}
+                    onStop={abort}
+                  />
+                </div>
+              </div>
+
+              {/* 桌面：资源面板是右侧常驻栏；紧凑档：改抽屉。 */}
+              {!compact && panelVisible ? (
+                <div className="agent-rail">{resourcePanel}</div>
+              ) : null}
             </div>
-          </div>
+          </main>
 
-          {/* 桌面：资源面板是右侧常驻栏；紧凑档：改抽屉。 */}
-          {!compact && panelOpen ? (
-            <div className="agent-rail">{resourcePanel}</div>
+          {/* 紧凑档抽屉：会话导航 */}
+          {compact ? (
+            <Dialog
+              open={navOpen}
+              title="会话"
+              onClose={() => setNavOpen(false)}
+              className="agent-drawer is-left"
+              initialFocus={sessionSearchRef}
+            >
+              {sessionPanel}
+            </Dialog>
           ) : null}
-        </div>
-      </main>
 
-      {/* 紧凑档抽屉：会话导航 */}
-      {compact ? (
-        <Dialog
-          open={navOpen}
-          title="会话"
-          onClose={() => setNavOpen(false)}
-          className="agent-drawer is-left"
-        >
-          {sessionPanel}
-        </Dialog>
-      ) : null}
-
-      {/* 紧凑档资源面板：预览作为子弹窗，共用焦点与 Esc 层级。 */}
-      {compact && panelOpen ? (
-        <Dialog
-          open={panelOpen}
-          title="资源面板"
-          onClose={() => setPanelOpen(false)}
-          className="agent-drawer is-right"
-        >
-          {resourcePanel}
-          {previewDialog}
-        </Dialog>
-      ) : previewDialog}
+          {/* 紧凑档资源面板：始终挂载由 open 控制进出场动画，预览作为子弹窗共用焦点与 Esc 层级。 */}
+          {compact ? (
+            <Dialog
+              open={compactPanelOpen}
+              title="资源面板"
+              onClose={() => setCompactPanelOpen(false)}
+              className="agent-drawer is-right"
+            >
+              {resourcePanel}
+              {compactPanelOpen ? previewDialog : null}
+            </Dialog>
+          ) : null}
+          {(!compact || !compactPanelOpen) ? previewDialog : null}
+        </>
+      )}
     </div>
   )
 }

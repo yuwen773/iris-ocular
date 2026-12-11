@@ -615,6 +615,15 @@
   letter-spacing: 0.1em;
   text-align: left;
   cursor: pointer;
+  transition: color var(--fast);
+}
+
+.admin-doc__chunk-toggle svg {
+  transition: transform var(--fast);
+}
+
+.admin-doc__chunk-toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
 }
 
 .admin-doc__chunk-toggle:hover {
@@ -645,9 +654,21 @@
   color: var(--admin-text-faint);
   font-size: 11px;
   cursor: pointer;
-  transition:
-    color var(--fast),
-    border-color var(--fast);
+  transition: color var(--fast), background var(--fast), border-color var(--fast), transform var(--press);
+}
+
+.admin-doc__chunk-copy:active {
+  transform: scale(0.95);
+}
+
+.admin-doc__chunk-copy[data-copied="true"] {
+  color: var(--risk-normal-ink);
+  border-color: color-mix(in srgb, var(--risk-normal) 40%, transparent);
+  background: color-mix(in srgb, var(--risk-normal) 10%, transparent);
+}
+
+.admin-doc__chunk-copy[data-copied="true"] svg {
+  animation: iris-badge-pop var(--motion-base) var(--ease-spring) both;
 }
 
 .admin-doc__chunk-copy:hover {

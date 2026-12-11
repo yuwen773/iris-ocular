@@ -24,10 +24,14 @@ public final class NotificationType {
     public static final String REVIEW_DONE = "REVIEW_DONE";
     /** 管理员回复了用户反馈（回复或带回复的状态流转）。 */
     public static final String FEEDBACK_REPLIED = "FEEDBACK_REPLIED";
+    public static final String NEWS_EVIDENCE_WITHDRAWN = "NEWS_EVIDENCE_WITHDRAWN";
+    public static final String NEWS_EVIDENCE_CONCERN = "NEWS_EVIDENCE_CONCERN";
+    public static final String NEWS_SOURCE_UNAVAILABLE = "NEWS_SOURCE_UNAVAILABLE";
 
     /** 全部合法类型：查询过滤与写入共用这一份，不靠「能生成文案」间接判断。 */
     private static final Set<String> VALID = Set.of(
-            DIAGNOSIS_READY, DIAGNOSIS_RESTRICTED, REVIEW_DONE, FEEDBACK_REPLIED);
+            DIAGNOSIS_READY, DIAGNOSIS_RESTRICTED, REVIEW_DONE, FEEDBACK_REPLIED,
+            NEWS_EVIDENCE_WITHDRAWN, NEWS_EVIDENCE_CONCERN, NEWS_SOURCE_UNAVAILABLE);
 
     /** 通知的定稿文案（含它指向哪类关联对象）。 */
     public record Copy(String title, String body, String refType) {
@@ -59,6 +63,12 @@ public final class NotificationType {
                     "任务 " + shortRef + " 已完成复核，可以查看结果。", "DIAGNOSIS_TASK");
             case FEEDBACK_REPLIED -> new Copy("反馈有了回复",
                     "你提交的意见反馈收到了管理员回复。", "USER_FEEDBACK");
+            case NEWS_EVIDENCE_WITHDRAWN -> new Copy("资讯因证据失效已下架",
+                    "资讯 " + refId + " 已停止公开，请在工作台查看修订与审核记录。", "NEWS");
+            case NEWS_EVIDENCE_CONCERN -> new Copy("资讯证据需要值班核查",
+                    "请在资讯工作台核查资料修订 " + refId + " 的证据状态。", "NEWS_MATERIAL");
+            case NEWS_SOURCE_UNAVAILABLE -> new Copy("资讯信源采集失败",
+                    "请在资讯工作台核查 " + refId + " 的失败窗口。", "NEWS_SOURCE");
             default -> null;
         };
     }

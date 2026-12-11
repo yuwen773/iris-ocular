@@ -29,7 +29,7 @@ function StateIcon({ state }: { state: AgentStep["state"] }) {
     return <Minus size={13} strokeWidth={2.4} aria-hidden="true" />
   }
   if (state === "running") {
-    return <CircleDashed size={13} strokeWidth={2.2} aria-hidden="true" />
+    return <CircleDashed className="thought__spin" size={13} strokeWidth={2.2} aria-hidden="true" />
   }
   if (state === "paused") {
     return <Pause size={13} strokeWidth={2.4} aria-hidden="true" />
@@ -260,7 +260,7 @@ export function ThoughtLine({ steps, active = false }: { steps: AgentStep[]; act
               </button>
 
               {open && hasDetail ? (
-                <div className="thought__body">
+                <div className="thought__body iris-content-in">
                   <StepDetail step={step} />
                 </div>
               ) : null}

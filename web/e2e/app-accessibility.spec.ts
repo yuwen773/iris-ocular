@@ -97,7 +97,8 @@ test("#183 主要路由可用标题区分，站内导航和历史记录同步更
   await page.goto("/diagnosis")
   await expect(page).toHaveTitle("眼底影像判读 · Iris")
   const nav = page.getByRole("navigation", { name: "主导航" })
-  await nav.getByRole("link", { name: "诊断 Agent" }).click()
+  // 首批改版后顶栏按 DS-00 母版命名：入口叫「Agent」，路由标题不变。
+  await nav.getByRole("link", { name: "Agent", exact: true }).click()
   await expect(page).toHaveTitle("诊断 Agent · Iris")
   await page.goBack()
   await expect(page).toHaveTitle("眼底影像判读 · Iris")

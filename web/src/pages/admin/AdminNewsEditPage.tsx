@@ -39,13 +39,14 @@ import { RiskTag } from "@/components/RiskTag"
 import { FaultNote } from "@/components/fault"
 import { useTheme } from "@/components/theme-provider"
 import {
+  changeNewsStatusBatch,
   getNews,
   listNewsRevisions,
   saveNews,
   uploadNewsCover,
   type AdminNews,
 } from "@/lib/adminApi"
-import { newsContentValid, newsStatusOptionsFor, newsStatusView } from "@/lib/adminDomain"
+import { newsContentValid, newsStatusOptionsForRow, newsStatusView } from "@/lib/adminDomain"
 import { describeError, type ErrorDetail } from "@/lib/api"
 import { formatTimestamp } from "@/lib/domain"
 import { queryKeys } from "@/lib/queryKeys"
@@ -68,13 +69,21 @@ const NewsMarkdownEditor = lazy(() => import("@/components/admin/NewsMarkdownEdi
 /** 表单是唯一真源：加载完成后把 getNews 的结果一次灌进来。
  *  status 缺省表示「后端没给」（老数据）——保存时省略该键，靠 MyBatis-Plus
  *  NOT_NULL 策略保留库中现值，绝不凭空把已发布新闻写成草稿。
- *  note 是审核意见 / 下架原因；后端 NewsVO 只读暴露 offlineReason，编辑时回填。 */
-type Form = { title: string; content: string; coverImage?: string; status?: number; note?: string }
+ *  候选稿发布单独填写本次审核意见。其他编辑仍可回填已有下架原因。 */
+type Form = {
+  title: string
+  content: string
+  coverImage?: string
+  status?: number
+  note?: string
+  publishNote?: string
+}
 
 /** 新建默认草稿：后端在 status 缺席时也落草稿，显式给出让下拉能显示当前值。 */
 const EMPTY_FORM: Form = { title: "", content: "", status: 0 }
 
 const MAX_COVER_BYTES = UPLOAD_LIMIT_BYTES
+const NEWS_STATUS_PUBLISHED = 1
 const COVER_ACCEPT = "image/jpeg,image/png"
 const SUMMARY_HINT = "正文至少 30 个字符（后端以正文前 30 个字符生成摘要）"
 const LEAVE_CONFIRM = "有未保存的修改，确定离开编辑页吗？未保存的内容会丢失。"
@@ -120,7 +129,7 @@ function visibleLength(content: string): number {
  *
  * 保存有两条硬规矩：一是 newsContentValid 的 30 字守卫（后端按剥标签后的可见
  * 文本判定，短文返回业务错误码）；二是成功留在本页用页内成功条。
- * 状态下拉按后端合法迁移表收窄（newsStatusOptionsFor），并透传 note 作为
+ * 状态下拉按后端合法迁移表收窄（newsStatusOptionsForRow），并透传 note 作为
  * 审核意见 / 下架原因。清除封面把 coverImage 置 undefined，保存时以空串显式上送
  * （后端 NOT_NULL 策略会丢 null，空串才会真正写入库），保存后生效。
  */
@@ -228,6 +237,7 @@ function NewsEditor(props: {
       note: initial.offlineReason ?? undefined,
     }
   })
+  const [reviewedRevisionNo] = useState(initial?.currentRevisionNo)
   /** 旧文章的原始 HTML；正文未改时原样提交，避免有损往返。 */
   const [legacyHtml] = useState<string | null>(() => {
     const raw = initial?.content ?? ""
@@ -363,6 +373,8 @@ function NewsEditor(props: {
   // 保存状态只在这一处读数（工具行）。色点只是提示，颜色不是唯一信息载体：
   // 真正的状态是那行字。
   const saveStateKind = saving ? "saving" : dirty ? "dirty" : success ? "saved" : "idle"
+  const publishingCandidate = newsId !== null && initial?.curationCandidateId != null
+    && form.status === NEWS_STATUS_PUBLISHED && initial.status !== NEWS_STATUS_PUBLISHED
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -371,8 +383,25 @@ function NewsEditor(props: {
     setActionError(null)
     setSuccess(null)
 
-    if (!newsContentValid(form.content)) {
+    const note = (publishingCandidate ? form.publishNote : form.note)?.trim()
+    if (publishingCandidate && !note) {
+      setFormFault(validationFault("请输入本次发布的审核意见。"))
+      return
+    }
+    if (!publishingCandidate && !newsContentValid(form.content)) {
       setFormFault(validationFault(SUMMARY_HINT))
+      return
+    }
+
+    // 正文未改时原样保留已提交的 HTML。
+    const content = legacyHtml && !contentDirty ? legacyHtml : renderNewsHtml(form.content)
+    const submittedContent = initial?.content ?? ""
+    if (publishingCandidate && (
+      form.title !== (initial.title ?? "")
+      || (form.content !== submittedContent && content !== submittedContent)
+      || (form.coverImage ?? "") !== (initial.coverImage ?? "")
+    )) {
+      setFormFault(validationFault("稿件有未保存的改动，请先保存并重新提交审核。"))
       return
     }
 
@@ -380,24 +409,27 @@ function NewsEditor(props: {
     // 快照：保存期间用户还能继续输入，响应回来时不能把这些新修改也标成已保存。
     const submittedRevision = revisionRef.current
     try {
-      // 旧版 HTML 且正文没改：原样提交，不做有损往返。
-      // 否则用资讯渲染器存 HTML——与预览、公开页同一条管线。
-      const content = legacyHtml && !contentDirty ? legacyHtml : renderNewsHtml(form.content)
-      // status 只在后端给过时才上送：键缺席 → DTO 的 status 为 null →
-      // MyBatis-Plus NOT_NULL 策略跳过 UPDATE SET，库中现值保持。老数据（NewsVO
-      // 没有 status）因此不会被一次编辑静默降成草稿；新数据则能真正改发布状态。
-      const savedId = await saveNews({
-        ...(newsId ? { id: newsId } : {}),
-        title: form.title,
-        content,
-        ...(form.status === undefined ? {} : { status: form.status }),
-        ...(form.note?.trim() ? { note: form.note.trim() } : {}),
-        // 无条件上送 coverImage：后端 MyBatis-Plus 默认 FieldStrategy.NOT_NULL，
-        // null 字段不进 UPDATE SET。清封面时若用 `...(coverImage ? {…} : {})` 丢键，
-        // DTO 反序列化成 null → 旧封面被保留，前端却提示「已清除」，静默 no-op。
-        // 用空串（非 null）显式写库，才能把「清除」与「不改」区分开。
-        coverImage: form.coverImage ?? "",
-      })
+      let savedId: string
+      if (publishingCandidate) {
+        // 状态入口只发布已送审的版本，保留其正文和证据摘要。
+        const reviewedRevisions = reviewedRevisionNo == null ? undefined : { [newsId]: reviewedRevisionNo }
+        const result = await changeNewsStatusBatch([newsId], NEWS_STATUS_PUBLISHED, note, reviewedRevisions)
+        if (result.succeeded !== 1) {
+          setActionError({ code: null, text: result.message ?? "发布未完成，请核对稿件状态后重试。" })
+          return
+        }
+        savedId = newsId
+      } else {
+        savedId = await saveNews({
+          ...(newsId ? { id: newsId } : {}),
+          title: form.title,
+          content,
+          // status 缺席时保留老数据的状态。封面清除以空串显式写入。
+          ...(form.status === undefined ? {} : { status: form.status }),
+          ...(note ? { note } : {}),
+          coverImage: form.coverImage ?? "",
+        })
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.admin.newsAll }),
         queryClient.invalidateQueries({ queryKey: queryKeys.admin.statsAll }),
@@ -740,6 +772,7 @@ function NewsEditor(props: {
                       event.target.value === ""
                         ? undefined
                         : Number(event.target.value),
+                    publishNote: undefined,
                   })
                 }
                 aria-label="发布状态"
@@ -748,7 +781,9 @@ function NewsEditor(props: {
                 {form.status === undefined ? (
                   <option value="">未知（保存时保持原值）</option>
                 ) : null}
-                {newsStatusOptionsFor(form.status).map((option) => (
+                {/* 绑定精选候选的草稿不能直接发布（后端要求先经待审核并写审核意见），
+                    下拉里不提供这条注定被拒的路。 */}
+                {newsStatusOptionsForRow(isNew ? form.status : initial?.status, initial?.curationCandidateId).map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -756,15 +791,20 @@ function NewsEditor(props: {
               </select>
             </label>
             <label className="admin-newsedit__field">
-              <span className="admin-newsedit__label">审核意见 / 下架原因 · NOTE</span>
+              <span className="admin-newsedit__label">
+                {publishingCandidate ? "本次审核意见（必填）" : "审核意见 / 下架原因 · NOTE"}
+              </span>
               <input
                 className="admin-newsedit__input"
                 type="text"
-                value={form.note ?? ""}
+                value={(publishingCandidate ? form.publishNote : form.note) ?? ""}
                 maxLength={200}
-                onChange={(event) => patch({ note: event.target.value })}
+                onChange={(event) => patch(publishingCandidate
+                  ? { publishNote: event.target.value }
+                  : { note: event.target.value })}
                 placeholder="状态变更时写入审核留痕"
-                aria-label="审核意见或下架原因"
+                aria-label={publishingCandidate ? "本次审核意见（必填）" : "审核意见或下架原因"}
+                aria-required={publishingCandidate || undefined}
               />
             </label>
           </section>

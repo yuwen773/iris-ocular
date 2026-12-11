@@ -11,6 +11,8 @@ Iris 的 Java 后端与 FastAPI 后端独立演进。共享目录的改动按 [�
 - 并行施工或回收资源时读 [工作树约定](docs/agent-worktree-conventions.md) 和 [Docker 测试资源约定](docs/docker-test-resources.md)。
 - 协作工作台按 [发布手册](docs/collaboration-release-runbook.md) 审核启用。工程验收与临床启用分别授权。
 
+- 资讯日批、队列积压与暂停恢复见 [资讯首发验收](docs/product/news/launch-acceptance.md)。
+
 ## Build & Verify
 
 后端以 `pom.xml` 为准。数据库、迁移、权限和 Spring 装配用 `scripts/verify-pg.sh`，完整后端验证加 `--full`。迁移前的 MySQL 验证只用于历史对照。

@@ -47,7 +47,7 @@ class NewsEditExistenceTest {
         ReflectionTestUtils.setField(controller, "userService", userService);
 
         // 库中无记录 → lifecycle 返回 null
-        when(lifecycle.applyEdit(any(News.class), any(), any())).thenReturn(null);
+        when(lifecycle.applyEdit(any(News.class), any(), any(), any())).thenReturn(null);
 
         NewsUpdateDTO dto = new NewsUpdateDTO();
         dto.setId(999L); // 伪造的、库中不存在的 id
@@ -58,7 +58,7 @@ class NewsEditExistenceTest {
         assertEquals(ErrorCode.OPERATION_ERROR.getCode(), ex.getCode());
 
         // 核心契约：编辑只走 lifecycle，绝不回落到会 insert 的 saveOrUpdate
-        verify(lifecycle).applyEdit(any(News.class), any(), any());
+        verify(lifecycle).applyEdit(any(News.class), any(), any(), any());
         verify(newsService, never()).saveOrUpdate(any(News.class));
     }
 
@@ -72,7 +72,7 @@ class NewsEditExistenceTest {
         @SuppressWarnings("unchecked")
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(valueOps);
-        when(lifecycle.applyEdit(any(News.class), any(), any())).thenReturn(123L);
+        when(lifecycle.applyEdit(any(News.class), any(), any(), any())).thenReturn(123L);
 
         NewsController controller = new NewsController();
         ReflectionTestUtils.setField(controller, "newsService", newsService);
@@ -85,7 +85,7 @@ class NewsEditExistenceTest {
 
         BaseResponse<Long> response = controller.updateNews(dto, null);
         assertEquals(Long.valueOf(123L), response.getData());
-        verify(lifecycle).applyEdit(any(News.class), any(), any());
+        verify(lifecycle).applyEdit(any(News.class), any(), any(), any());
         verify(newsService, never()).saveOrUpdate(any(News.class));
     }
 }

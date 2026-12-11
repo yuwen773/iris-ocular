@@ -1,7 +1,6 @@
 import { useCallback, useState, type CSSProperties, type ReactElement } from "react"
 import { useSearchParams } from "react-router-dom"
 
-import { ProductHeader } from "@/components/shell/ProductHeader"
 import { useTheme } from "@/components/theme-provider"
 import {
   HERO_VISUALS,
@@ -121,7 +120,6 @@ export function DesignHeroComparePage(): ReactElement {
 
   return (
     <div className={(theme === "dark" ? "is-night " : "is-field ") + "night is-brand-page"}>
-      <ProductHeader scene="brand" />
 
       {/* 对照工具栏：属于评审工具，不属于首屏外壳——三个方案看到的都是同一块。 */}
       {bare ? null : (

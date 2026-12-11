@@ -86,14 +86,15 @@ it("shows authorized frozen Vision fields and submits their exact version and di
     </MemoryRouter>
   )
   fireEvent.click(screen.getByText("刷新我的复核任务"))
-  fireEvent.click(await screen.findByText("复核任务 1"))
-  await screen.findByText("冻结材料")
+  fireEvent.click(await screen.findByRole("button", { name: /复核任务 1/ }))
+  await screen.findByText("冻结结论")
   fireEvent.click(screen.getByText("已冻结的交接与具体异议"))
   expect(screen.getByText("冻结影像摘要")).toBeTruthy()
   expect(screen.getByText("冻结质量限制")).toBeTruthy()
   expect(screen.getByText(/重新核对影像质量/)).toBeTruthy()
   expect(screen.queryByText("隐藏推理不得出现")).toBeNull()
   expect(screen.getByText(/冻结具体异议/)).toBeTruthy()
+  fireEvent.click(screen.getByText("冻结材料审核 · 独立路径"))
   fireEvent.change(screen.getByRole("textbox", { name: "复核意见" }), {
     target: { value: "已核对冻结限制" },
   })

@@ -3,7 +3,6 @@ import "@/styles/roundtable.css"
 import { useEffect, useState } from "react"
 import { ArrowLeft, ArrowUpRight, Plus, ShieldCheck } from "lucide-react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 import { CollaborationTaskForm } from "@/components/agent/collaboration/CollaborationTaskForm"
 import { CollaborationWorkspace } from "@/components/agent/collaboration/CollaborationWorkspace"
 import { CollaborationRoles } from "@/components/agent/collaboration/CollaborationRoles"
@@ -168,7 +167,6 @@ export function CollaborationPage() {
   const identityKey = `${status}:${identity ?? "anonymous"}:${user?.userRole ?? ""}`
   return (
     <div className="is-field is-brand-page collaboration-page">
-      <ProductHeader scene="intelligence" />
       <main id="main-content" tabIndex={-1} className="collab-page-main">
         {status === "loading" ? (
           <p className="collab-gate" role="status">

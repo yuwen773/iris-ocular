@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -9,7 +15,10 @@ import { ProfilePage } from "./ProfilePage"
 
 const sessionState = vi.hoisted(() => ({
   status: "authed" as "authed" | "anon" | "loading",
-  user: { id: "u1", userAccount: "u1" } as { id?: string; userAccount?: string } | null,
+  user: { id: "u1", userAccount: "u1" } as {
+    id?: string
+    userAccount?: string
+  } | null,
   scope: "u1",
 }))
 
@@ -69,7 +78,11 @@ function stubMatchMedia() {
 }
 
 function record(partial: Partial<DiagnosisManage>): DiagnosisManage {
-  return { id: "1", createTime: "2026-11-13 10:00:00", ...partial } as DiagnosisManage
+  return {
+    id: "1",
+    createTime: "2026-11-13 10:00:00",
+    ...partial,
+  } as DiagnosisManage
 }
 
 function renderProfile() {
@@ -83,11 +96,48 @@ function renderProfile() {
           <ProfilePage />
         </MemoryRouter>
       </ThemeProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
 }
 
 describe("ProfilePage 最近判读", () => {
+  it("主题控件保留可访问选中态并允许切换", async () => {
+    stubMatchMedia()
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [],
+      total: 0,
+    } as never)
+    const { container } = renderProfile()
+    await screen.findByText("还没有判读记录。")
+    const theme = screen.getByRole("radiogroup", { name: "界面主题" })
+    expect(theme.querySelectorAll('[role="radio"]')).toHaveLength(3)
+    expect(screen.getByRole("radio", { name: "跟随系统" }).getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(screen.getByRole("radio", { name: "深色" }))
+    expect(screen.getByRole("radio", { name: "深色" }).getAttribute("aria-checked")).toBe("true")
+    await waitFor(() => {
+      expect(document.documentElement.classList.contains("dark")).toBe(true)
+    })
+    expect(container.querySelector(".profile-theme .lg-tab-icon")).not.toBeNull()
+    expect(screen.getByRole("combobox", { name: "界面语言" })).toBeTruthy()
+  })
+
+  it("分区导航保留独立选中类名", async () => {
+    stubMatchMedia()
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [],
+      total: 0,
+    } as never)
+    const { container } = renderProfile()
+    await screen.findByText("还没有判读记录。")
+    const links = [...container.querySelectorAll(".profile-nav__link")]
+    fireEvent.click(links[1] as HTMLAnchorElement)
+    await waitFor(() => {
+      expect(links[1]?.className).toBe("profile-nav__link is-current")
+    })
+    expect(container.querySelectorAll(".profile-nav__link")).toHaveLength(4)
+    expect(container.querySelector(".profile-nav__linkis-current")).toBeNull()
+  })
+
   it("乱序记录按时间倒序展示，AI 拒识行不出概率读数", async () => {
     stubMatchMedia()
     vi.mocked(listMyDiagnoses).mockResolvedValue({
@@ -100,7 +150,14 @@ describe("ProfilePage 最近判读", () => {
           severity: "moderate",
           createTime: "2026-11-13 09:00:00",
         }),
-        record({ id: "b", aiRejected: true, result: null, confidence: null, severity: null, createTime: "2026-11-13 10:30:00" }),
+        record({
+          id: "b",
+          aiRejected: true,
+          result: null,
+          confidence: null,
+          severity: null,
+          createTime: "2026-11-13 10:30:00",
+        }),
         record({
           id: "c",
           result: "白内障",
@@ -117,8 +174,12 @@ describe("ProfilePage 最近判读", () => {
     expect(names).toHaveLength(2)
     // 拒识行的名字在；整个最近判读卡里只有两条概率读数（拒识行没有）
     expect(screen.getByText("AI 拒识")).toBeTruthy()
-    const recentCard = screen.getByText("AI 拒识").closest(".profile__card--recent")!
-    expect(recentCard.querySelectorAll(".profile__recent-conf .num")).toHaveLength(2)
+    const recentCard = screen
+      .getByText("AI 拒识")
+      .closest(".profile__card--recent")!
+    expect(
+      recentCard.querySelectorAll(".profile__recent-conf .num")
+    ).toHaveLength(2)
     // 已校准的行才叫「校准后概率」；未标定不出现「置信度」这个词
     expect(screen.getByText("88.5%")).toBeTruthy()
     expect(screen.getAllByText("校准后概率").length).toBeGreaterThan(0)
@@ -159,7 +220,10 @@ describe("ProfilePage 最近判读", () => {
 
   it("真的没有记录时才显示空态", async () => {
     stubMatchMedia()
-    vi.mocked(listMyDiagnoses).mockResolvedValue({ records: [], total: 0 } as never)
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [],
+      total: 0,
+    } as never)
     renderProfile()
     await screen.findByText("还没有判读记录。")
     expect(screen.queryByText(/没读出来/)).toBeNull()
@@ -173,7 +237,7 @@ describe("ProfilePage 判读统计口径", () => {
     vi.mocked(listMyDiagnoses).mockResolvedValue({
       records: [
         ...Array.from({ length: 8 }, (_, index) =>
-          record({ id: `m${index}`, severity: "mild" }),
+          record({ id: `m${index}`, severity: "mild" })
         ),
         record({ id: "s1", severity: "severe" }),
         record({ id: "s2", severity: "severe" }),
@@ -187,7 +251,8 @@ describe("ProfilePage 判读统计口径", () => {
     await screen.findByText(/服务端聚合暂不可用/)
 
     await waitFor(() => {
-      const line = container.querySelector(".profile__identity-stats")?.textContent ?? ""
+      const line =
+        container.querySelector(".profile__identity-stats")?.textContent ?? ""
       expect(line).toContain("37")
       expect(line).toContain("2")
     })
@@ -209,7 +274,8 @@ describe("ProfilePage 判读统计口径", () => {
     const { container } = renderProfile()
 
     await waitFor(() => {
-      const line = container.querySelector(".profile__identity-stats")?.textContent ?? ""
+      const line =
+        container.querySelector(".profile__identity-stats")?.textContent ?? ""
       expect(line).toContain("128")
       expect(line).toContain("9")
     })
@@ -224,7 +290,8 @@ describe("ProfilePage 判读统计口径", () => {
 
     await screen.findByText(/判读记录这会儿没读出来/)
     // 读不到就说读不到：不显示 0，也不永远停在「读取中」。
-    const line = container.querySelector(".profile__identity-stats")?.textContent ?? ""
+    const line =
+      container.querySelector(".profile__identity-stats")?.textContent ?? ""
     expect(line).toContain("暂不可用")
     expect(line).not.toContain("0")
   })

@@ -50,7 +50,8 @@ public class NewsWireCodec {
     private static final Set<String> FAIL_KEYS = Set.of("generation", "leaseToken", "code", "retryable");
     private static final Set<String> MATERIAL_KEYS = Set.of(
             "source", "sourceRecordId", "url", "title", "language", "publishedOn",
-            "updatedOn", "pmid", "doi", "abstract", "abstractLicense", "trial"
+            "updatedOn", "pmid", "doi", "abstract", "abstractLicense", "trial", "sourceIntegrity",
+            "retractionTargetPmids"
     );
     private static final Set<String> TRIAL_KEYS = Set.of("studyType", "overallStatus", "phases", "conditions");
 
@@ -258,6 +259,22 @@ public class NewsWireCodec {
         }
 
         NewsWireModels.TrialDetails trial = optionalTrial(obj.get("trial"));
+        String integrity = optionalString(obj, "sourceIntegrity", 1, 16);
+        if (integrity != null && (!Set.of("pubmed", "europe-pmc").contains(source)
+                || !Set.of("RETRACTED", "CONCERN", "NOTICE").contains(integrity)
+                || !("pubmed".equals(source) ? "pubmed.ncbi.nlm.nih.gov" : "europepmc.org")
+                        .equalsIgnoreCase(URI.create(url).getHost()))) {
+            throw NewsControlException.invalidRequest();
+        }
+        List<String> retractionTargets = optionalTextArray(
+                obj, "retractionTargetPmids", NewsWireModels.MAX_WINDOW_RECORDS, 1, 16);
+        if (retractionTargets != null && (!"NOTICE".equals(integrity) || pmid == null
+                || ("europe-pmc".equals(source) && !sourceRecordId.equals("MED:" + pmid))
+                || retractionTargets.isEmpty() || retractionTargets.contains(pmid)
+                || retractionTargets.stream().anyMatch(target -> !PMID_PATTERN.matcher(target).matches())
+                || Set.copyOf(retractionTargets).size() != retractionTargets.size())) {
+            throw NewsControlException.invalidRequest();
+        }
 
         return new NewsWireModels.Material(
                 source,
@@ -271,7 +288,9 @@ public class NewsWireCodec {
                 doi,
                 abstractText,
                 abstractLicense,
-                trial
+                trial,
+                integrity,
+                retractionTargets == null ? null : retractionTargets.stream().sorted().toList()
         );
     }
 

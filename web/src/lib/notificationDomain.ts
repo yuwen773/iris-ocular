@@ -18,6 +18,9 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeOption[] = [
   { value: "DIAGNOSIS_RESTRICTED", label: "判读未能完成", hint: "质量或分布校验未通过" },
   { value: "REVIEW_DONE", label: "复核完成", hint: "医生已给出复核结论" },
   { value: "FEEDBACK_REPLIED", label: "反馈回复", hint: "你提交的意见反馈收到回复" },
+  { value: "NEWS_EVIDENCE_WITHDRAWN", label: "资讯已下架", hint: "已公开稿件绑定的证据失效" },
+  { value: "NEWS_EVIDENCE_CONCERN", label: "证据待核查", hint: "资讯信源发出关注信号" },
+  { value: "NEWS_SOURCE_UNAVAILABLE", label: "信源采集失败", hint: "值班人需要核查采集窗口" },
 ]
 
 const TYPE_LABELS = new Map(NOTIFICATION_TYPES.map((option) => [option.value, option.label]))
@@ -40,6 +43,10 @@ export function notificationTargetPath(refType: string | null | undefined): stri
       return "/records"
     case "USER_FEEDBACK":
       return "/feedback"
+    case "NEWS":
+    case "NEWS_MATERIAL":
+    case "NEWS_SOURCE":
+      return "/admin/news-workbench"
     default:
       return null
   }

@@ -102,6 +102,35 @@
   color: var(--fg-3);
 }
 
+.markdown-body pre.code-block .code-header .copy-btn {
+  padding: 2px 8px;
+  border: 1px solid var(--hr);
+  border-radius: var(--radius-chip-xs);
+  background: transparent;
+  color: var(--fg-2);
+  font-family: var(--font-brand);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color var(--fast), border-color var(--fast), background var(--fast), transform var(--press);
+}
+
+.markdown-body pre.code-block .code-header .copy-btn:hover {
+  color: var(--fg);
+  border-color: var(--hr-strong);
+  background: var(--surface-2);
+}
+
+.markdown-body pre.code-block .code-header .copy-btn:active {
+  transform: scale(0.95);
+}
+
+.markdown-body pre.code-block .code-header .copy-btn[data-copied="true"] {
+  color: var(--risk-normal-ink);
+  border-color: color-mix(in srgb, var(--risk-normal) 45%, var(--hr));
+  background: color-mix(in srgb, var(--risk-normal) 10%, transparent);
+  animation: iris-badge-pop var(--motion-base) var(--ease-spring) both;
+}
+
 .markdown-body pre.code-block code {
   display: block;
   padding: 10px;

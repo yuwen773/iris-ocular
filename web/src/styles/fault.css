@@ -43,12 +43,17 @@
    拖拽要改 transform，不能跟入场动画抢同一个属性。 */
 .fault-toast {
   position: relative;
+  display: grid;
+  grid-template-rows: 1fr;
   pointer-events: auto;
-  animation: fault-toast-in 260ms var(--ease);
+  animation: fault-toast-in var(--motion-base) var(--ease);
+  transition: grid-template-rows var(--exit), margin var(--exit);
 }
 
 .fault-toast__card {
   position: relative;
+  overflow: hidden;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -57,6 +62,10 @@
   border: 1px solid color-mix(in srgb, var(--fault-tone) 20%, var(--hr));
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
+  transition: border-color var(--fast);
+}
+
+.fault-toast__card[data-dragging="true"] {
   will-change: transform;
 }
 
@@ -143,12 +152,16 @@
   font-weight: 600;
   color: var(--fg);
   cursor: pointer;
-  transition: color var(--fast), border-color var(--fast), background var(--fast);
+  transition: color var(--fast), border-color var(--fast), background var(--fast), transform var(--press);
 }
 
 .fault-toast__action:hover {
   background: var(--surface-2);
   border-color: var(--fault-tone);
+}
+
+.fault-toast__action:active {
+  transform: scale(0.97);
 }
 
 .fault-toast__close {
@@ -167,7 +180,7 @@
   line-height: 1;
   color: var(--fg-2);
   cursor: pointer;
-  transition: color var(--fast), background var(--fast);
+  transition: color var(--fast), background var(--fast), transform var(--press);
 }
 
 .fault-toast__close:hover {
@@ -175,14 +188,21 @@
   color: var(--fg);
 }
 
+.fault-toast__close:active {
+  transform: scale(0.92);
+}
+
 .fault-toast[data-phase="out"] {
-  animation: fault-toast-out 180ms var(--ease) forwards;
+  grid-template-rows: 0fr;
+  margin-top: -10px;
+  pointer-events: none;
+  animation: fault-toast-out var(--motion-fast) var(--ease-exit) forwards;
 }
 
 @keyframes fault-toast-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translate3d(14px, 0, 0) scale(0.97);
   }
   to {
     opacity: 1;
@@ -193,7 +213,7 @@
 @keyframes fault-toast-out {
   to {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translate3d(0, -6px, 0) scale(0.97);
   }
 }
 
@@ -207,6 +227,7 @@
   border: 1px solid color-mix(in srgb, var(--fault-tone) 20%, var(--hr));
   border-radius: var(--radius-md);
   background: var(--surface-2);
+  animation: iris-content-in var(--motion-base) var(--ease) both;
 }
 
 .fault-note__tag {
@@ -558,13 +579,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fault-toast,
-  .fault-toast[data-phase="out"] {
+  .fault-toast[data-phase="out"],
+  .fault-note {
     animation: none;
   }
 
   /* 拖拽后的回弹与滑出也一并停掉（行内 transition 用 !important 才压得住）。 */
   .fault-toast__card {
     transition: none !important;
+  }
+
+  .fault-toast__action:active,
+  .fault-toast__close:active {
+    transform: none;
   }
 }
 

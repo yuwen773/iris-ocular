@@ -4,11 +4,11 @@
    公开路由共用同一个顶栏组件，共享同一套 Iris 悬浮玻璃导航身份：
 
      所有场景    光学虹膜标 + Manrope 字标 + Frosted Glass 胶囊导航 +
-                 钴蓝实心当前态 + 钴蓝主 CTA + 同一套控件形态
+                 钴蓝实心当前态 + 同一套控件形态
 
    scene 只剩一个用途：标记当前语境（U2，DESIGN.md §2.1.2）。
    **所有场景同一构图**：同高（--nav-h）、同一块 Frosted Glass 胶囊、
-   同一套控件与主 CTA——判读 / Agent 的顶栏与新闻 / 落地页完全一致，
+   同一套控件——判读 / Agent 的顶栏与新闻 / 落地页完全一致，
    不再有呼吸间距差、高度差或 CTA 出现与否的差异（U2 复检）。
    Agent 的视口高度用 --nav-h 算，顶栏钉在同一个数上，整页不会多滚动条。
 
@@ -22,36 +22,56 @@
   top: 0;
   z-index: 60;
   color: var(--shell-ink, var(--fg));
-  background: var(--shell-surface, var(--field));
+  /* 栏本身透明：玻璃只画在 dock 上，页内容从栏的留白里穿过去。 */
+  background: transparent;
   transition:
     background var(--base),
     border-color var(--base);
 }
 
-/* 顶部一条页面底色的幕：内容从它下面滚过时字标仍然清楚。
-   幕分两半——顶栏自身高度内是实色（保证底部任何时刻都不透字），
-   下沿再挂一段渐隐，所以过渡是软的、不是一条硬边。 */
-.product-head::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 28px;
-  background: linear-gradient(to bottom, var(--shell-surface, var(--field)), transparent);
-  pointer-events: none;
-}
-
+/* 一整块玻璃 dock：品牌、导航、操作同处一块表面（2026-12-08 A+）。
+   栏内不再分区上玻璃——旧版只有导航胶囊是玻璃，品牌与操作浮在页面上，
+   观感就是「普通网站 + 几个玻璃按钮」。 */
 .product-head__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  max-width: var(--maxw);
+  /* 玻璃用 CSS 的圆角与宽度；组件自带的 rounded-[28px] 与回退色在 @layer 里，
+     这里的未分层声明优先级更高，确保无 WebGL / 减弱透明时走 Iris 品牌玻璃令牌。 */
+  width: min(var(--maxw), 100%);
   margin: 0 auto;
-  padding: 0 clamp(16px, 3.2vw, 48px);
+  padding: 0 10px 0 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brand-glass-frosted-edge);
+  background: var(--brand-glass-frosted);
+  color: var(--shell-ink, var(--brand-text));
   /* 内容高度 = --nav-h 减掉顶栏自己的上下 8px 呼吸。 */
   min-height: calc(var(--nav-h) - 16px);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .product-head__inner {
+    background: var(--brand-glass-fallback);
+  }
+}
+
+.product-head__inner[data-glass-scrolling] {
+  background: var(--brand-glass-fallback);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.product-head__inner[data-glass-scrolling] > canvas {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .product-head__inner {
+    background: var(--brand-glass-fallback);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 .product-head__brand {
@@ -74,41 +94,46 @@
      高度仍钉在 --nav-h（= 上下 8px + 内容 64px），Agent 的视口高度
      用它算，多出几像素就会让整页多一条滚动条。 */
   min-height: var(--nav-h);
-  padding: 8px 0;
+  padding: 8px clamp(12px, 3vw, 40px);
 }
 
 .product-head .wordmark__en {
   color: var(--brand-muted);
 }
 
-/* ── 导航胶囊：所有场景同一块 Frosted Glass ───────────────────── */
+/* ── 导航行：不再自带玻璃，落在外层 dock 上 ───────────────────── */
 
 .product-head__nav {
+  position: relative;
   justify-self: center;
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px;
-  border: 1px solid var(--brand-line);
-  border-radius: var(--radius-pill);
-  background: var(--brand-glass);
-  box-shadow: var(--brand-shadow);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
 }
 
-/* 不支持 backdrop-filter 的环境：玻璃退到静态替代——提高底色不透明度、
-   保留描边与投影，不能塌成一块灰（DESIGN.md §2.1.1）。 */
-@supports not (backdrop-filter: blur(1px)) {
-  .product-head__nav {
-    background: var(--brand-glass-fallback);
-  }
+/* 共享高亮胶囊：跨路由平滑滑移（只动 transform + width，合成层无重排）。 */
+.product-head__pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-primary);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.product-head__pill[data-animate="true"] {
+  transition:
+    transform var(--motion-base) var(--ease),
+    width var(--motion-base) var(--ease);
 }
 
 /* ── 导航项 ───────────────────────────────────────────────────── */
 
 .product-head__link {
   position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -116,7 +141,9 @@
   height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  color: var(--shell-muted);
+  /* 整条栏是玻璃，滚动时导航会压在影像 / 插图上面。未选中项比通用 muted
+     再深一档，保证最差背景下仍有 4.5:1 以上（见首批验收的对比度复验）。 */
+  color: color-mix(in srgb, var(--shell-ink) 32%, var(--shell-muted));
   font-family: var(--font-brand);
   font-size: 13.5px;
   font-weight: 600;
@@ -124,14 +151,19 @@
   text-decoration: none;
   white-space: nowrap;
   transition:
-    color 140ms ease,
-    background 140ms ease;
+    color var(--fast),
+    background var(--fast),
+    transform var(--press);
+}
+
+.product-head__link:active {
+  transform: scale(0.97);
 }
 
 .product-head__icon {
   flex: none;
   opacity: 0.75;
-  transition: opacity 140ms ease;
+  transition: opacity var(--fast);
 }
 
 .product-head__link:hover .product-head__icon,
@@ -144,15 +176,29 @@
   background: color-mix(in srgb, var(--shell-ink) 7%, transparent);
 }
 
-/* 当前路由是独立高亮胶囊：钴蓝实心，所有用户端场景一致（U2）。 */
+/* 当前路由是独立高亮胶囊：钴蓝实心，所有用户端场景一致（U2）。
+   滑动胶囊就位后由下层 .product-head__pill 承载实底，未测量前仍由链接自身兜底。 */
 .product-head__link[aria-current="page"] {
   border-radius: var(--radius-pill);
   background: var(--brand-primary);
   color: var(--brand-primary-fg);
 }
 
+.product-head__nav[data-pill-ready="true"] .product-head__link[aria-current="page"] {
+  background: transparent;
+}
+
+/* 主题切换半满环：深浅色间 180° 平滑旋位。 */
+.product-head__toggle-icon {
+  transform: rotate(0deg);
+  transition: transform var(--spring);
+}
+
+.product-head__toggle-icon[data-dark="true"] {
+  transform: rotate(180deg);
+}
+
 .product-head__link:focus-visible,
-.product-head__cta:focus-visible,
 .product-head__brand:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 4px;
@@ -164,27 +210,13 @@
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-.product-head .theme-toggle,
 .product-head .acct__trigger,
 .product-head .burger {
   min-width: 44px;
   min-height: 44px;
-}
-
-.product-head .theme-toggle {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-circle);
-  border-color: var(--shell-line);
-  color: var(--shell-muted);
-}
-
-.product-head .theme-toggle:hover {
-  border-color: var(--brand-primary);
-  color: var(--shell-ink);
 }
 
 .product-head .acct__trigger {
@@ -197,6 +229,10 @@
 
 .product-head .acct__trigger:hover {
   border-color: var(--brand-primary);
+}
+
+.product-head .acct__trigger:active {
+  transform: scale(0.97);
 }
 
 /* 「登录」不是一个实心墨色按钮：右侧只能有一个主 CTA。
@@ -228,38 +264,6 @@
   border-color: var(--brand-primary);
 }
 
-/* ── 主 CTA：钴蓝药丸，所有用户端场景一致 ─────────────────────── */
-
-.product-head__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 18px;
-  border-radius: var(--radius-pill);
-  background: var(--brand-primary);
-  color: var(--brand-primary-fg);
-  font-family: var(--font-brand);
-  font-size: 13.5px;
-  font-weight: 700;
-  text-decoration: none;
-  box-shadow: 0 10px 22px rgba(36, 87, 201, 0.22);
-  transition:
-    transform 140ms ease,
-    box-shadow 140ms ease,
-    background 140ms ease;
-}
-
-.product-head__cta:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 26px rgba(36, 87, 201, 0.28);
-}
-
-.product-head__cta-go {
-  font-size: 13px;
-  opacity: 0.9;
-}
-
 /* ── 断点 ─────────────────────────────────────────────────────── */
 
 /* 窄屏不把胶囊压扁塞进去：导航收进共享 MobileNav 抽屉。
@@ -269,10 +273,10 @@
   .product-head__inner {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px;
+    padding: 0 8px 0 14px;
   }
 
   .product-head__nav,
-  .product-head__cta,
   .product-head__actions .acct {
     display: none;
   }
@@ -290,7 +294,7 @@
   }
 
   .product-head:has(.product-head__link[href="/agent/collaboration"])
-    :is(.product-head__nav, .product-head__cta, .product-head__actions .acct) {
+    :is(.product-head__nav, .product-head__actions .acct) {
     display: none;
   }
 
@@ -302,5 +306,17 @@
 @media (max-width: 480px) {
   .product-head .wordmark__en {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-head__pill[data-animate="true"],
+  .product-head__toggle-icon {
+    transition: none;
+  }
+
+  .product-head__link:active,
+  .product-head .acct__trigger:active {
+    transform: none;
   }
 }

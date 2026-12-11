@@ -47,11 +47,16 @@
 8. **纸面原语 `--paper-*` 不参与主题翻转**：判读记录在任何主题下都是同一张白纸。
 9. **装饰必须服从信息**：不用粒子、扫描线、光环、圆形渐变、居中大标题。
    动效分两类——**氛围动效**（材质自身在动，不要求绑定业务事件，**只限 Brand**，
-   同一时刻只允许一个 GPU 主视觉）与**状态动效**（表示系统在做什么，**必须**绑定
+   渲染开销按下方规则逐场景实测）与**状态动效**（表示系统在做什么，**必须**绑定
    真实后端事件/请求状态）。状态动效**四个场景都允许**：Clinical 与 Auth 的上传、
    提交、保存、加载、错误反馈同样是真实状态，只是表现更克制；
-   **任何场景都禁止假进度、虚构执行状态与无意义的伪加载**。两类都：离屏即停、
-   `prefers-reduced-motion` **实时订阅**当场停、可手动暂停。见根 `DESIGN.md` → Components → Named Rules。
+   **任何场景都禁止假进度、虚构执行状态与无意义的伪加载**。
+   **GPU 数量、离屏停帧、动效偏好的实时订阅、手动暂停这四项按场景实测评估**
+   （2026-12-08 首批改版，不再全站一刀切）：每个场景写清自己用了几条渲染循环、
+   帧在什么条件下停、偏好变化怎么生效、能不能手动停。两条底线不变：
+   **降级后控件仍可操作**（WebGL 不可用 / 上下文丢失 / 减少动效时不能留下点不动的
+   控件或空白画布），**状态动效继续绑定真实请求或事件**。
+   见根 `DESIGN.md` → Components → Named Rules（The Measured Motion Budget Rule）。
 10. **不虚构业务能力**：界面上的每个数字都能追到后端端点与口径；
     **设计稿里有 ≠ 产品里有**。
 11. **术语**：界面用「判读」，不是「诊断」；只有「诊断 Agent」保留为产品名。
@@ -68,6 +73,10 @@
 14. **品牌首屏**：外层画布全幅，玻璃外壳在 1240px 版心内，光带裁在壳里（根 `DESIGN.md` → Layout）。
 15. **公开路由共用一个产品外壳**（R2.5，根 `DESIGN.md` → Components → Navigation）：`/`、`/news`、
     `/diagnosis`、`/agent`、`/profile`、`/records` 用同一个顶栏组件与导航数据。
+   **首批改版（2026-12-08）**：桌面按 DS-00 母版排列——品牌在左、跨产品目的地居中、
+   右侧只有「主题切换 / 通知 / 账号」。**顶栏不再放主 CTA**（「开始判读」在首页首屏与
+   判读页任务条上）；「记录」与通知只在登录后出现，多智能体协作仍受
+   `VITE_COLLABORATION_ENABLED` 控制；手机保留侧边抽屉，账户菜单与浮层沿用现有行为。
     **U2 收紧（Visual Completion）**：scene 只允许改背景透明度与空间密度，
     **不允许**通过 `scene="clinical"` / `scene="intelligence"` 换回旧版纸面胶囊、
     橙色底线、实体仪器风格；所有用户端主页面的导航视觉必须连续。
@@ -98,12 +107,41 @@
     生成出来的组件必须按本文件的令牌与语义色改写后才算完成，
     不允许直接进代码库就算数。
 
+19. **首批统一控件走 Glisse**（2026-12-08 首批 UI 改版）：**按钮、分段控件、工具条**
+    用 `glisse@1.0.2`（MIT，许可登记在 `src/components/brand/THIRD-PARTY-NOTICES.md`）。
+    - 颜色与材质一律走 Iris 令牌：映射写在 `src/styles/glisse.css`（`--lg-*` → `--brand-*`），
+      **上游默认色值不进产品**；该文件零字面色。
+    - 主题真源仍是 `<html class="dark">`；`data-theme` 是同步给 Glisse 的同一份结果
+      （`theme-provider.tsx` 与 `index.html` 防闪烁脚本同帧写两个属性）。
+    - 本批控件统一 44px 触控底线（Glisse 的 lg 档是 40px，已在 `glisse.css` 抬高）。
+    - **不用它做导航**：`TabBar` / `Toolbar` 的链接是原生 `<a href>`，会整页刷新；
+      跨产品目的地继续用 react-router 的 `NavLink`。
+    - 折射玻璃需要 WebGL2，不可用或 `webglcontextlost` 时回退 CSS 玻璃，控件仍可操作；
+      本批不把玻璃压在影像上，判读原图不受影响。
+
+20. **顶栏 dock 是整块玻璃，不是「透明栏 + 玻璃胶囊」**（2026-12-08，A+）：
+    公开路由顶栏用 `src/components/liquid-glass/glass-card.tsx` 的 `GlassCard` 包住
+    品牌、导航、右侧控件，参数在 `ProductHeader.tsx` 的 `DOCK_OPTICS_BASE`
+    （`bendMode: "bezel"` + 1.6 折射 + 0.9 rim shine）。带顶栏的路由由 App 外壳常驻挂载，
+    页面切换只更换内容与右侧菜单状态。
+    - 这套玻璃基于 `bilalgursen/liquid-glass`（MIT），本仓维护降级、监听器清理和 React 生命周期适配。
+      源码纳入本仓 TypeScript 与 ESLint 检查，许可登记在
+      `src/components/brand/THIRD-PARTY-NOTICES.md`。
+    - 它与 Glisse 是两套引擎，各自负责一段：dock 用 GlassCard，按钮 / 分段 / 工具条用 Glisse。
+      **不要**把两者混在同一个元素上。
+    - 引擎绘制时解析 `--dock-*` 令牌，主题切换由 `<html class="dark">` 驱动。
+    - dock 在页面连续滚动时暂停 WebGL 和背景模糊，滚动停稳后按当前位置恢复折射。
+      空闲时停帧，减弱动效或减弱透明时使用静态外观。
+    - **tint 由可读性定，不由「越透越好看」定**：浅色 0.8、深色 0.75，配合未选中项
+      加深一档的 `color-mix`，保证导航压在眼底影像这类明暗反差极大的背景上仍有
+      ≥5:1（实测 5.16–7.3 / 7.9–10.1）。再往下调就会跌破 4.5。
+
 ## 上下文令牌
 
 组件只消费 `--fg / --fg-2 / --fg-3 / --bg / --hr / --hr-strong` 这组别名，
 它们由 `.is-field / .is-sheet / .is-dark / .is-night` 定义。
 **不要**在组件里直接读 `--ink / --line`（那会绕过主题与纸面翻转）。
-品牌视觉容器另加 `.iris2` 语境类——它**只是容器**，只用在首页首屏（`LandingHero` /
+品牌视觉容器另加 `.iris2` 语境类——它**只是容器**，只用在首页首屏（`.home-hero` /
 `HeroCompareStage`）；认证页用 `AuthShell` 的 `.auth-auth`，不是 `.iris2`。
 `--brand-*` 是**跨场景的令牌**（Agent 运行态、品牌强调都可取用），
 两者不是一回事，别把 `.iris2` 当成"用品牌色的开关"。
@@ -131,12 +169,27 @@
   语境与密度，不再切换旧仪器皮肤（`data-scene` 已无回退样式）；
 - ~~认证页仍是橙色 LaserFlow + 暗房叙事~~：**已修 2026-11-13（U6）**，AuthShell
   改为蓝青光学 CSS 背景，LaserFlow 死组件已删除；
+- **首页首屏不再挂 GPU 主视觉**（2026-12-08 首批改版；2026-12-09 恢复长页）：
+  `/` 的顺序是「中文首屏 → 三张任务卡 → 01 输入 → 02 模型读的结构 → 03 怎么用 →
+  04 判读记录 → 05 Agent → 研究与动态 → 信任条 → 判读边界 → 06 开始判读」。
+  长页章节沿用改版前的叙事顺序，控件换成 Glisse、颜色全走 `--brand-*`，
+  章节骨架是 `.home-chapter`（编号 + 标题 + 注脚 + 发丝线），不各造一套头部。
+  首屏三联画面是 CSS + 现有示例素材，
+  **没有 WebGL**。首屏右侧的三维纵深由一层 `perspective` + 整组 `rotateY` + 逐卡
+  `translateZ` 完成（`.home-stage` / `.home-triptych`），底下的光学弧带是旋转到水平面的
+  椭圆 `conic-gradient` 光带 + 外沿高光（`.home-stage__arc`）；两者都是 CSS，**不吃 GPU**。
+  卡片边缘被真正折射、平台上的焦散需要 WebGL，本轮**不做**——首屏不再挂第二个渲染器。
+  窄屏（<1080px）退回平铺网格，弧带隐藏。因此 `LandingHero` / `ScrollExpand` / `TargetCursor` / `AgentComposer` /
+  `AgentScreenDeck` 在生产路由上**已无引用**（`HeroCompareStage` 仍只在开发期
+  `/design/hero-compare` 用）。删除它们需要单独授权，本轮只登记；
 - 认证页背景（**2026-11-21 修订**，PR #137）：允许引入**一个** GPU 渲染器（当前为
   React Bits · Threads，裸 WebGL2，许可见 `web/src/components/brand/THIRD-PARTY-NOTICES.md`）。
   条件是**四条同时成立**：全页只有一个、画布 `aria-hidden` 纯装饰、WebGL2 不可用 /
   着色器编译失败 / `webglcontextlost` 时退回纯 CSS 光学资产、离屏或标签页隐藏停帧且
-  `prefers-reduced-motion` 期间**不续帧也不唤醒**（指针滑过也不行）。其余页面仍不允许
-  新增 GPU 渲染器；同一页不得出现第二个 GPU 背景循环（根 `DESIGN.md` → Don't）；
+  `prefers-reduced-motion` 期间**不续帧也不唤醒**（指针滑过也不行）。
+  **2026-12-08 起**，「全页只有一个」「其余页面不允许新增」这类**数量**规定改为
+  **按场景实测评估**（根 `DESIGN.md` → The Measured Motion Budget Rule）；
+  上面这四条降级条件保留为**该场景自己的实测结论**，新场景要自己测、自己写。
 - ~~**两套顶栏并存**（`BrandHeader` / `SiteHeader`）~~：R2.5-01 已收敛为单一
   `ProductHeader` + `scene` 变体；任何新页面都不要再写第三套；
 - ~~`--brand-*` 令牌、`.iris2` 容器类与 `--radius-xl/2xl` 只在 PR #52 里~~：

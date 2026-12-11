@@ -217,7 +217,7 @@ test.describe("Iris System States R2 · 资讯内容区", () => {
     await page.goto("/news")
     await expect(page.locator(".news-empty")).toBeVisible()
     await page.locator("#news-search").fill("不存在的标题")
-    await page.locator('button:has-text("检索")').click()
+    await page.getByRole("button", { name: "检索", exact: true }).click()
     await expect(page.locator(".iris-section-state")).toBeVisible()
   })
 

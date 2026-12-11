@@ -36,7 +36,6 @@ import { FaultPanel } from "@/components/FaultPanel"
 import { RiskTag } from "@/components/RiskTag"
 import { SectionHead } from "@/components/SectionHead"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 import { useFormSubmit } from "@/components/system/useFormSubmit"
 
@@ -210,7 +209,6 @@ export function FeedbackPage() {
   if (status === "anon") {
     return (
       <div className="is-field is-brand-page">
-        <ProductHeader scene="clinical" />
         <main id="main-content" tabIndex={-1} className="wrap feedback">
           <SectionHead code="06" kicker="意见反馈" en="FEEDBACK · YOUR VOICE" />
           <div className="feedback__empty">
@@ -232,7 +230,6 @@ export function FeedbackPage() {
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="clinical" />
 
       <main id="main-content" tabIndex={-1} className="wrap feedback">
         <SectionHead code="06" kicker="意见反馈" en="FEEDBACK · YOUR VOICE" />

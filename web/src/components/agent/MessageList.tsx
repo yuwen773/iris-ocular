@@ -18,6 +18,7 @@ import {
 } from "@/lib/agentResources"
 import { projectConversation } from "@/lib/conversationProjection"
 import { computeUnread } from "@/lib/agentScroll"
+import { scrollBehavior } from "@/lib/motion"
 import { UserMessage } from "./messages/UserMessage"
 import { AssistantMessage } from "./messages/AssistantMessage"
 import { ThoughtLine } from "./ThoughtLine"
@@ -78,6 +79,7 @@ export function MessageList({
   waiting,
   title,
   onSend,
+  onPrefill,
   onPreviewImage,
   onPickImage,
   onCite,
@@ -98,6 +100,7 @@ export function MessageList({
   /** 当前会话的真实标题（空会话不显示）。 */
   title?: string
   onSend: (text: string) => void
+  onPrefill?: (prefill: string) => void
   onPreviewImage?: (url: string) => void
   /** 欢迎屏「上传眼底图像」：预填引导句并打开输入区的选图对话框。 */
   onPickImage: (prefill: string) => void
@@ -183,7 +186,11 @@ export function MessageList({
     if (!el) return
     atBottomRef.current = true
     setUnread(0)
-    el.scrollTop = el.scrollHeight
+    if (typeof el.scrollTo === "function") {
+      el.scrollTo({ top: el.scrollHeight, behavior: scrollBehavior() })
+    } else {
+      el.scrollTop = el.scrollHeight
+    }
   }
 
   const empty = messages.length === 0 && !loading
@@ -233,7 +240,7 @@ export function MessageList({
               </button>
             </div>
           ) : null}
-          {empty ? <WelcomeScreen onSend={onSend} onPickImage={onPickImage} /> : null}
+          {empty ? <WelcomeScreen onSend={onSend} onPrefill={onPrefill} onPickImage={onPickImage} /> : null}
 
           {thread.map((item, index) => {
             const row =

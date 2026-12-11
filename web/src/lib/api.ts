@@ -477,10 +477,19 @@ export type DiagnosisManage = ProbabilityEvidence & {
   requiresReview?: boolean
 }
 
-export function listMyDiagnoses(
-  q: { current?: number; pageSize?: number; result?: string } = {},
-  signal?: AbortSignal,
-) {
+export type MyDiagnosisQuery = {
+  current?: number
+  pageSize?: number
+  result?: string
+  requiresReview?: boolean
+  aiRejected?: boolean
+  startDate?: string
+  endDate?: string
+  sortField?: "id" | "result" | "confidence" | "severity" | "createTime"
+  sortOrder?: "ASC" | "DESC"
+}
+
+export function listMyDiagnoses(q: MyDiagnosisQuery = {}, signal?: AbortSignal) {
   return request<RawPage<DiagnosisManage>>(
     "/diagnosis/list/page/my",
     {

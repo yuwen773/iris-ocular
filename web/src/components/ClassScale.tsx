@@ -49,8 +49,8 @@ export function ClassScale({
             <span
               className="scale__fill"
               style={{
-                width: inView ? `${Math.max(row.probability * 100, 0.6)}%` : 0,
-                transitionDelay: `${index * 55}ms`,
+                transform: `scaleX(${inView ? Math.max(row.probability, 0.006) : 0})`,
+                transitionDelay: `${index * 45}ms`,
               }}
             />
           </span>

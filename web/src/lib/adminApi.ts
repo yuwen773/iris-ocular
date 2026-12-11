@@ -134,8 +134,13 @@ export function deleteNewsBatch(ids: string[]): Promise<BatchResult> {
   return request<BatchResult>("/news/delete/batch", { method: "POST", body: JSON.stringify({ ids }) })
 }
 /** 批量改发布状态：逐条按状态迁移表校验，非法迁移的那条不执行。 */
-export function changeNewsStatusBatch(ids: string[], status: number, note?: string): Promise<BatchResult> {
-  return request<BatchResult>("/news/status/batch", { method: "POST", body: JSON.stringify({ ids, status, note }) })
+export function changeNewsStatusBatch(
+  ids: string[], status: number, note?: string, reviewedRevisions?: Record<string, number>,
+): Promise<BatchResult> {
+  return request<BatchResult>("/news/status/batch", {
+    method: "POST",
+    body: JSON.stringify({ ids, status, note, reviewedRevisions }),
+  })
 }
 export function getNews(id: string): Promise<AdminNews> {
   return request<AdminNews>(`/news/get/${id}`, { method: "GET" })

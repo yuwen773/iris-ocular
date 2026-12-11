@@ -28,6 +28,8 @@ Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.
 Token = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,256}$")]
 Text = Annotated[str, StringConstraints(min_length=1, max_length=2048)]
 DateText = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$")]
+PMID_PATTERN = r"^[1-9][0-9]{0,15}$"
+Pmid = Annotated[str, StringConstraints(pattern=PMID_PATTERN)]
 PositiveInteger = Annotated[int, Field(gt=0, le=9_007_199_254_740_991)]
 BatchSequence = Annotated[int, Field(ge=1, le=MAX_WINDOW_BATCHES)]
 RecordCount = Annotated[int, Field(ge=0, le=MAX_WINDOW_RECORDS)]
@@ -105,11 +107,30 @@ class Material(WireModel):
     language: Annotated[str, StringConstraints(min_length=1, max_length=80)] | None = None
     published_on: DateText | None = None
     updated_on: date | None = None
-    pmid: Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,15}$")] | None = None
+    pmid: Pmid | None = None
     doi: Annotated[str, StringConstraints(min_length=1, max_length=512)] | None = None
     abstract: Annotated[str, StringConstraints(min_length=1, max_length=12_000)] | None = None
     abstract_license: Literal["CC0", "CC-BY"] | None = None
+    source_integrity: Literal["RETRACTED", "CONCERN", "NOTICE"] | None = None
+    retraction_target_pmids: (
+        Annotated[
+            list[Pmid],
+            Field(
+                min_length=1, max_length=MAX_WINDOW_RECORDS, json_schema_extra={"uniqueItems": True}
+            ),
+        ]
+        | None
+    ) = None
     trial: TrialDetails | None = None
+
+    @field_validator("retraction_target_pmids")
+    @classmethod
+    def check_retraction_targets(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        if len(set(values)) != len(values):
+            raise ValueError("Retraction target PMIDs must be unique")
+        return sorted(values)
 
     @field_validator("title", "language", "doi", "abstract")
     @classmethod
@@ -137,6 +158,18 @@ class Material(WireModel):
     def check_abstract_license(self) -> Self:
         if (self.abstract is None) != (self.abstract_license is None):
             raise ValueError("Abstract and license must be present together")
+        if self.source_integrity is not None and self.source not in {
+            Source.PUBMED,
+            Source.EUROPE_PMC,
+        }:
+            raise ValueError("Source does not provide literature integrity signals")
+        if self.retraction_target_pmids is not None and (
+            self.source_integrity != "NOTICE"
+            or self.pmid is None
+            or self.pmid in self.retraction_target_pmids
+            or (self.source == Source.EUROPE_PMC and self.source_record_id != f"MED:{self.pmid}")
+        ):
+            raise ValueError("Retraction targets require a distinct MED notice PMID")
         return self
 
     def content_digest(self) -> str:

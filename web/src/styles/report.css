@@ -1,0 +1,1557 @@
+/* P08 · 完整医学报告（DS-00 母版结构） */
+
+.report-page {
+  --rp-cover-accent: var(--brand-primary);
+  --rp-panel: color-mix(in srgb, var(--brand-surface) 82%, transparent);
+  --rp-panel-strong: color-mix(in srgb, var(--brand-surface) 94%, transparent);
+  --rp-line: color-mix(in srgb, var(--brand-primary) 12%, var(--brand-line));
+  --rp-soft: color-mix(in srgb, var(--brand-primary) 6%, transparent);
+  --rp-shadow:
+    0 24px 64px color-mix(in srgb, var(--brand-primary) 9%, transparent),
+    inset 0 1px 0 var(--brand-hairline);
+  padding-bottom: clamp(48px, 7vh, 76px);
+}
+
+.report-page__main {
+  max-width: 1420px;
+}
+
+.report-cover {
+  --rp-cover-accent: var(--report-print-accent);
+  display: none;
+}
+
+.report-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: clamp(22px, 4vh, 42px) 0 22px;
+}
+
+.report-hero__identity {
+  min-width: 0;
+}
+
+.report-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: var(--brand-muted);
+  font-size: 13px;
+  text-decoration: none;
+  transition:
+    color var(--fast),
+    transform var(--press);
+}
+
+.report-back:hover {
+  color: var(--brand-primary);
+}
+
+.report-back:active {
+  transform: translateX(-2px);
+}
+
+.report-back:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 4px;
+  border-radius: var(--radius-chip);
+}
+
+.report-hero__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.report-hero__title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(36px, 4.2vw, 58px);
+  font-weight: 620;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+  color: var(--brand-text);
+}
+
+.report-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 18%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-primary) 8%, transparent);
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.report-hero__sub {
+  max-width: 56em;
+  margin: 14px 0 0;
+  color: var(--brand-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.report-hero__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.report-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--rp-line);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-surface) 72%, transparent);
+  color: var(--brand-text);
+  font-size: 13px;
+  font-weight: 520;
+  text-decoration: none;
+  transition:
+    background var(--fast),
+    border-color var(--fast),
+    transform var(--press);
+}
+
+.report-action-link:hover {
+  border-color: color-mix(in srgb, var(--brand-primary) 28%, var(--rp-line));
+  background: color-mix(in srgb, var(--brand-primary) 8%, var(--brand-surface));
+}
+
+.report-action-link:active {
+  transform: scale(0.98);
+}
+
+.report-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr 0.8fr 1.1fr;
+  gap: 0;
+  padding: 18px 22px;
+  border: 1px solid var(--brand-glass-layered-edge);
+  border-radius: var(--radius-panel);
+  background:
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--brand-surface) 92%, var(--brand-primary)),
+      var(--rp-panel-strong)
+    );
+  box-shadow: var(--rp-shadow);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+.report-strip__item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 2px 18px;
+  border-left: 1px solid var(--brand-line);
+  color: var(--brand-primary);
+}
+
+.report-strip__item:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.report-strip__item > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  color: var(--brand-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.report-strip__item strong {
+  overflow: hidden;
+  color: var(--brand-text);
+  font-size: 13px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.92fr) minmax(350px, 1.24fr) minmax(330px, 1.12fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.report-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  grid-template-areas:
+    "review provenance"
+    "advice provenance";
+  gap: 18px;
+  align-items: stretch;
+  margin-top: 18px;
+}
+
+/* 复核 + 建议在左列上下叠放，来源与授权横跨右列，三块高度自然对齐。 */
+.report-panel--review {
+  grid-area: review;
+}
+
+.report-panel--advice {
+  grid-area: advice;
+}
+
+.report-panel--provenance {
+  grid-area: provenance;
+}
+
+/* 没有来源信息时退回两栏并排，避免右侧留一块空列。 */
+.report-lower:not(:has(.report-panel--provenance)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "review advice";
+}
+
+.report-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 20px;
+  border: 1px solid var(--brand-glass-layered-edge);
+  border-radius: var(--radius-panel);
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--brand-surface) 96%, var(--brand-primary)),
+      var(--rp-panel)
+    );
+  box-shadow: var(--rp-shadow);
+  backdrop-filter: blur(20px) saturate(1.18);
+}
+
+.report-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--brand-primary) 26%, transparent),
+    transparent
+  );
+  pointer-events: none;
+}
+
+.report-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 16px;
+}
+
+.report-panel__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 16%, var(--brand-line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand-primary) 7%, var(--brand-surface));
+  color: var(--brand-primary);
+}
+
+.report-panel__head h2 {
+  margin: 1px 0 0;
+  color: var(--brand-text);
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.018em;
+}
+
+.report-panel__eyebrow {
+  margin: 0;
+  color: var(--brand-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.report-panel__aside {
+  margin-left: auto;
+  color: var(--brand-muted);
+  font-size: 11px;
+}
+
+.report-image {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1.18;
+  border: 1px solid color-mix(in srgb, var(--brand-text) 18%, transparent);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 48% 44%, color-mix(in srgb, var(--brand-primary) 14%, transparent), transparent 62%),
+    var(--night-bg);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--brand-hairline) 18%, transparent),
+    0 18px 36px color-mix(in srgb, var(--brand-text) 12%, transparent);
+}
+
+.report-image__open {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.report-image__open img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform var(--base);
+}
+
+.report-image__open:hover img {
+  transform: scale(1.025);
+}
+
+.report-image__open:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: -2px;
+}
+
+.report-image__zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--brand-hairline) 34%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--night-bg) 58%, transparent);
+  color: var(--on-dark);
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--fast),
+    transform var(--fast);
+}
+
+.report-image__open:hover .report-image__zoom,
+.report-image__open:focus-visible .report-image__zoom {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.report-image__missing {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  color: var(--on-dark-2);
+  text-align: center;
+}
+
+.report-image__missing p {
+  margin: 0;
+  color: var(--on-dark);
+  font-size: 15px;
+  font-weight: 560;
+}
+
+.report-image__missing span {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.report-image__caption {
+  margin: 11px 0 0;
+  color: var(--brand-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.report-image__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  margin: 13px 0 0;
+  border: 1px solid var(--brand-line);
+  border-radius: 12px;
+  background: var(--brand-line);
+}
+
+.report-image__meta > div {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--brand-surface) 82%, transparent);
+}
+
+.report-image__meta dt {
+  color: var(--brand-muted);
+  font-size: 9.5px;
+}
+
+.report-image__meta dd {
+  margin: 0;
+  color: var(--brand-text);
+  font-size: 12px;
+  font-weight: 580;
+}
+
+.report-image__hint {
+  margin: 10px 0 0;
+  color: var(--brand-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* 宽屏下影像与诊断两栏跟随右栏等高：
+   影像元信息与诊断事实贴底，避免卡片内出现大片空白。 */
+@media (min-width: 901px) {
+  .report-panel--image,
+  .report-panel--verdict {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .report-panel--image .report-image {
+    /* 跟随右栏等高：影像放大填满剩余高度，而不是把空白留在卡片里。 */
+    flex: 1 1 auto;
+    min-height: 300px;
+    aspect-ratio: auto;
+  }
+
+  .report-image__caption {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+
+  .report-image__meta {
+    margin-top: 10px;
+  }
+
+}
+
+.report-verdict {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.report-verdict__code {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 18%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--brand-primary) 7%, transparent);
+  color: var(--brand-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.report-verdict__label {
+  margin: 0 0 3px;
+  color: var(--brand-muted);
+  font-size: 10px;
+}
+
+.report-verdict__name {
+  margin: 0;
+  color: var(--brand-text);
+  font-size: clamp(22px, 2.2vw, 31px);
+  font-weight: 640;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+}
+
+.report-verdict__score {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  color: var(--brand-muted);
+  font-size: 10px;
+}
+
+.report-verdict__score strong {
+  color: var(--brand-primary);
+  font-size: 23px;
+  font-weight: 580;
+  letter-spacing: -0.03em;
+}
+
+.report-verdict__track {
+  height: 8px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-primary) 10%, var(--brand-surface));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--brand-text) 8%, transparent);
+}
+
+.report-verdict__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--brand-primary) 78%, var(--brand-cyan)),
+    var(--brand-primary)
+  );
+  transform-origin: left;
+  animation: report-grow var(--motion-slow) var(--ease) both;
+}
+
+.report-verdict__track[data-risk="critical"] > span {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--risk-critical) 64%, var(--brand-primary)),
+    var(--risk-critical)
+  );
+}
+
+.report-copy {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--brand-line);
+}
+
+.report-copy__label {
+  margin: 0 0 7px;
+  color: var(--brand-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.report-copy p:last-child {
+  margin: 0;
+  color: var(--brand-text);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.report-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--brand-line);
+  border-radius: 15px;
+  background: var(--brand-line);
+}
+
+.report-facts > div {
+  display: grid;
+  gap: 5px;
+  padding: 11px 12px;
+  background: color-mix(in srgb, var(--brand-surface) 80%, transparent);
+}
+
+.report-facts span {
+  color: var(--brand-muted);
+  font-size: 10px;
+}
+
+.report-facts strong {
+  color: var(--brand-text);
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.report-rejected {
+  display: flex;
+  gap: 13px;
+  padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--risk-critical) 22%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--risk-critical) 7%, transparent);
+}
+
+.report-rejected__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--risk-critical) 12%, transparent);
+  color: var(--risk-critical);
+}
+
+.report-rejected__title {
+  margin: 0 0 5px;
+  color: var(--risk-critical);
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.report-rejected__body {
+  margin: 0;
+  color: var(--brand-text);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.report-note {
+  margin: 12px 0 0;
+  color: var(--brand-muted);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.report-panel--classes .scale {
+  gap: 8px;
+}
+
+.report-panel--classes .scale__row {
+  min-height: 22px;
+}
+
+.report-panel--classes .scale__name {
+  font-size: 11.5px;
+}
+
+.report-panel--classes .scale__pct {
+  font-size: 11px;
+}
+
+.report-review__verdict {
+  margin: 0 0 10px;
+  color: var(--brand-text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.report-review__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: var(--brand-muted);
+  font-size: 11px;
+}
+
+.report-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--brand-text);
+  font-size: 12px;
+  line-height: 1.68;
+}
+
+.report-list--numbered {
+  padding-left: 22px;
+}
+
+.report-list li[data-urgent="true"] {
+  color: var(--risk-critical);
+}
+
+.report-list__flag {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  border-radius: 6px;
+  background: var(--risk-critical);
+  color: var(--brand-primary-fg);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.report-provenance {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.report-provenance > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--brand-line);
+}
+
+.report-provenance > div:first-child {
+  border-top: 0;
+}
+
+.report-provenance dt {
+  color: var(--brand-muted);
+  font-size: 10px;
+}
+
+.report-provenance dd {
+  margin: 0;
+  color: var(--brand-text);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.report-tech {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--brand-line);
+  border-radius: 18px;
+  background: var(--brand-line);
+}
+
+.report-tech > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--brand-surface) 78%, transparent);
+}
+
+.report-tech span {
+  color: var(--brand-muted);
+  font-size: 9px;
+}
+
+.report-tech strong {
+  overflow: hidden;
+  color: var(--brand-text);
+  font-size: 11px;
+  font-weight: 520;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-disclaimer {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-top: 18px;
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--brand-line));
+  border-radius: 16px;
+  background:
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--brand-primary) 9%, var(--brand-surface)),
+      color-mix(in srgb, var(--brand-primary) 4%, var(--brand-surface))
+    );
+  color: var(--brand-primary);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--brand-primary) 62%, transparent);
+}
+
+.report-disclaimer__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
+  color: var(--brand-primary);
+}
+
+.report-disclaimer__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.report-disclaimer__label {
+  font-size: 12px;
+  font-weight: 640;
+  letter-spacing: 0.14em;
+}
+
+.report-disclaimer p {
+  margin: 0;
+  color: color-mix(in srgb, var(--brand-text) 84%, var(--brand-muted));
+  font-size: 12.5px;
+  line-height: 1.72;
+}
+
+.report-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 520px;
+  margin: clamp(70px, 14vh, 140px) auto;
+  padding: 36px;
+  border: 1px solid var(--brand-glass-layered-edge);
+  border-radius: var(--radius-panel);
+  background: var(--rp-panel);
+  box-shadow: var(--rp-shadow);
+  text-align: center;
+}
+
+.report-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--rp-soft);
+  color: var(--brand-primary);
+}
+
+.report-empty__title {
+  margin: 0;
+  color: var(--brand-text);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.report-empty__body {
+  margin: 0 0 8px;
+  color: var(--brand-muted);
+  font-size: 13px;
+}
+
+.report-skeleton {
+  display: grid;
+  gap: 18px;
+  padding-top: clamp(36px, 8vh, 88px);
+}
+
+.report-skeleton__label {
+  color: var(--brand-muted);
+  font-size: 12px;
+}
+
+.report-skeleton__hero,
+.report-skeleton__grid i {
+  display: block;
+  border-radius: var(--radius-panel);
+  background:
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--brand-surface) 70%, transparent) 20%,
+      color-mix(in srgb, var(--brand-primary) 9%, var(--brand-surface)) 40%,
+      color-mix(in srgb, var(--brand-surface) 70%, transparent) 60%
+    );
+  background-size: 220% 100%;
+  animation: report-shimmer 1.5s linear infinite;
+}
+
+.report-skeleton__hero {
+  height: 112px;
+}
+
+.report-skeleton__grid {
+  display: grid;
+  grid-template-columns: 0.92fr 1.24fr 1.12fr;
+  gap: 18px;
+}
+
+.report-skeleton__grid i {
+  height: 430px;
+}
+
+.report-preview {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 85;
+  display: grid;
+  gap: 10px;
+  width: min(92vw, 1040px);
+  max-height: 90vh;
+  padding: 16px;
+  border: 1px solid var(--brand-glass-layered-edge);
+  border-radius: var(--radius-panel);
+  background: var(--brand-surface);
+  box-shadow: var(--shadow-modal);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+  transition:
+    opacity var(--base),
+    transform var(--base);
+}
+
+.report-preview[data-starting-style],
+.report-preview[data-ending-style] {
+  opacity: 0;
+  transform: translate(-50%, calc(-50% + 10px)) scale(0.985);
+}
+
+.report-preview[data-ending-style] {
+  transition:
+    opacity var(--exit),
+    transform var(--exit);
+}
+
+.report-preview__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--brand-line);
+  border-radius: 50%;
+  background: var(--brand-surface);
+  color: var(--brand-muted);
+  cursor: pointer;
+  transition:
+    color var(--fast),
+    background var(--fast),
+    transform var(--press);
+}
+
+.report-preview__close:hover {
+  background: color-mix(in srgb, var(--brand-surface) 82%, var(--brand-primary));
+  color: var(--brand-text);
+}
+
+.report-preview__close:active {
+  transform: scale(0.94);
+}
+
+.report-preview__close:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.report-preview__figure {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-top: 6px;
+}
+
+.report-preview__figure img {
+  width: 100%;
+  max-height: calc(90vh - 86px);
+  object-fit: contain;
+  border-radius: 14px;
+  background: var(--night-bg);
+}
+
+.report-preview__figure figcaption {
+  color: var(--brand-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+@keyframes report-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes report-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+@media (max-width: 1220px) {
+  .report-grid {
+    grid-template-columns: minmax(250px, 0.88fr) minmax(0, 1.35fr);
+  }
+
+  .report-panel--classes {
+    grid-column: 1 / -1;
+  }
+
+  .report-lower {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "review advice"
+      "provenance provenance";
+  }
+
+  .report-panel--provenance {
+    grid-column: 1 / -1;
+  }
+
+  .report-tech {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .report-hero {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .report-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 0;
+  }
+
+  .report-strip__item:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .report-grid,
+  .report-lower {
+    grid-template-columns: 1fr;
+  }
+
+  .report-panel--classes,
+  .report-panel--provenance {
+    grid-column: auto;
+  }
+
+  .report-skeleton__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .report-skeleton__grid i {
+    height: 220px;
+  }
+}
+
+@media (max-width: 560px) {
+  .report-hero__actions {
+    width: 100%;
+  }
+
+  .report-hero__actions > * {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .report-strip {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+
+  .report-strip__item {
+    border-left: 0;
+    border-top: 1px solid var(--brand-line);
+    padding: 10px 0 0;
+  }
+
+  .report-strip__item:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .report-panel {
+    padding: 16px;
+  }
+
+  .report-verdict {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .report-verdict__score {
+    grid-column: 1 / -1;
+    justify-items: start;
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: start;
+    margin-top: 8px;
+  }
+
+  .report-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .report-tech {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .report-preview {
+    width: calc(100vw - 20px);
+    padding: 12px;
+    border-radius: 18px;
+  }
+
+  .report-preview__figure img {
+    max-height: calc(90vh - 96px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-verdict__track > span,
+  .report-skeleton__hero,
+  .report-skeleton__grid i {
+    animation: none;
+  }
+
+  .report-image__open img,
+  .report-image__zoom {
+    transition: none;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm 12mm 17mm;
+  background: white;
+
+  @bottom-left {
+    content: "Iris · FUNDUS READING";
+    color: color-mix(in srgb, black 55%, white);
+    font-family: var(--font-mono);
+    font-size: 7pt;
+    letter-spacing: 0.08em;
+  }
+
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    color: color-mix(in srgb, black 55%, white);
+    font-family: var(--font-mono);
+    font-size: 7pt;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: white !important;
+    color-scheme: light;
+  }
+
+  #root {
+    background: white !important;
+  }
+
+  #root > .route-stage {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  #root > .route-stage > .is-brand-page.report-page {
+    min-height: 0;
+  }
+
+  .no-print,
+  .report-preview,
+  .report-back,
+  .report-hero__actions,
+  .report-image__hint,
+  .report-image__zoom {
+    display: none !important;
+  }
+
+  .is-brand-page.report-page {
+    padding: 0;
+    background: white !important;
+    /* 深色主题打印也回到纸面：内部卡片都消费这些令牌。 */
+    --brand-text: black;
+    --brand-muted: color-mix(in srgb, black 70%, white);
+    --brand-surface: white;
+    --brand-line: color-mix(in srgb, black 18%, white);
+    --brand-hairline: color-mix(in srgb, black 12%, white);
+    --brand-primary: black;
+    --brand-primary-fg: white;
+    --brand-glass-layered-edge: color-mix(in srgb, black 20%, white);
+    --brand-cyan: black;
+    --night-bg: white;
+    --on-dark: black;
+    --on-dark-2: color-mix(in srgb, black 70%, white);
+    --risk-critical: black;
+    --fg: black;
+    --fg-2: color-mix(in srgb, black 78%, white);
+    --fg-3: color-mix(in srgb, black 62%, white);
+    --hr: color-mix(in srgb, black 16%, white);
+    --hr-strong: color-mix(in srgb, black 28%, white);
+    --signal: black;
+    --shadow-modal: none;
+    --rp-panel: white;
+    --rp-panel-strong: white;
+    --rp-line: color-mix(in srgb, black 18%, white);
+    --rp-soft: white;
+    --rp-shadow: none;
+  }
+
+  .report-page__main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .report-cover {
+    --rp-cover-accent: var(--report-print-accent);
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18mm;
+    grid-template-rows: auto auto;
+    gap: 1mm 4mm;
+    min-height: 23mm;
+    margin-bottom: 2mm;
+    padding: 2.5mm 6mm;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--rp-cover-accent) 28%, white);
+    border-radius: 4mm;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    background:
+      radial-gradient(
+        ellipse at 88% 20%,
+        color-mix(in srgb, var(--rp-cover-accent) 12%, transparent),
+        transparent 58%
+      ),
+      linear-gradient(
+        120deg,
+        color-mix(in srgb, var(--rp-cover-accent) 5%, white),
+        white 70%
+      );
+    break-inside: avoid;
+  }
+
+  .report-cover::before {
+    content: "";
+    position: absolute;
+    top: -28mm;
+    right: -12mm;
+    width: 76mm;
+    height: 76mm;
+    border: 0.5mm solid color-mix(in srgb, var(--rp-cover-accent) 13%, transparent);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 5mm color-mix(in srgb, var(--rp-cover-accent) 3%, transparent),
+      0 0 0 10mm color-mix(in srgb, var(--rp-cover-accent) 2%, transparent);
+    pointer-events: none;
+  }
+
+  .report-cover__copy {
+    align-self: center;
+  }
+
+  .report-cover__brand {
+    display: flex;
+    align-items: baseline;
+    gap: 3mm;
+    color: var(--rp-cover-accent);
+  }
+
+  .report-cover__name,
+  .report-cover__brandline {
+    color: var(--rp-cover-accent);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .report-cover__name {
+    font-family: var(--font-sans);
+    font-size: 14pt;
+    font-weight: 680;
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+
+  .report-cover__brandline {
+    font-family: var(--font-mono);
+    font-size: 6.5pt;
+    letter-spacing: 0.18em;
+  }
+
+  .report-cover__title {
+    margin: 1mm 0 0;
+    color: var(--brand-text);
+    font-family: var(--font-sans);
+    font-size: 17pt;
+    font-weight: 620;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+  }
+
+  .report-cover__sub {
+    margin: 1mm 0 0;
+    color: var(--brand-muted);
+    font-size: 8pt;
+    letter-spacing: 0.08em;
+  }
+
+  .report-cover__art {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: 17mm;
+    height: 17mm;
+    color: var(--rp-cover-accent);
+  }
+
+  .report-cover__art svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .report-cover__orbit {
+    stroke: currentColor;
+    stroke-width: 0.6;
+    opacity: 0.28;
+  }
+
+  .report-cover__orbit--wide {
+    stroke-width: 1.2;
+    opacity: 0.52;
+  }
+
+  .report-cover__iris {
+    stroke: currentColor;
+    stroke-width: 0.9;
+    opacity: 0.68;
+  }
+
+  .report-cover__star {
+    fill: currentColor;
+  }
+
+  .report-cover__pupil {
+    fill: white;
+    stroke: currentColor;
+    stroke-width: 0.8;
+  }
+
+  .report-cover__meta {
+    grid-column: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 3mm;
+    min-width: 0;
+    color: var(--brand-muted);
+    font-family: var(--font-mono);
+    font-size: 6.5pt;
+    letter-spacing: 0.1em;
+  }
+
+  .report-cover__meta strong {
+    overflow: hidden;
+    color: var(--brand-text);
+    font-size: 7.5pt;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 首屏压缩成报告抬头，别把整块内容挤到下一页。 */
+  .report-hero {
+    display: flex;
+    padding: 0 0 2mm;
+    break-inside: avoid;
+  }
+
+  .report-hero__title {
+    display: none;
+  }
+
+  .report-hero__sub {
+    margin-top: 0;
+    font-size: 8pt;
+    line-height: 1.5;
+  }
+
+  .report-badge {
+    flex: none;
+    font-size: 8pt;
+  }
+
+  .report-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5mm 0;
+    padding: 2mm 4mm;
+    border-radius: 3mm;
+    background: white;
+    box-shadow: none;
+    backdrop-filter: none;
+    break-inside: avoid;
+  }
+
+  .report-strip__item {
+    padding: 1mm 4mm;
+  }
+
+  .report-strip__item:nth-child(3n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .report-strip__item > span {
+    font-size: 7.5pt;
+  }
+
+  .report-strip__item strong {
+    font-size: 9pt;
+  }
+
+  .report-grid {
+    grid-template-columns: 66mm minmax(0, 1fr);
+    gap: 3mm;
+    margin-top: 2mm;
+    align-items: start;
+  }
+
+  .report-panel {
+    padding: 3.5mm;
+    border-radius: 3mm;
+    background: white;
+    box-shadow: none;
+    backdrop-filter: none;
+    break-inside: avoid;
+  }
+
+  .report-panel__head {
+    margin-bottom: 1.5mm;
+    flex-wrap: wrap;
+    row-gap: 1mm;
+  }
+
+  .report-panel__eyebrow {
+    font-size: 6.5pt;
+  }
+
+  .report-panel__head h2 {
+    font-size: 11pt;
+  }
+
+  .report-copy p:last-child {
+    font-size: 9pt;
+    line-height: 1.65;
+  }
+
+  .report-facts > div {
+    padding: 2mm 3mm;
+  }
+
+  .report-panel--image .report-image img {
+    max-height: 54mm;
+  }
+
+  .report-panel--classes {
+    grid-column: 1 / -1;
+  }
+
+  /* 八类概率在纸上压成紧凑刻度，整段还能留在第一页。 */
+  .report-panel--classes .scale {
+    gap: 0;
+  }
+
+  .report-panel--classes .scale__row {
+    gap: 2px 8px;
+    padding-block: 0;
+  }
+
+  .report-panel--classes .scale__name {
+    font-size: 8pt;
+    line-height: 1.15;
+  }
+
+  .report-panel--classes .scale__track {
+    margin-top: 0;
+  }
+
+  .report-panel__aside {
+    margin-left: auto;
+    font-size: 7.5pt;
+  }
+
+  .report-panel--classes .report-note {
+    margin-top: 2mm;
+  }
+
+  .report-lower {
+    break-before: page;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6mm;
+    margin-top: 0;
+  }
+
+  .report-panel--provenance {
+    grid-area: provenance;
+  }
+
+  .report-panel--classes {
+    grid-column: 1 / -1;
+  }
+
+  .report-lower:has(.report-panel--provenance) {
+    grid-template-areas:
+      "review provenance"
+      "advice provenance";
+  }
+
+  .report-lower:not(:has(.report-panel--provenance)) {
+    grid-template-areas: "review advice";
+  }
+
+  .report-tech {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 6mm;
+    background: var(--brand-line);
+    break-inside: avoid;
+  }
+
+  .report-tech > div {
+    padding: 3mm 4mm;
+    background: white;
+  }
+
+  .report-tech span {
+    font-size: 7pt;
+  }
+
+  .report-tech strong {
+    font-size: 8.5pt;
+  }
+
+  .report-disclaimer {
+    margin-top: 6mm;
+    padding: 4mm 5mm;
+    border: 1.5px solid black;
+    border-radius: 3mm;
+    background: white;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .report-disclaimer__label {
+    font-size: 9pt;
+  }
+
+  .report-disclaimer p {
+    font-size: 9pt;
+    line-height: 1.6;
+  }
+}

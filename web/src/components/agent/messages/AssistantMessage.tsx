@@ -5,9 +5,23 @@ import { useFault } from "@/components/fault"
 import { infoFault } from "@/lib/faults"
 import { useStreamingMarkdown } from "@/lib/useStreamingMarkdown"
 
-async function copyText(text: string, onFail: (message: string) => void) {
+const copyTimers = new WeakMap<Element, number>()
+
+async function copyText(text: string, btn: Element | null, onFail: (message: string) => void) {
   try {
     await navigator.clipboard.writeText(text)
+    if (btn instanceof HTMLElement) {
+      const prev = copyTimers.get(btn)
+      if (prev !== undefined) window.clearTimeout(prev)
+      btn.dataset.copied = "true"
+      btn.textContent = "已复制"
+      const timer = window.setTimeout(() => {
+        delete btn.dataset.copied
+        btn.textContent = "复制"
+        copyTimers.delete(btn)
+      }, 1800)
+      copyTimers.set(btn, timer)
+    }
   } catch {
     // 剪贴板不可用（非安全上下文等）——不静默，给一句提示
     onFail("复制失败，请手动选择文本复制")
@@ -71,7 +85,10 @@ export function AssistantMessage({
       return
     }
     const text = resolveCopyText(e.target)
-    if (text) void copyText(text, (message) => push(infoFault(message)))
+    if (text) {
+      const btn = e.target.closest(".copy-btn")
+      void copyText(text, btn, (message) => push(infoFault(message)))
+    }
   }
 
   return (

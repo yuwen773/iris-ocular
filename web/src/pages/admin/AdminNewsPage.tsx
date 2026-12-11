@@ -36,7 +36,7 @@ import {
   type NewsQuery,
 } from "@/lib/adminApi"
 import {
-  newsStatusOptionsFor,
+  newsStatusOptionsForRow,
   newsStatusView,
   NEWS_STATUS_OPTIONS,
 } from "@/lib/adminDomain"
@@ -61,12 +61,26 @@ function truncateSummary(value?: string): string {
 /** 需要二次确认的下线类迁移目标状态（草稿 / 下架）。 */
 const NEWS_STATUS_DRAFT = 0
 const NEWS_STATUS_OFFLINE = 2
+/** 发布：增量动作，但精选资讯必须当场留下人工审核意见（见 requiresReviewNote）。 */
+const NEWS_STATUS_PUBLISHED = 1
+
+/**
+ * 发布这条资讯是否必须填写审核意见。
+ *
+ * <p>WP-04 的后端门禁对 {@code CURATED_NEEDS_REVIEW} 候选强制要求「经待审核流转且 note 非空」，
+ * 否则发布请求会被逐条拒绝。绑定精选候选的资讯一律按「要写审核意见」处理：
+ * 精选候选无论自动通过还是待复核，发布都该留下人写的复核意见——而 note 对后端只是可选项，
+ * 多写一句不会被拒。列表页的「发布资讯」若照旧直接发请求，这条路径对精选资讯永远是死路。
+ */
+function requiresReviewNote(status: number, candidateId: string | null | undefined): boolean {
+  return status === NEWS_STATUS_PUBLISHED && candidateId != null
+}
 
 /**
  * 状态动作的措辞与图标。
  *
  * 只覆盖后端状态机里真实存在的四个值（0 草稿 / 3 待审核 / 1 已发布 / 2 下架）；
- * 可选的目标状态一律由 newsStatusOptionsFor 给出，这里只管怎么写、画什么。
+ * 可选的目标状态一律由 newsStatusOptionsForRow 给出，这里只管怎么写、画什么。
  */
 const NEWS_STATUS_ACTION: Record<
   number,
@@ -157,7 +171,7 @@ export function AdminNewsPage(): ReactElement {
   // 单行与批量走同一套确认——批量下架的不可逆代价和单行一样。
   const [statusTarget, setStatusTarget] = useState<
     | { kind: "row"; row: AdminNews; status: number }
-    | { kind: "batch"; ids: string[]; status: number }
+    | { kind: "batch"; ids: string[]; status: number; reviewedRevisions?: Record<string, number> }
     | null
   >(null)
   // 下架原因：后端只在 note 非空时写 offlineReason，留空就等于没记原因。
@@ -232,7 +246,7 @@ export function AdminNewsPage(): ReactElement {
   }
 
   /**
-   * 单行状态迁移：合法目标状态由 newsStatusOptionsFor 给出，后端再校验一次。
+   * 单行状态迁移：合法目标状态由 newsStatusOptionsForRow 给出，后端再校验一次。
    */
   async function changeStatus(row: AdminNews, status: number, note?: string) {
     const id = row.id
@@ -241,7 +255,9 @@ export function AdminNewsPage(): ReactElement {
     setActionError(null)
     setActionNote(null)
     try {
-      const result = await changeNewsStatusBatch([id], status, note)
+      const result = status === NEWS_STATUS_PUBLISHED && row.currentRevisionNo != null
+        ? await changeNewsStatusBatch([id], status, note, { [id]: row.currentRevisionNo })
+        : await changeNewsStatusBatch([id], status, note)
       const failed = result.failed ?? 0
       if (failed > 0) {
         // 非法迁移由后端逐条裁决：这里如实回执，不假装成功。
@@ -262,9 +278,12 @@ export function AdminNewsPage(): ReactElement {
    *
    * <p>下线类迁移（下架 / 转为草稿）会把内容从公开站点撤下来，误触的代价
    * 比「发布」「送审」大得多，所以先弹一次确认；发布与送审是增量动作，直接执行。
+   * 例外是精选资讯的发布：后端要求当场留下人工审核意见，没有输入框这条路径永远发不出去，
+   * 所以它也走同一道确认弹层（弹层里带审核意见输入框）。
    */
   function requestStatusChange(row: AdminNews, status: number) {
-    if (status === NEWS_STATUS_DRAFT || status === NEWS_STATUS_OFFLINE) {
+    if (status === NEWS_STATUS_DRAFT || status === NEWS_STATUS_OFFLINE
+        || requiresReviewNote(status, row.curationCandidateId)) {
       setStatusTarget({ kind: "row", row, status })
       setStatusNote("")
       return
@@ -273,15 +292,35 @@ export function AdminNewsPage(): ReactElement {
   }
 
   /**
+   * 批量发布是否需要审核意见：选中的行里只要有一条绑定了精选候选就要；
+   * 不在当前页的行无从判断，同样按「要写」处理（多写一句后端不会拒）。
+   */
+  function batchPublishNeedsNote(): boolean {
+    const pageRows = listQuery.data?.records ?? []
+    return selectedIds.some((id) => {
+      const row = pageRows.find((candidate) => candidate.id === id)
+      return !row || requiresReviewNote(NEWS_STATUS_PUBLISHED, row.curationCandidateId)
+    })
+  }
+
+  /**
    * 批量状态迁移的入口。
    *
    * <p>批量下架与单行下架的不可逆代价一样，所以同样走确认弹层；
-   * 批量发布是增量动作，直接执行。
+   * 批量发布是增量动作，直接执行——除非其中有精选资讯，需要先写审核意见。
    */
   function requestBatchStatus(status: number) {
     if (selectedIds.length === 0) return
-    if (status === NEWS_STATUS_DRAFT || status === NEWS_STATUS_OFFLINE) {
-      setStatusTarget({ kind: "batch", ids: [...selectedIds], status })
+    if (status === NEWS_STATUS_DRAFT || status === NEWS_STATUS_OFFLINE
+        || (status === NEWS_STATUS_PUBLISHED && batchPublishNeedsNote())) {
+      const reviewedRevisions = status === NEWS_STATUS_PUBLISHED
+        ? Object.fromEntries((listQuery.data?.records ?? []).flatMap(({ id, currentRevisionNo }) =>
+          id != null && selectedIds.includes(id) && currentRevisionNo != null
+            ? [[id, currentRevisionNo]]
+            : [],
+        ))
+        : undefined
+      setStatusTarget({ kind: "batch", ids: [...selectedIds], status, reviewedRevisions })
       setStatusNote("")
       return
     }
@@ -294,10 +333,22 @@ export function AdminNewsPage(): ReactElement {
     setStatusNote("")
   }
 
+  /**
+   * 当前弹层的迁移是否必须写审核意见。
+   *
+   * <p>只有精选资讯的发布会走到这里：后端对 {@code CURATED_NEEDS_REVIEW} 候选强制 note 非空，
+   * 空着提交必然被逐条拒绝，所以按钮直接禁用、提交函数再守一道。
+   */
+  const statusNoteRequired = statusTarget != null
+    && statusTarget.status === NEWS_STATUS_PUBLISHED
+    && (statusTarget.kind === "batch"
+      || requiresReviewNote(statusTarget.status, statusTarget.row.curationCandidateId))
+
   async function confirmStatusChange() {
     if (!statusTarget || statusBusy) return
     const target = statusTarget
     const note = statusNote.trim() ? statusNote.trim() : undefined
+    if (statusNoteRequired && !note) return
     setStatusTarget(null)
     setStatusNote("")
     if (target.kind === "row") {
@@ -305,8 +356,10 @@ export function AdminNewsPage(): ReactElement {
       return
     }
     await runBatch(
-      target.status === NEWS_STATUS_OFFLINE ? "批量下架" : "批量转为草稿",
-      () => changeNewsStatusBatch(target.ids, target.status, note),
+      `批量${NEWS_STATUS_ACTION[target.status].verb}`,
+      () => target.reviewedRevisions
+        ? changeNewsStatusBatch(target.ids, target.status, note, target.reviewedRevisions)
+        : changeNewsStatusBatch(target.ids, target.status, note),
     )
   }
 
@@ -355,7 +408,13 @@ export function AdminNewsPage(): ReactElement {
           ? `批量删除：成功 ${succeeded} 篇，失败 ${failed} 篇。${result.message ?? ""}`
           : `批量删除：成功 ${succeeded} 篇。`,
       )
-      if (failed === 0) setSelectedIds([])
+      if (failed === 0) {
+        setSelectedIds([])
+      } else if (result.failedIds && result.failedIds.length > 0) {
+        // 部分失败时把勾选收窄到失败的那几条：下一步就是重试它们。
+        // 让已经成功的行继续留在勾选里，只会诱导管理员把同一批再提交一遍。
+        setSelectedIds(result.failedIds)
+      }
       await refreshNews()
     } catch (cause) {
       const detail = describeError(cause)
@@ -384,7 +443,13 @@ export function AdminNewsPage(): ReactElement {
           ? `${label}：成功 ${succeeded} 篇，失败 ${failed} 篇。${result.message ?? ""}`
           : `${label}：成功 ${succeeded} 篇。`,
       )
-      if (failed === 0) setSelectedIds([])
+      if (failed === 0) {
+        setSelectedIds([])
+      } else if (result.failedIds && result.failedIds.length > 0) {
+        // 部分失败时把勾选收窄到失败的那几条：下一步就是重试它们。
+        // 让已经成功的行继续留在勾选里，只会诱导管理员把同一批再提交一遍。
+        setSelectedIds(result.failedIds)
+      }
       await refreshNews()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -473,13 +538,13 @@ export function AdminNewsPage(): ReactElement {
       title: "操作",
       width: "22%",
       render: (row) => {
-        // 可选目标状态只来自后端状态机：newsStatusOptionsFor 收窄，
-        // 不在这里自己造一条迁移表。
-        const targets = newsStatusOptionsFor(row.status).filter(
+        // 可选目标状态只来自后端状态机（newsStatusOptionsForRow）：先按迁移表收窄，再摘掉
+        // 精选候选草稿的「发布」——那条路后端必然拒绝（见 newsStatusOptionsForRow）。
+        const targets = newsStatusOptionsForRow(row.status, row.curationCandidateId).filter(
           (option) => option.value !== row.status,
         )
         return (
-          <div className="admin-dt__row-actions admin-news__rowactions">
+          <div className="admin-dt__row-actions admin-news__rowactions" data-news-id={row.id}>
             {/* 主动作（编辑）收进图标按钮：窄屏下文字版会把操作列撑到
                 盖住标题列；标签交给 title/aria-label。 */}
             <button
@@ -777,9 +842,13 @@ export function AdminNewsPage(): ReactElement {
             </button>
             <button
               type="button"
-              className="admin-btn admin-btn--danger"
+              className={`admin-btn ${
+                statusTarget?.status === NEWS_STATUS_PUBLISHED
+                  ? "admin-btn--primary"
+                  : "admin-btn--danger"
+              }`}
               onClick={confirmStatusChange}
-              disabled={statusBusy != null}
+              disabled={statusBusy != null || (statusNoteRequired && !statusNote.trim())}
             >
               {statusTarget ? `确认${NEWS_STATUS_ACTION[statusTarget.status].verb}` : "确认"}
             </button>
@@ -800,10 +869,13 @@ export function AdminNewsPage(): ReactElement {
               )}
               {statusTarget.status === NEWS_STATUS_OFFLINE
                 ? "下架？下架后公开站点不再显示，可再次发布回来。"
-                : "转为草稿？转为草稿后公开站点不再显示，可再次发布回来。"}
+                : statusTarget.status === NEWS_STATUS_PUBLISHED
+                  ? "发布？发布后公开站点立即可见，需要撤回时走「下架」。"
+                  : "转为草稿？转为草稿后公开站点不再显示，可再次发布回来。"}
             </p>
             {/* 下架原因：后端只在 note 非空时写 offlineReason。
-                不给输入框，这张表里的「下架原因」就永远是空的。 */}
+                不给输入框，这张表里的「下架原因」就永远是空的。
+                精选资讯的发布同理：后端要求 note 非空，没有输入框就永远发不出去。 */}
             {statusTarget.status === NEWS_STATUS_OFFLINE ? (
               <label className="admin-news__notefield">
                 <span className="admin-news__notelabel">下架原因（会写进审核留痕）</span>
@@ -815,6 +887,24 @@ export function AdminNewsPage(): ReactElement {
                   placeholder="例：内容涉及未授权的第三方材料，待复核后重新发布。"
                 />
               </label>
+            ) : statusTarget.status === NEWS_STATUS_PUBLISHED ? (
+              <div className="admin-news__notefield">
+                <label className="admin-news__notelabel" htmlFor="news-publish-note">
+                  审核意见（会写进审核留痕，必填）
+                </label>
+                <textarea
+                  id="news-publish-note"
+                  className="admin-news__noteinput"
+                  rows={3}
+                  value={statusNote}
+                  aria-required="true"
+                  onChange={(event) => setStatusNote(event.target.value)}
+                  placeholder="例：已核对来源、许可与适用范围，结论与证据快照一致，予以发布。"
+                />
+                <p className="admin-news__notehint">
+                  精选资讯发布必须留下人工复核意见：来源、许可、适用范围和结论各核对过什么。
+                </p>
+              </div>
             ) : null}
           </>
         ) : null}

@@ -1,6 +1,6 @@
 import "@/styles/notification.css"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ArrowUpRight, MailOpen } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -22,13 +22,13 @@ import {
   notificationTypeLabel,
 } from "@/lib/notificationDomain"
 import { queryKeys } from "@/lib/queryKeys"
+import { useSlidingIndicator } from "@/lib/motion"
 import { useSession } from "@/lib/session"
 import { useFault } from "@/components/fault"
 import { EmptyFrame } from "@/components/EmptyFrame"
 import { FaultPanel } from "@/components/FaultPanel"
 import { SectionHead } from "@/components/SectionHead"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
-import { ProductHeader } from "@/components/shell/ProductHeader"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 
 const PAGE_SIZE = 20
@@ -131,10 +131,12 @@ export function NotificationsPage() {
     }
   }
 
+  const tabsRef = useRef<HTMLDivElement | null>(null)
+  const tabPill = useSlidingIndicator(tabsRef, '.notif__tab[aria-pressed="true"]', [tab, status])
+
   if (status === "anon") {
     return (
       <div className="is-field is-brand-page">
-        <ProductHeader scene="clinical" />
         <main id="main-content" tabIndex={-1} className="wrap notif">
           <SectionHead code="07" kicker="通知" en="NOTIFICATIONS · WHAT CHANGED" />
           <div className="notif__empty">
@@ -153,7 +155,6 @@ export function NotificationsPage() {
 
   return (
     <div className="is-field is-brand-page">
-      <ProductHeader scene="clinical" />
 
       <main id="main-content" tabIndex={-1} className="wrap notif">
         <SectionHead code="07" kicker="通知" en="NOTIFICATIONS · WHAT CHANGED" />
@@ -178,7 +179,22 @@ export function NotificationsPage() {
           </div>
 
           <div className="notif__toolbar">
-            <div className="notif__tabs" role="group" aria-label="通知范围">
+            <div
+              ref={tabsRef}
+              className="notif__tabs"
+              role="group"
+              aria-label="通知范围"
+              data-pill-ready={tabPill.visible ? "true" : "false"}
+            >
+              {tabPill.visible ? (
+                <span
+                  className="iris-slide-pill notif__tab-indicator"
+                  data-visible={tabPill.visible ? "true" : "false"}
+                  data-ready={tabPill.ready ? "true" : "false"}
+                  style={tabPill.style}
+                  aria-hidden="true"
+                />
+              ) : null}
               <button
                 type="button"
                 aria-pressed={tab === "unread"}
