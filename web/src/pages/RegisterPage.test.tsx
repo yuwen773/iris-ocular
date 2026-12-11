@@ -45,9 +45,9 @@ function renderRegister() {
 }
 
 function fill(account: string, password: string, confirm = password) {
-  fireEvent.change(screen.getByLabelText("账号 · Account"), { target: { value: account } })
-  fireEvent.change(screen.getByLabelText("密码 · Password"), { target: { value: password } })
-  fireEvent.change(screen.getByLabelText("确认密码 · Confirm"), { target: { value: confirm } })
+  fireEvent.change(screen.getByLabelText("账号"), { target: { value: account } })
+  fireEvent.change(screen.getByLabelText("密码"), { target: { value: password } })
+  fireEvent.change(screen.getByLabelText("确认密码"), { target: { value: confirm } })
 }
 
 describe("RegisterPage", () => {

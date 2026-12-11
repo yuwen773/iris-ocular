@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { AuthShell } from "@/components/AuthShell"
+import { useNavigate, useSearchParams } from "react-router-dom"
+import { Button, Input } from "glisse"
+import { Eye, EyeOff, Lock, User } from "lucide-react"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 import { useFormSubmit } from "@/components/system/useFormSubmit"
 import { authFormMessage } from "@/lib/authForm"
@@ -16,6 +17,8 @@ export function RegisterPage() {
   const [account, setAccount] = useState("")
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [fault, setFault] = useState<Fault | null>(null)
   const [field, setField] = useState<"account" | "password" | "confirm" | null>(null)
   const [pending, setPending] = useState(false)
@@ -77,12 +80,10 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell
-      kicker="Create account · 注册"
-      title="建立你的判读档案"
-      sub="注册后，每次判读都会归档到你的账号下，随时可以回看记录。"
-    >
-      <form className="form" onSubmit={submit} noValidate>
+    <>
+      <h2 className="sr-only">注册</h2>
+
+      <form className="form auth-form" onSubmit={submit} noValidate>
         {message && !field ? (
           <IrisFormAlert
             severity={message.tone}
@@ -93,17 +94,19 @@ export function RegisterPage() {
 
         <div className="field" data-fault={field === "account" ? fault?.severity : undefined}>
           <label className="field__label" htmlFor="account">
-            账号 · Account
+            账号
           </label>
-          <input
+          <Input
             id="account"
-            className="field__input"
-            autoComplete="username"
+            className="auth-input"
+            icon={<User size={16} />}
             value={account}
-            onChange={(event) => onFieldChange("account", event.target.value, setAccount)}
+            onValueChange={(value) => onFieldChange("account", value, setAccount)}
+            autoComplete="username"
             placeholder="至少 4 位，字母或数字"
             aria-invalid={field === "account" || undefined}
             aria-describedby={field === "account" ? "account-error" : undefined}
+            size="lg"
           />
           {field === "account" && message ? (
             <IrisFormAlert id="account-error" severity={message.tone} title={message.title} field />
@@ -112,18 +115,31 @@ export function RegisterPage() {
 
         <div className="field" data-fault={field === "password" ? fault?.severity : undefined}>
           <label className="field__label" htmlFor="password">
-            密码 · Password
+            密码
           </label>
-          <input
+          <Input
             id="password"
-            className="field__input"
-            type="password"
-            autoComplete="new-password"
+            className="auth-input"
+            icon={<Lock size={16} />}
+            type={showPassword ? "text" : "password"}
             value={password}
-            onChange={(event) => onFieldChange("password", event.target.value, setPassword)}
+            onValueChange={(value) => onFieldChange("password", value, setPassword)}
+            trailing={
+              <button
+                type="button"
+                className="auth-eye"
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((current) => !current)}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            }
+            autoComplete="new-password"
             placeholder="至少 8 位"
             aria-invalid={field === "password" || undefined}
             aria-describedby={field === "password" ? "password-error" : undefined}
+            size="lg"
           />
           {field === "password" && message ? (
             <IrisFormAlert id="password-error" severity={message.tone} title={message.title} field />
@@ -132,37 +148,48 @@ export function RegisterPage() {
 
         <div className="field" data-fault={field === "confirm" ? fault?.severity : undefined}>
           <label className="field__label" htmlFor="confirm">
-            确认密码 · Confirm
+            确认密码
           </label>
-          <input
+          <Input
             id="confirm"
-            className="field__input"
-            type="password"
-            autoComplete="new-password"
+            className="auth-input"
+            icon={<Lock size={16} />}
+            type={showConfirm ? "text" : "password"}
             value={confirm}
-            onChange={(event) => onFieldChange("confirm", event.target.value, setConfirm)}
+            onValueChange={(value) => onFieldChange("confirm", value, setConfirm)}
+            trailing={
+              <button
+                type="button"
+                className="auth-eye"
+                aria-label={showConfirm ? "隐藏确认密码" : "显示确认密码"}
+                aria-pressed={showConfirm}
+                onClick={() => setShowConfirm((current) => !current)}
+              >
+                {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            }
+            autoComplete="new-password"
             placeholder="再输入一次"
             aria-invalid={field === "confirm" || undefined}
             aria-describedby={field === "confirm" ? "confirm-error" : undefined}
+            size="lg"
           />
           {field === "confirm" && message ? (
             <IrisFormAlert id="confirm-error" severity={message.tone} title={message.title} field />
           ) : null}
         </div>
 
-        <button className="btn btn--block" type="submit" disabled={pending}>
+        <Button
+          className="auth-submit"
+          type="submit"
+          variant="filled"
+          size="lg"
+          loading={pending}
+          disabled={pending}
+        >
           {pending ? "正在创建…" : "创建账号"}
-        </button>
-
-        <div className="form__foot">
-          <span className="form__meta">
-            已有账号？<Link to={`/login?redirect=${encodeURIComponent(redirect)}`}>直接登录</Link>
-          </span>
-          <Link className="form__meta" to="/">
-            返回首页
-          </Link>
-        </div>
+        </Button>
       </form>
-    </AuthShell>
+    </>
   )
 }
