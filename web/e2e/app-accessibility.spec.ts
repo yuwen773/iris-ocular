@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test("#131 显示和筛选现有专业角色，保存资料时保留角色", async ({ page }) => {
+test("#131 管理员可以筛选和指派专业角色，编辑资料时保留原角色", async ({ page }) => {
   const users = [
     { id: "23", userAccount: "synthetic-doctor", userName: "合成医生", userRole: "doctor" },
     { id: "24", userAccount: "synthetic-reviewer", userName: "合成审核员", userRole: "evidence_reviewer" },
@@ -54,13 +54,20 @@ test("#131 显示和筛选现有专业角色，保存资料时保留角色", asy
   const edit = page.getByRole("dialog", { name: "编辑用户" })
   const role = edit.getByRole("combobox", { name: "角色" })
   await expect(role).toHaveValue("doctor")
-  await expect(role).toHaveAccessibleDescription("医生与领域审核人员角色需由运维开通。")
+  await expect(role).toHaveAccessibleDescription("医生执业认证需单独审核。")
   await edit.getByRole("textbox", { name: "用户名" }).fill("更新的医生昵称")
   const request = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/user/update")
   await edit.getByRole("button", { name: "保存" }).click()
   const body = (await request).postDataJSON()
   expect(body).toMatchObject({ id: "23", userName: "更新的医生昵称" })
   expect(body).not.toHaveProperty("userRole")
+  await expect(edit).toBeHidden()
+
+  await doctor.getByRole("button", { name: "编辑用户：synthetic-doctor" }).click()
+  await role.selectOption("evidence_reviewer")
+  const assignment = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/user/update")
+  await edit.getByRole("button", { name: "保存" }).click()
+  expect((await assignment).postDataJSON()).toMatchObject({ id: "23", userRole: "evidence_reviewer" })
   await expect(edit).toBeHidden()
 })
 

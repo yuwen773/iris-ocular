@@ -288,7 +288,7 @@ export function AdminUsersPage(): ReactElement {
         id: editTarget.id,
         userName: form.userName.trim(),
         userProfile: form.userProfile.trim(),
-        userRole: form.userRole === retainedRole ? undefined : form.userRole,
+        userRole: form.userRole === currentRole ? undefined : form.userRole,
       })
       setEditTarget(null)
       setActionNote("已保存修改")
@@ -780,7 +780,7 @@ export function AdminUsersPage(): ReactElement {
               ))}
             </select>
             <span className="admin-form__hint" id="admin-users-create-role-help">
-              医生与领域审核人员角色需由运维开通。
+              医生执业认证需单独审核。
             </span>
           </label>
           {formError ? (
@@ -860,7 +860,7 @@ export function AdminUsersPage(): ReactElement {
               ))}
             </select>
             <span className="admin-form__hint" id="admin-users-edit-role-help">
-              医生与领域审核人员角色需由运维开通。
+              医生执业认证需单独审核。
             </span>
           </label>
           {formError ? (

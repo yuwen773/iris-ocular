@@ -122,11 +122,10 @@ public class UserController {
         ThrowUtils.throwIf(userAddDTO.getUserAccount() == null
                 || userAddDTO.getUserAccount().isBlank(),
                 ErrorCode.PARAMS_ERROR, "账号不能为空");
-        // 角色只能取白名单里的三档，别让请求体把 userRole 写成任意字符串
         String role = userAddDTO.getUserRole() == null || userAddDTO.getUserRole().isBlank()
-                ? "user" : userAddDTO.getUserRole();
-        ThrowUtils.throwIf(!List.of("user", "ban", "admin").contains(role),
-                ErrorCode.PARAMS_ERROR, "角色只能是 user / ban / admin");
+                ? AuthConstant.DEFAULT_ROLE : userAddDTO.getUserRole();
+        ThrowUtils.throwIf(!AuthConstant.isAssignableRole(role),
+                ErrorCode.PARAMS_ERROR, "不支持此用户角色");
         // 账号唯一：t_user 上有 uk_userAccount 唯一键，但让它在应用层先炸，
         // 回执是可读的业务错误，而不是一条看不懂的数据库约束冲突
         long existed = userService.count(new QueryWrapper<User>()

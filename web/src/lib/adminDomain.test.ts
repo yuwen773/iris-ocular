@@ -168,7 +168,9 @@ describe("userRoleView", () => {
     expect(USER_ROLE_FILTER_OPTIONS).toContainEqual({ value: role, label })
   })
   it("只提供现有管理端可指派的角色", () => {
-    expect(USER_ROLE_ASSIGN_OPTIONS.map(({ value }) => value)).toEqual(["user", "ban", "admin"])
+    expect(USER_ROLE_ASSIGN_OPTIONS.map(({ value }) => value)).toEqual([
+      "user", "doctor", "evidence_reviewer", "ban", "admin",
+    ])
   })
   it("缺失或未知角色显示为未标注", () => {
     expect(userRoleView(undefined).label).toBe("未标注")
