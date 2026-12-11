@@ -48,7 +48,7 @@ describe("LoginPage", () => {
       state: { created: true, account: "doctor01" },
     })
 
-    expect((screen.getByLabelText("账号 · Account") as HTMLInputElement).value).toBe("doctor01")
+    expect((screen.getByLabelText("账号") as HTMLInputElement).value).toBe("doctor01")
     expect(screen.getByText("账号已创建")).toBeTruthy()
     expect(screen.getByText("请用刚才的账号登录。")).toBeTruthy()
   })
@@ -56,7 +56,7 @@ describe("LoginPage", () => {
   it("没有回执时不显示创建提示，账号为空", () => {
     renderLogin()
 
-    expect((screen.getByLabelText("账号 · Account") as HTMLInputElement).value).toBe("")
+    expect((screen.getByLabelText("账号") as HTMLInputElement).value).toBe("")
     expect(screen.queryByText("账号已创建")).toBeNull()
   })
 
@@ -68,7 +68,7 @@ describe("LoginPage", () => {
       state: { created: true, account: "doctor01" },
     })
 
-    fireEvent.change(screen.getByLabelText("密码 · Password"), {
+    fireEvent.change(screen.getByLabelText("密码"), {
       target: { value: "wrongpass" },
     })
     fireEvent.click(screen.getByRole("button", { name: "登录" }))
@@ -85,7 +85,7 @@ describe("LoginPage", () => {
     expect(hint.className).toContain("field__hint")
     expect(hint.querySelector("a")).toBeNull()
     expect(
-      screen.getByLabelText("密码 · Password").getAttribute("aria-describedby"),
+      screen.getByLabelText("密码").getAttribute("aria-describedby"),
     ).toContain("password-hint")
   })
 
