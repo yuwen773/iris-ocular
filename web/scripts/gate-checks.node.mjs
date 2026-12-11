@@ -111,6 +111,8 @@ test("css-boundary-audit --fail-on-mixed blocks mixed utility + semantic classNa
   const { write, run } = fixture()
   write("web/src/Clean.tsx", 'export const Clean = () => <div className="iris-card__body" />')
   assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 0)
+  write("web/src/Utilities.tsx", 'export const Utilities = () => <div className="block ps-[var(--glass-gap,0.5em)]" />')
+  assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 0)
   write("web/src/Mixed.tsx", 'export const Mixed = () => <div className="iris-card__body p-4" />')
   assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 1)
 })

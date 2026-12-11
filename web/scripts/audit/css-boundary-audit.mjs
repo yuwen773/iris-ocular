@@ -85,9 +85,10 @@ const VARIANT_RE = /^(?:sm|md|lg|xl|2xl|hover|focus|focus-visible|focus-within|a
 const ARBITRARY_RE = /\[[^\]]+\]/
 
 function classify(token) {
+  if (ARBITRARY_RE.test(token)) return "utility"
   if (SEMANTIC_RE.test(token)) return "semantic"
   if (VARIANT_RE.test(token)) return "utility"
-  if (STRUCTURAL.has(token) || PREFIXED_RE.test(token) || ARBITRARY_RE.test(token)) return "utility"
+  if (STRUCTURAL.has(token) || PREFIXED_RE.test(token)) return "utility"
   return "unknown"
 }
 
