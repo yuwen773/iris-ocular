@@ -50,6 +50,30 @@ describe("JournalRail", () => {
     expect(screen.getByText("02 / 03")).toBeTruthy()
   })
 
+  it("有作者字段时列出本期作者，不补头衔", () => {
+    render(
+      <MemoryRouter>
+        <JournalRail
+          records={[
+            { ...item(1), author: "Iris 编辑部" },
+            { ...item(2), author: "Iris 编辑部" },
+            { ...item(3), author: "眼科前沿" },
+          ]}
+          total={3}
+          pages={1}
+          page={1}
+          latestDate="2026-11-03"
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText("本期作者")).toBeTruthy()
+    expect(screen.getByText("Iris 编辑部")).toBeTruthy()
+    expect(screen.getByText("眼科前沿")).toBeTruthy()
+    expect(document.querySelector(".journal-rail__author-count")?.textContent).toBe("2")
+    expect(document.body.textContent ?? "").not.toMatch(/主任|教授|研究员/)
+  })
+
   it("不冒充母版的热门主题、本周精选与研究类型", () => {
     renderRail()
 

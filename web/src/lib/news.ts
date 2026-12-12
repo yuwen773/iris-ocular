@@ -83,6 +83,19 @@ export function newsWordCount(html?: string): number {
   return cjk + words
 }
 
+/**
+ * 预计阅读时长（分钟）。
+ *
+ * <p>中文按 300 字/分钟估算，英文词数已由 `newsWordCount` 折算进来。
+ * 这是从正文真实字数派生的读数，不是后端字段；正文为空时不返回 0 分钟，
+ * 而是返回 0 让调用方决定不摆这一项。
+ */
+export function newsReadingMinutes(html?: string): number {
+  const words = newsWordCount(html)
+  if (!words) return 0
+  return Math.max(1, Math.round(words / 300))
+}
+
 /** 正文里的一级章节（后端正文的结构是 <p> + <h2>）。 */
 export function newsSections(html?: string): { id: string; text: string }[] {
   if (!html) return []

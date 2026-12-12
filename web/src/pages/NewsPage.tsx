@@ -137,28 +137,19 @@ export function NewsPage() {
               <JournalFeature item={featured} />
             ) : null}
 
-            {/* 一条编辑口径的元信息，不是四列 KPI：总数、更新日期、页码都是列表接口的真实读数。 */}
-            {(fault && !hasData) || loading ? null : (
-              <p className="news__meta num">
-                <span>共 {total} 条</span>
-                {showLatest ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>更新至 {latestDate || "—"}</span>
-                  </>
-                ) : null}
-                <span aria-hidden="true">·</span>
-                <span>
-                  第 {String(page).padStart(2, "0")} / {String(pages).padStart(2, "0")} 页
-                </span>
-              </p>
-            )}
-
             {loading ? (
               // 骨架与真卡同形：加载完切过去时版式不跳。
               // 外层是 live region：视觉用户看到骨架，读屏用户听到「正在加载」。
               <div className="news-skeleton" role="status" aria-live="polite">
                 <span className="sr-only">正在加载资讯…</span>
+                <div className="news-skeleton__feature" aria-hidden="true">
+                  <span className="news-skeleton__plate is-feature" />
+                  <span className="news-skeleton__feature-body">
+                    <span className="news-skeleton__line is-short" />
+                    <span className="news-skeleton__line" />
+                    <span className="news-skeleton__line is-short" />
+                  </span>
+                </div>
                 {Array.from({ length: 6 }, (_, index) => (
                   <div className="news-skeleton__card" key={index} aria-hidden="true">
                     <span className="news-skeleton__plate" />
