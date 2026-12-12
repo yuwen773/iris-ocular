@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUp, CirclePlus, ImagePlus } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { BRAND_BLUE_DARK, BRAND_BLUE_LIGHT } from "@/lib/brandPalette"
 import { ElectricBorder } from "@/components/ElectricBorder"
-import { saveDraft } from "@/lib/agentDraft"
+import { setPendingAgentSend } from "@/lib/agentPendingSend"
 import { useSession } from "@/lib/session"
 
 /** 自适应高度上限：落地页只做引子，输入到三行左右就打住，别把边框撑高。 */
@@ -13,8 +13,8 @@ const MAX_HEIGHT = 132
 /**
  * 落地页的问诊输入框：品牌蓝玻璃边缘光包着一条真输入。
  *
- * 提交不是「假演示」：文字存进 agentDraft，跳到 /agent，真实输入框挂载时
- * 会自动把草稿取回来。图片没法跨页传递，所以附件按钮直接带人去 Agent 页，
+ * 提交不是「假演示」：文字交给 Agent 页的一次性待发送槽，跳到 /agent 后
+ * 真实输入框挂载时自动取回，由用户确认后再发。附件按钮同样把人带到 Agent 页，
  * 不在落地页伪造附件芯片。
  */
 export function AgentComposer({ dark }: { dark: boolean }) {
@@ -34,7 +34,7 @@ export function AgentComposer({ dark }: { dark: boolean }) {
   function submit() {
     const trimmed = text.trim()
     if (!trimmed) return
-    saveDraft(trimmed)
+    setPendingAgentSend({ text: trimmed, files: [] })
     navigate("/agent")
   }
 
@@ -103,8 +103,8 @@ export function AgentComposer({ dark }: { dark: boolean }) {
               aria-label="添加图片"
               title="在 Agent 页上传图片"
               onClick={() => {
-                // 已经打好的字先存草稿，别让一次附件跳转把它吃掉
-                if (text.trim()) saveDraft(text.trim())
+                // 已经打好的字先放进待发送槽，别让一次附件跳转把它吃掉
+                if (text.trim()) setPendingAgentSend({ text: text.trim(), files: [] })
                 navigate("/agent")
               }}
             >

@@ -185,6 +185,39 @@
   color: var(--fg-3);
 }
 
+/* 历史读取失败：错误态必须占住对话区，不能滑回欢迎屏假装「还没开始」。 */
+.agent-thread-error {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 520px;
+  margin: 28px auto;
+  padding: 18px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-panel-sm);
+  background: var(--brand-soft);
+}
+
+.agent-thread-error__title {
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.agent-thread-error__body {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.agent-thread-error .agent-turnbar__action {
+  margin-top: 4px;
+  min-height: 36px;
+}
+
 .agent-load--older {
   align-self: center;
   padding: 0;
@@ -488,6 +521,31 @@
   border-width: 2px;
 }
 
+/* 气泡上的安全补救动作：核对后重试 / 移除这条。纯文字按钮，不抢气泡重量。 */
+.agent-msg__delivery-action {
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-primary);
+  font: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.agent-msg__delivery-action:hover {
+  color: var(--fg);
+}
+
+.agent-msg__delivery-action:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
 .agent-msg__imggrid {
   position: relative;
   display: inline-grid;
@@ -712,16 +770,17 @@
   white-space: nowrap;
 }
 
-/* 工具的原始函数名：标题给人话，角标留底，便于核对到底调了哪个工具。 */
-.thought__toolname {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border: 1px solid var(--brand-outline);
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--fg-3);
-  background: var(--brand-glass);
+/* 原始返回：技术细节收在第二层折叠里，默认不抢正文的阅读位置。 */
+.thought__raw {
+  margin-top: 6px;
+}
+
+.thought__raw[open] > .thought__args-summary::before {
+  transform: rotate(90deg);
+}
+
+.thought__raw > .thought__output {
+  margin-top: 4px;
 }
 
 .thought__state {
@@ -2185,6 +2244,71 @@ html:not(.dark) .welcome__mark-img--dark {
   line-height: 1.7;
   color: var(--fg-3);
   opacity: 0.8;
+}
+
+.agent-sessions__empty--error p:first-child {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.agent-sessions__retry {
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-chip);
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--fast), border-color var(--fast);
+}
+
+.agent-sessions__retry:hover {
+  background: var(--brand-glass);
+  border-color: var(--brand-line-strong);
+}
+
+.agent-sessions__retry:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.agent-sessions__retry:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.agent-sessions__inline-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  color: var(--fg-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.agent-sessions__inline-error .agent-sessions__retry {
+  margin-top: 0;
+  min-height: 26px;
+  padding: 2px 8px;
+}
+
+.agent-sessions__more {
+  padding: 10px 8px 2px;
+  text-align: center;
+}
+
+.agent-sessions__more .agent-sessions__retry {
+  margin-top: 0;
+  width: 100%;
 }
 
 .agent-sessions__label {

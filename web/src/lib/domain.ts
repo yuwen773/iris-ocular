@@ -432,6 +432,40 @@ export const QUALITY_GATE_REASON_LABELS: Record<string, string> = {
   MODEL_NOT_LOADED: "模型未加载",
 }
 
+/**
+ * 拒识 / 准入原因 → 人话。带不带 `ABSTAIN_` 前缀都认（同步判读路径存裸码，
+ * 异步任务路径加前缀），认不出的码原样给出，不猜。
+ */
+export function abstainReasonLabel(reason?: string | null): string | null {
+  const raw = reason?.trim()
+  if (!raw) return null
+  const key = raw.replace(/^ABSTAIN_/, "").toUpperCase()
+  return QUALITY_GATE_REASON_LABELS[key] ?? raw
+}
+
+/**
+ * 质量门的具体问题（算法返回的英文 token，逗号分隔）→ 中文短语。
+ * 未收录的 token 原样保留：它是真实读数，改名反而失真。
+ */
+export const QUALITY_ISSUE_LABELS: Record<string, string> = {
+  blur: "清晰度不足",
+  brightness: "亮度异常",
+  contrast: "对比度不足",
+  coverage: "眼底覆盖不全",
+  focus: "对焦不清",
+  exposure: "曝光异常",
+}
+
+export function qualityIssuesLabel(reasons?: string | null): string | null {
+  const raw = reasons?.trim()
+  if (!raw) return null
+  return raw
+    .split(/[,，;；]/)
+    .map((token) => QUALITY_ISSUE_LABELS[token.trim().toLowerCase()] ?? token.trim())
+    .filter(Boolean)
+    .join(" · ")
+}
+
 /** 未标定读数的标签：全站同一句，记录纸面与列表不许各写各的。 */
 export const UNVERIFIED_PROBABILITY_LABEL = "模型输出概率（未标定）"
 
@@ -625,6 +659,19 @@ export function isUrgentAdvice(line: string): boolean {
  */
 export const TRIAGE_FALLBACK =
   "本次判读未给出个体化建议。如出现视力骤降、飞蚊骤增、闪光感或视野缺损，请立即前往眼科急诊，不要等待判读结果。"
+
+/**
+ * 记录编号的唯一样式：`IRIS-` 加雪花 id 的末 8 位。
+ *
+ * <p>同一张记录以前在列表里写 `#00009001`、在报告封面写 `IRIS-900000009001`、
+ * 在结果页写 `IRIS-{id}`——三处三个样子，用户对不上号。短编号好念、好抄，
+ * 全站统一从这一个函数取。
+ */
+export function recordNo(id?: string | null): string {
+  if (!id) return "—"
+  const compact = id.replace(/\D/g, "")
+  return `IRIS-${(compact || id).toUpperCase().slice(-8)}`
+}
 
 export function formatTimestamp(value?: string) {
   if (!value) return "—"

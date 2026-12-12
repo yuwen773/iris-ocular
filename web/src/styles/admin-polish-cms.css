@@ -1028,3 +1028,40 @@
     font-size: 18px;
   }
 }
+
+/* ── 批量迁移确认：被跳过的行 ──────────────────────────────────
+   确认框里写清「选中的 N 篇」里实际会处理多少、哪些被规则跳过以及原因。
+   名单限高滚动，长名单不把弹层撑出屏幕；每行左缘一道分隔线，标题与原因
+   上下两级排版，原因用次级文字色。 */
+.admin-news .admin-news__skipnote {
+  margin-top: 10px;
+}
+
+.admin-news .admin-news__skiplist {
+  display: grid;
+  gap: 6px;
+  max-height: 168px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.admin-news .admin-news__skiplist li {
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--admin-line-strong);
+  background: var(--admin-surface-deep);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.admin-news .admin-news__skipname {
+  color: var(--admin-text);
+  overflow-wrap: anywhere;
+}
+
+.admin-news .admin-news__skipreason {
+  color: var(--admin-text-muted);
+}

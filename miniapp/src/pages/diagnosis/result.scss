@@ -52,6 +52,15 @@
   color: var(--brand-text);
 }
 
+/* 类别下方的一句通俗说明：只说这是什么，不堆术语。 */
+.catdesc {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 30rpx;
+  line-height: 1.6;
+  color: var(--brand-muted);
+}
+
 /* ── 严重度：颜色是第二信息载体，词永远在 ─────────────── */
 .sev {
   display: flex;

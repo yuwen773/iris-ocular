@@ -2,6 +2,7 @@ import { relogin } from './auth'
 import { decodeResponseBody, isAuthEnvelope } from './authEnvelope'
 import { evidenceResources } from './citations'
 import { API_BASE } from './env'
+import { ERROR_CODE } from './errorCodes'
 import { getToken } from './token'
 import { SseParser } from './sse'
 import { readStreamError } from './streamError'
@@ -11,7 +12,11 @@ import type { AgentChunk, ResourceRef } from './api'
 export interface AgentStreamHandlers {
   onChunk: (chunk: AgentChunk) => void
   onDone: () => void
-  onError: (message: string) => void
+  /**
+   * 出错。`kind` 区分「登录态失效」与其它可重试失败：前者没有能重发的控件，
+   * 页面给共享的「重新登录」；后者页面在残气泡上给「重新回答」。
+   */
+  onError: (message: string, kind?: 'auth' | 'retryable') => void
   /**
    * 本回合检索到的资源（知识库片段）。
    *
@@ -100,7 +105,7 @@ export function streamAgentChat(
     const armIdle = () => {
       clearIdle()
       idleTimer = setTimeout(() => {
-        settle(() => handlers.onError('回答长时间没有新内容，已停止等待，请重试'))
+        settle(() => handlers.onError('回答长时间没有新内容，已停止等待，请重试', 'retryable'))
         task?.abort()
       }, IDLE_TIMEOUT_MS)
     }
@@ -111,8 +116,12 @@ export function streamAgentChat(
         return
       }
       if (event.event === 'error') {
-        // 有结构的错误帧与旧纯文本都保留服务端文案。
-        settle(() => handlers.onError(readStreamError(event.data).message))
+        // 有结构的错误帧与旧纯文本都保留服务端文案；登录失效单列一类，
+        // 页面据此给「重新登录」而不是注定失败的「重新回答」。
+        const { code, message } = readStreamError(event.data)
+        settle(() =>
+          handlers.onError(message, code === ERROR_CODE.NOT_LOGIN ? 'auth' : 'retryable'),
+        )
         return
       }
       if (!event.data) return
@@ -139,7 +148,7 @@ export function streamAgentChat(
       task?.abort()
       if (authRetried) {
         finished = true
-        handlers.onError('登录状态已失效，请到「我的」重新登录')
+        handlers.onError('登录状态已失效，请重新登录', 'auth')
         return
       }
       authRetried = true
@@ -154,7 +163,7 @@ export function streamAgentChat(
         },
         () => {
           finished = true
-          handlers.onError('登录状态已失效，请到「我的」重新登录')
+          handlers.onError('登录状态已失效，请重新登录', 'auth')
         },
       )
     }
@@ -184,17 +193,18 @@ export function streamAgentChat(
         settle(() =>
           handlers.onError(
             res.statusCode === 200 ? '连接中断，回答可能不完整，请重试' : `对话请求失败（HTTP ${res.statusCode}）`,
+            'retryable',
           ),
         )
       },
       fail: () => {
-        settle(() => handlers.onError('网络连接中断，请重试'))
+        settle(() => handlers.onError('网络连接中断，请重试', 'retryable'))
       },
     }
 
     task = wx.request(option as WechatMiniprogram.RequestOption) as unknown as ChunkedRequestTask
     if (typeof task.onChunkReceived !== 'function') {
-      settle(() => handlers.onError('当前微信版本不支持流式回答，请升级微信后重试'))
+      settle(() => handlers.onError('当前微信版本不支持流式回答，请升级微信后重试', 'retryable'))
       return
     }
     armIdle()

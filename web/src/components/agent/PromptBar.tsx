@@ -31,6 +31,8 @@ export type PromptBarProps = {
   onSubmit: () => void
   onStop: () => void
   streaming: boolean
+  /** 图片仍在上传：先给「停止上传」，否则用户只能干等。 */
+  uploading?: boolean
   disabled: boolean
   canSend: boolean
   /** 一次性提示（发送失败、格式不符等）。空时不占位。 */
@@ -54,6 +56,7 @@ export function PromptBar({
   onSubmit,
   onStop,
   streaming,
+  uploading = false,
   disabled,
   canSend,
   hint,
@@ -130,14 +133,14 @@ export function PromptBar({
             {hint}
           </span>
 
-          {streaming ? (
+          {streaming || uploading ? (
             <Button
               size="lg"
               className="prompt__action is-stop"
               onClick={onStop}
               icon={<Square size={14} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
-              aria-label="停止生成"
-              title="停止生成"
+              aria-label={uploading ? "停止上传" : "停止生成"}
+              title={uploading ? "停止上传" : "停止生成"}
             />
           ) : (
             <Button

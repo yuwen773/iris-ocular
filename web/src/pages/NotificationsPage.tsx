@@ -18,6 +18,7 @@ import { faultFromError, infoFault, type Fault } from "@/lib/faults"
 import {
   NOTIFICATION_TYPES,
   notificationIsUnread,
+  notificationTargetLabel,
   notificationTargetPath,
   notificationTypeLabel,
 } from "@/lib/notificationDomain"
@@ -44,11 +45,12 @@ type Tab = "unread" | "all"
  * <p>点击即已读：标记失败也照常跳转——用户想看的是那条记录，不是「标记成功」。
  */
 export function NotificationsPage() {
-  const { status, scope } = useSession()
+  const { status, scope, user } = useSession()
   const { push } = useFault()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const authed = status === "authed"
+  const isAdmin = user?.userRole === "admin"
 
   const [tab, setTab] = useState<Tab>("unread")
   const [type, setType] = useState("")
@@ -67,6 +69,8 @@ export function NotificationsPage() {
     queryKey: queryKeys.notifications.list(scope, filters),
     queryFn: ({ signal }) => listMyNotifications(filters, signal),
     enabled: authed,
+    // 全站默认关闭聚焦刷新；通知是最该「回来就看到最新」的页面，在这里单独开启。
+    refetchOnWindowFocus: true,
   })
 
   /** 未读数与本页列表分开取：铃铛与这里共用一份缓存，不用列表推算。 */
@@ -74,6 +78,7 @@ export function NotificationsPage() {
     queryKey: queryKeys.notifications.unread(scope),
     queryFn: () => getUnreadNotificationCount(),
     enabled: authed,
+    refetchOnWindowFocus: true,
   })
 
   const data = listQuery.data
@@ -84,6 +89,13 @@ export function NotificationsPage() {
     !loading && data === undefined && listQuery.error ? describeError(listQuery.error) : null
   const pages = Math.max(1, data?.pages ?? 1)
   const unread = unreadQuery.data ?? 0
+  // 零未读（或未读页签已空）时「全部已读」没有可执行的事：禁用而不是点完没反应。
+  const nothingToMark =
+    unreadQuery.isPending ||
+    unread <= 0 ||
+    (tab === "unread" && !loading && !fault && items.length === 0)
+  // 带类型筛选时空结果要说「没有符合筛选条件的」，并给清空入口。
+  const filterEmpty = Boolean(type) && !loading && !fault && items.length === 0
 
   function switchTab(next: Tab) {
     setTab(next)
@@ -95,24 +107,35 @@ export function NotificationsPage() {
     setPage(1)
   }
 
-  async function open(item: UserNotification) {
-    if (notificationIsUnread(item)) {
-      try {
-        await markNotificationRead(item.id)
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.notifications.listAll(scope) }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unread(scope) }),
-        ])
-      } catch (cause) {
-        // 标记失败不挡路：用户想看的是那条记录
-        push(faultFromError(cause, { intent: "generic" }))
-      }
-    }
-    const path = notificationTargetPath(item.refType)
+  /**
+   * 点击即走：导航是第一优先，标已读在后台补。等网络回来再跳会让「点了一下
+   * 没反应」变成常态；标记失败只提示，不挡路——用户要看的是那条记录。
+   */
+  function open(item: UserNotification) {
+    const path = notificationTargetPath(item, { isAdmin })
     if (path) navigate(path)
+    if (notificationIsUnread(item)) void markRead(item)
+  }
+
+  async function markRead(item: UserNotification) {
+    try {
+      await markNotificationRead(item.id)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications.listAll(scope) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unread(scope) }),
+      ])
+    } catch (cause) {
+      push(
+        faultFromError(cause, {
+          intent: "generic",
+          action: { label: "重试", run: () => void markRead(item) },
+        }),
+      )
+    }
   }
 
   async function markAll() {
+    if (marking || nothingToMark) return
     setMarking(true)
     setActionFault(null)
     try {
@@ -122,7 +145,11 @@ export function NotificationsPage() {
         queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unread(scope) }),
       ])
       push(
-        infoFault(marked > 0 ? `已把 ${marked} 条通知标为已读。` : "当前筛选下没有未读通知。"),
+        infoFault(
+          marked > 0
+            ? `已把 ${marked} 条通知标为已读。标记后不能撤销。`
+            : "当前筛选下没有未读通知。",
+        ),
       )
     } catch (cause) {
       setActionFault(faultFromError(cause, { intent: "generic" }))
@@ -174,7 +201,7 @@ export function NotificationsPage() {
               收件箱 · INBOX
             </h2>
             <span className="notif__panel-note num">
-              {unreadQuery.isPending ? "读取中" : unread > 0 ? `${unread} 条未读` : "全部已读"}
+              {unreadQuery.isPending ? "加载中" : unread > 0 ? `${unread} 条未读` : "全部已读"}
             </span>
           </div>
 
@@ -239,17 +266,19 @@ export function NotificationsPage() {
             <button
               type="button"
               className="btn btn--sm"
-              disabled={marking}
+              disabled={marking || nothingToMark}
+              title={nothingToMark ? "当前没有未读通知" : "标记当前筛选下的未读通知；标记后不能撤销"}
               onClick={() => void markAll()}
             >
               <MailOpen size={14} strokeWidth={2} aria-hidden="true" />
-              {marking ? "处理中…" : "全部已读"}
+              {marking ? "正在标记…" : "全部已读"}
             </button>
           </div>
 
           <p className="notif__hint">
             「全部已读」只清当前筛选（{tab === "unread" ? "未读" : "全部"}
             {type ? ` · ${notificationTypeLabel(type)}` : " · 全部类型"}）下的未读通知。
+            接口不支持撤销，标记后不能恢复未读。
           </p>
 
           {actionFault ? (
@@ -270,9 +299,22 @@ export function NotificationsPage() {
             />
           ) : null}
 
-          {!fault && loading ? <p className="notif__state">读取中…</p> : null}
+          {!fault && loading ? <p className="notif__state">加载中…</p> : null}
 
-          {!fault && !loading && items.length === 0 ? (
+          {filterEmpty ? (
+            <div className="notif__empty">
+              <EmptyFrame label="没有符合筛选条件的通知" />
+              <p className="notif__empty-title">没有符合筛选条件的通知</p>
+              <p className="notif__empty-body">
+                当前类型下没有消息；清空筛选可以回看全部通知。
+              </p>
+              <button type="button" className="btn btn--sm" onClick={() => switchType("")}>
+                清空筛选
+              </button>
+            </div>
+          ) : null}
+
+          {!fault && !loading && items.length === 0 && !filterEmpty ? (
             <div className="notif__empty">
               <EmptyFrame label="没有通知" />
               <p className="notif__empty-title">
@@ -291,7 +333,7 @@ export function NotificationsPage() {
               <ul className="notif__list" aria-label="通知列表">
                 {items.map((item) => {
                   const isUnread = notificationIsUnread(item)
-                  const path = notificationTargetPath(item.refType)
+                  const path = notificationTargetPath(item, { isAdmin })
                   return (
                     <li className="notif__item" key={item.id} data-unread={isUnread}>
                       <button
@@ -311,11 +353,7 @@ export function NotificationsPage() {
                         </span>
                         <span className="notif__item-text">{item.body}</span>
                         <span className="notif__item-link">
-                          {path
-                            ? item.refType === "USER_FEEDBACK"
-                              ? "去「我的反馈」查看回复"
-                              : "去「判读记录」查看"
-                            : "已记录"}
+                          {notificationTargetLabel(item, { isAdmin })}
                           {path ? (
                             <ArrowUpRight size={12} strokeWidth={2} aria-hidden="true" />
                           ) : null}

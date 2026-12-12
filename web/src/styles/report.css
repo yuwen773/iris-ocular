@@ -732,6 +732,51 @@
   background: var(--brand-line);
 }
 
+/* 技术标识默认收起：核验时才展开，不让版本串抢走判读结论的注意力。 */
+.report-tech-disclosure {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--brand-line);
+}
+
+.report-tech-disclosure > summary {
+  width: fit-content;
+  color: var(--brand-muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.report-tech-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.report-tech-disclosure > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 7px;
+  transition: transform 160ms ease;
+}
+
+.report-tech-disclosure[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.report-tech-disclosure > summary:hover {
+  color: var(--brand-text);
+}
+
+.report-tech-disclosure > summary:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.report-tech-disclosure .report-tech {
+  margin-top: 12px;
+}
+
 .report-tech > div {
   display: grid;
   gap: 5px;

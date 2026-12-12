@@ -32,6 +32,7 @@ const RANGES = [
   { value: 7, label: "7 天" },
   { value: 30, label: "30 天" },
   { value: 90, label: "90 天" },
+  { value: 365, label: "365 天" },
 ]
 
 /**
@@ -149,7 +150,7 @@ export function AdminDashboardPage(): ReactElement {
           <img
             className="admin-diagnosis__thumb"
             src={row.url}
-            alt={`判读影像 ${row.id}`}
+            alt={`判读影像（${row.username || "未知用户"}，${formatTimestamp(row.createTime)}）`}
             width={38}
             height={38}
             loading="lazy"
@@ -220,35 +221,28 @@ export function AdminDashboardPage(): ReactElement {
   // 窗口内有没有判读，决定这一页是「工作台」还是「解释面板」。
   const noDiagnosis = stats ? stats.diagnosisInRange === 0 : false
 
+  // 重试在途：按钮给 pending 态，不让人连点、也不装作已经成了。
+  const statsRetrying = statsQuery.isFetching && statsQuery.isError
+  const recentRetrying = recentQuery.isFetching && recentQuery.isError
+
   /* ── 面板块（两种布局复用同一批内容）────────────────────────── */
 
   /**
-   * 复核历史卡：只解释能力边界并引导到数据分析，不展示待处理数量。
-   * 正式临床复核写入已按 D-01b 安全关闭，历史记录不构成当前待办。
+   * 复核历史一行说明：正式临床复核写入已按 D-01b 安全关闭，这件事一句话
+   * 说完即可，不占一张卡——历史统计在数据分析里看，这里只留一个入口。
    */
-  const historyCard = (
-    <section className="panel admin-dashboard__history" aria-label="复核历史记录">
-      <div className="panel__head">
-        <h2 className="admin-sec-title">复核历史记录</h2>
-        <span className="admin-chip" data-tone="mute">
-          历史数据
-        </span>
-      </div>
-      <div className="panel__body admin-dashboard__history-body">
-        <p>
-          当前正式临床复核写入已安全关闭。历史记录仅供查询和分析，不构成当前待办任务。
-        </p>
-        <p className="admin-dashboard__history-meta">
-          状态分布、复核时延与复核人工作量在数据分析中查看。
-        </p>
-        <Link
-          className="action-row__link"
-          to={`/admin/data-analysis?days=${days}&section=review`}
-        >
-          查看历史复核统计、状态分布与复核时延
-        </Link>
-      </div>
-    </section>
+  const historyNote = (
+    <p className="admin-dashboard__history-note">
+      <span>
+        正式临床复核写入已关闭，历史复核的分布、时延与复核人工作量在数据分析中查看。
+      </span>
+      <Link
+        className="action-row__link"
+        to={`/admin/data-analysis?days=${days}&section=review`}
+      >
+        查看历史复核统计
+      </Link>
+    </p>
   )
 
   const trendBlock = (
@@ -314,29 +308,24 @@ export function AdminDashboardPage(): ReactElement {
     <>
       <div className="panel__head">
         <h2 className="admin-sec-title">最近判读记录</h2>
-        <span className="panel__note">最新 5 条 · 全量在诊断管理</span>
+        <span className="panel__note">最新 5 条 · 全量在判读管理</span>
         <div className="panel__actions">
           <Link className="action-row__link" to="/admin/diagnosis">
-            打开诊断管理
+            打开判读管理
           </Link>
         </div>
       </div>
       <div className="panel__body">
-        {recentFault ? (
-          <FaultNote
-            fault={fault({
-              severity: "attention",
-              kind: "client",
-              title: `最近判读记录加载失败：${recentFault.text}`,
-              code: recentFault.code,
-            })}
-          />
-        ) : null}
+        {/* 失败由 DataTable 的错误态接管（错误 > 空 > 加载）：这里只给错误文案
+            与重试出口，不在表外另摆一条只读的故障条还让表格装空。 */}
         <DataTable<AdminDiagnosis>
           columns={recentColumns}
           rows={recentRows}
           rowKey={(row) => row.id}
           loading={recentLoading}
+          error={recentFault ? `最近判读记录加载失败：${recentFault.text}` : null}
+          onRetry={() => void recentQuery.refetch()}
+          retryPending={recentRetrying}
           emptyText="暂无判读记录"
           emptyContent={
             <AdminEmpty
@@ -363,13 +352,13 @@ export function AdminDashboardPage(): ReactElement {
       description={
         stats?.previousDiagnosisInRange
           ? `上一等长窗口有 ${formatStatNumber(stats.previousDiagnosisInRange)} 条判读。` +
-            "趋势与病种分布要等窗口内出现判读才会成图——把时间窗拉长，或到诊断管理查看全量。"
+            "趋势与病种分布要等窗口内出现判读才会成图——把时间窗拉长，或到判读管理查看全量。"
           : "上一等长窗口同样没有记录。趋势与病种分布要等窗口内出现判读才会成图——" +
-            "把时间窗拉长，或到诊断管理查看全量。"
+            "把时间窗拉长，或到判读管理查看全量。"
       }
       action={
         <Link className="action-row__link" to="/admin/diagnosis">
-          打开诊断管理
+          打开判读管理
         </Link>
       }
     />
@@ -407,20 +396,27 @@ export function AdminDashboardPage(): ReactElement {
         }
       />
 
-      {statsFault ? (
+      {/* 统计读不到 ≠ 读到是零：失败时只摆一块错误面板（结论 + 原因 + 重试），
+          不再往下渲染一整页「—」充数。时间窗按钮在页头照常可切。 */}
+      {statsLoading ? (
+        <p className="admin-dashboard__loading num">统计加载中…</p>
+      ) : statsFault ? (
         <FaultNote
+          variant="panel"
           className="admin-dashboard__fault"
           fault={fault({
             severity: "attention",
             kind: "client",
-            title: statsFault.text,
+            title: "运营统计加载失败",
+            // fault.text 自带句号；直接拼接会出现「。。」，去重后再接后半句。
+            detail: `${statsFault.text.replace(/[。！？]$/, "")}。统计暂时读不到，不显示破折号充数——点重试重新读取，或切换上方统计时间窗。`,
             code: statsFault.code,
+            action: {
+              label: statsRetrying ? "正在重试…" : "重试",
+              run: () => void statsQuery.refetch(),
+            },
           })}
         />
-      ) : null}
-
-      {statsLoading ? (
-        <p className="admin-dashboard__loading num">统计载入中…</p>
       ) : (
         <>
           <section className="admin-metric-strip" aria-label="核心运营概况">
@@ -493,29 +489,33 @@ export function AdminDashboardPage(): ReactElement {
           </section>
 
           {noDiagnosis ? (
-            /* 空窗口：历史入口与空窗解释在上，真实存在的记录与待办在下。
+            /* 空窗口：空窗解释在上，真实存在的记录与待办在下。
                两行各自成对，格子高度一致——不留下半张卡高的空洞。 */
-            <div className="admin-bento">
-              <div className="span-8">{emptyInsight}</div>
-              <div className="span-4">{historyCard}</div>
-              <section className="panel admin-dashboard__recent span-8" aria-label="最近判读记录">
-                {recentBlock}
-              </section>
-              <div className="span-4">{actionsBlock}</div>
-            </div>
+            <>
+              <div className="admin-bento">
+                <div className="span-12">{emptyInsight}</div>
+                <section className="panel admin-dashboard__recent span-8" aria-label="最近判读记录">
+                  {recentBlock}
+                </section>
+                <div className="span-4">{actionsBlock}</div>
+              </div>
+              {historyNote}
+            </>
           ) : (
-            <div className="admin-bento">
-              <div className="span-8">{trendBlock}</div>
-              <div className="span-4">{rankedBlock}</div>
-              <div className="span-7">{actionsBlock}</div>
-              <div className="span-5">{historyCard}</div>
-              <section
-                className="panel admin-dashboard__recent span-12"
-                aria-label="最近判读记录"
-              >
-                {recentBlock}
-              </section>
-            </div>
+            <>
+              <div className="admin-bento">
+                <div className="span-8">{trendBlock}</div>
+                <div className="span-4">{rankedBlock}</div>
+                <div className="span-7">{actionsBlock}</div>
+                <section
+                  className="panel admin-dashboard__recent span-12"
+                  aria-label="最近判读记录"
+                >
+                  {recentBlock}
+                </section>
+              </div>
+              {historyNote}
+            </>
           )}
         </>
       )}

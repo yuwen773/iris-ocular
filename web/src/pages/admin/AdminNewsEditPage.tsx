@@ -23,6 +23,7 @@ import {
   ImagePlus,
   Monitor,
   Save,
+  Send,
   Smartphone,
   Trash2,
   Upload,
@@ -46,7 +47,7 @@ import {
   uploadNewsCover,
   type AdminNews,
 } from "@/lib/adminApi"
-import { newsContentValid, newsStatusOptionsForRow, newsStatusView } from "@/lib/adminDomain"
+import { newsStatusOptionsForRow, newsStatusView, userRoleView } from "@/lib/adminDomain"
 import { describeError, type ErrorDetail } from "@/lib/api"
 import { formatTimestamp } from "@/lib/domain"
 import { queryKeys } from "@/lib/queryKeys"
@@ -62,6 +63,15 @@ import {
 } from "@/lib/newsPreview"
 import { sanitizeNewsHtml } from "@/lib/sanitize"
 import { htmlToMarkdown } from "@/lib/htmlToMarkdown"
+import { revisionActionLabel } from "./adminNewsLabels"
+import {
+  clearNewsDraft,
+  newsDraftDiffers,
+  readNewsDraft,
+  useNewsDraftPersist,
+  writeNewsDraft,
+  type NewsDraft,
+} from "./useNewsDraft"
 
 /** 编辑器单独成块：约 1.1MB 的编辑器与高亮库不随编辑页路由块一起下载。 */
 const NewsMarkdownEditor = lazy(() => import("@/components/admin/NewsMarkdownEditor"))
@@ -84,9 +94,13 @@ const EMPTY_FORM: Form = { title: "", content: "", status: 0 }
 
 const MAX_COVER_BYTES = UPLOAD_LIMIT_BYTES
 const NEWS_STATUS_PUBLISHED = 1
+/** 新建文章的草稿键：id 还没生成，所有「新建」共用一份本机草稿。 */
+const NEW_DRAFT_KEY = "new"
 const COVER_ACCEPT = "image/jpeg,image/png"
 const SUMMARY_HINT = "正文至少 30 个字符（后端以正文前 30 个字符生成摘要）"
-const LEAVE_CONFIRM = "有未保存的修改，确定离开编辑页吗？未保存的内容会丢失。"
+const MIN_VISIBLE_LENGTH = 30
+const LEAVE_CONFIRM =
+  "有未保存的修改，确定离开编辑页吗？修改会先存进本机草稿，下次打开这篇文章时可以恢复。"
 /** 新建模式封面引导：uploadCover 需要已存在的 id，首次保存后才能上传。 */
 const NEW_COVER_HINT = "新建保存后会生成记录并进入编辑模式，之后可上传封面。"
 
@@ -108,16 +122,19 @@ function coverProblem(file: File): string | null {
  *  注意这里数的是**字符**，服务于后端那条「正文至少 30 字」的守卫；
  *  文章眉线上的「N 字」是另一套口径（`newsWordCount`：汉字按字、拉丁按词），
  *  与公开页同一个组件、同一个读数。两者数字不同是口径不同，不是少了字，
- *  所以界面上把编辑器这一侧写成「字符」，不跟眉线的「字」混用。 */
+ *  所以界面上把编辑器这一侧写成「字符」，不跟眉线的「字」混用。
+ *
+ *  计数对象是「保存时会真正写进库的那份正文」：旧版 HTML 且正文未改时
+ *  提交的是原始 HTML，不是编辑器里的 Markdown 副本。 */
 /** 正则字面量提到模块级：每次按键新建 RegExp 没有必要。 */
 const WHITESPACE_RUN = /\s+/g
 
-function visibleLength(content: string): number {
-  return newsPlainText(renderNewsHtml(content)).replace(WHITESPACE_RUN, " ").trim().length
+function visibleLength(html: string): number {
+  return newsPlainText(html).replace(WHITESPACE_RUN, " ").trim().length
 }
 
 /**
- * 新闻编辑（真实端点）。
+ * 资讯编辑（真实端点）。
  *
  * 路由 `/admin/news/:id/edit`，`id === "new"` 为新建。编辑模式挂载时 getNews(id)
  * 灌表单，加载/失败走页内三态；取数沿用 requestSeq 递增序号挡过期响应（StrictMode
@@ -127,11 +144,15 @@ function visibleLength(content: string): number {
  * （NewsLifecycleService.applyEdit → create）。保存成功后用 replace 跳到
  * `/admin/news/:id/edit`，后续保存与封面上传都带 id；封面在拿到 id 前不可传。
  *
- * 保存有两条硬规矩：一是 newsContentValid 的 30 字守卫（后端按剥标签后的可见
- * 文本判定，短文返回业务错误码）；二是成功留在本页用页内成功条。
- * 状态下拉按后端合法迁移表收窄（newsStatusOptionsForRow），并透传 note 作为
- * 审核意见 / 下架原因。清除封面把 coverImage 置 undefined，保存时以空串显式上送
- * （后端 NOT_NULL 策略会丢 null，空串才会真正写入库），保存后生效。
+ * 保存有两条硬规矩：一是 30 字守卫（后端按剥标签后的可见文本判定，短文返回业务
+ * 错误码），界面读数与守卫都按「这次要写进库的正文」的可见字符数算；二是成功留在
+ * 本页用页内成功条，且回执写清这次动了哪些状态。状态下拉按后端合法迁移表收窄
+ * （newsStatusOptionsForRow），并透传 note 作为审核意见 / 下架原因。清除封面把
+ * coverImage 置 undefined，保存时以空串显式上送（后端 NOT_NULL 策略会丢 null，
+ * 空串才会真正写入库），保存后生效。
+ *
+ * 标题与正文另有本机草稿保护（见 useNewsDraft）：未提交的内容不会因为会话过期
+ * 或误关页面而消失，但草稿只在本机，恢复与否由用户决定。
  */
 export function AdminNewsEditPage(): ReactElement {
   const { id } = useParams()
@@ -151,7 +172,7 @@ export function AdminNewsEditPage(): ReactElement {
 
   let body: ReactElement
   if (!isNew && newsQuery.isPending) {
-    body = <p className="admin-newsedit__state">正在读取新闻…</p>
+    body = <p className="admin-newsedit__state">正在读取资讯…</p>
   } else if (newsFault) {
     body = (
       <FaultNote
@@ -224,8 +245,10 @@ function NewsEditor(props: {
   const queryClient = useQueryClient()
   const { resolvedTheme } = useTheme()
   const isNew = newsId === null
+  const draftKey = newsId ?? NEW_DRAFT_KEY
 
-  const [form, setForm] = useState<Form>(() => {
+  /** 进入页面时服务器给的版本：草稿比较与「哪些状态变了」都以它为基线。 */
+  const [initialForm] = useState<Form>(() => {
     if (!initial) return EMPTY_FORM
     const raw = initial.content ?? ""
     const isHtml = /<[a-z][\s\S]*>/i.test(raw)
@@ -237,7 +260,23 @@ function NewsEditor(props: {
       note: initial.offlineReason ?? undefined,
     }
   })
-  const [reviewedRevisionNo] = useState(initial?.currentRevisionNo)
+  const [form, setForm] = useState<Form>(initialForm)
+  /** 本机未提交草稿：进入页面时读一次；与服务器版本逐字相同就当没有（顺手清掉）。 */
+  const [pendingDraft, setPendingDraft] = useState<NewsDraft | null>(() => {
+    const stored = readNewsDraft(draftKey)
+    if (!stored) return null
+    const baseline = { title: initialForm.title, content: initialForm.content }
+    if (!newsDraftDiffers(stored, baseline)) {
+      clearNewsDraft(draftKey)
+      return null
+    }
+    return stored
+  })
+  const draft = useNewsDraftPersist(
+    draftKey,
+    { title: form.title, content: form.content },
+    { title: initialForm.title, content: initialForm.content },
+  )
   /** 旧文章的原始 HTML；正文未改时原样提交，避免有损往返。 */
   const [legacyHtml] = useState<string | null>(() => {
     const raw = initial?.content ?? ""
@@ -342,10 +381,30 @@ function NewsEditor(props: {
     setForm((prev) => ({ ...prev, ...next }))
   }
 
+  /** 恢复本机草稿：正文与服务器版本不同时按 Markdown 重写（旧 HTML 的有损转换必须经用户确认）。 */
+  function restoreDraft() {
+    if (!pendingDraft) return
+    revisionRef.current += 1
+    setForm((prev) => ({ ...prev, title: pendingDraft.title, content: pendingDraft.content }))
+    if (pendingDraft.content !== initialForm.content) setContentDirty(true)
+    setDirty(true)
+    setSuccess(null)
+    setPendingDraft(null)
+  }
+
+  /** 丢弃本机草稿：只删本机副本，服务器上的文章不受影响。 */
+  function discardDraft() {
+    clearNewsDraft(draftKey)
+    setPendingDraft(null)
+  }
+
   // 字数走 markdown 渲染 + 剥标签，长文每次按键约 30–45ms。延迟内容让输入
   // 保持紧急优先级，读数落后一帧用户看不出来。
   const deferredContent = useDeferredValue(form.content)
-  const contentLength = useMemo(() => visibleLength(deferredContent), [deferredContent])
+  // 计数对象是「保存时会写进库的那份正文」：旧版 HTML 且正文未改时提交的是
+  // 原始 HTML，读数与保存守卫都必须按它算，否则界面数字和保存结果对不上。
+  const submittedPreview = legacyHtml && !contentDirty ? legacyHtml : renderNewsHtml(deferredContent)
+  const contentLength = useMemo(() => visibleLength(submittedPreview), [submittedPreview])
   // 预览内容与「保存时会写进库的东西」保持一致：旧版 HTML 且正文没改时，
   // 保存提交的是原始 HTML，预览就按 HTML 渲染，避免有损往返让预览与线上不一样。
   const previewContent = legacyHtml && !contentDirty ? legacyHtml : form.content
@@ -360,9 +419,13 @@ function NewsEditor(props: {
       previewFormat === "html" ? sanitizeNewsHtml(previewContent) : renderNewsHtml(previewContent)
     return newsPlainText(html).replace(/\s+/g, " ").trim().slice(0, 30)
   }, [tab, previewContent, previewFormat])
+  const publishingCandidate = newsId !== null && initial?.curationCandidateId != null
+    && form.status === NEWS_STATUS_PUBLISHED && initial.status !== NEWS_STATUS_PUBLISHED
   // 侧栏读数位窄：同一状态用短标签，避免「没有未保存的修改」把数字列挤歪。
   const saveStateShort = saving
-    ? "保存中…"
+    ? publishingCandidate
+      ? "正在发布…"
+      : "正在保存…"
     : dirty
       ? "未保存"
       : success
@@ -373,8 +436,11 @@ function NewsEditor(props: {
   // 保存状态只在这一处读数（工具行）。色点只是提示，颜色不是唯一信息载体：
   // 真正的状态是那行字。
   const saveStateKind = saving ? "saving" : dirty ? "dirty" : success ? "saved" : "idle"
-  const publishingCandidate = newsId !== null && initial?.curationCandidateId != null
-    && form.status === NEWS_STATUS_PUBLISHED && initial.status !== NEWS_STATUS_PUBLISHED
+
+  /** 状态读数：缺省（老数据）不冒充草稿。 */
+  function statusLabel(status?: number | null): string {
+    return status == null ? "未知" : newsStatusView(status).label
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -388,14 +454,16 @@ function NewsEditor(props: {
       setFormFault(validationFault("请输入本次发布的审核意见。"))
       return
     }
-    if (!publishingCandidate && !newsContentValid(form.content)) {
-      setFormFault(validationFault(SUMMARY_HINT))
-      return
-    }
 
     // 正文未改时原样保留已提交的 HTML。
     const content = legacyHtml && !contentDirty ? legacyHtml : renderNewsHtml(form.content)
     const submittedContent = initial?.content ?? ""
+    // 与界面读数同一个口径：数「这次要写进库的正文」的可见字符。
+    // 原始 Markdown 长度不是后端的判定依据，按它放行只会把失败留到服务端。
+    if (!publishingCandidate && visibleLength(content) < MIN_VISIBLE_LENGTH) {
+      setFormFault(validationFault(SUMMARY_HINT))
+      return
+    }
     if (publishingCandidate && (
       form.title !== (initial.title ?? "")
       || (form.content !== submittedContent && content !== submittedContent)
@@ -412,6 +480,9 @@ function NewsEditor(props: {
       let savedId: string
       if (publishingCandidate) {
         // 状态入口只发布已送审的版本，保留其正文和证据摘要。
+        // 修订号取「最新的服务端数据」：发布成功后详情会被重新取回，
+        // 下一次发布必须带上新版本，不能停在进入页面时的旧读数。
+        const reviewedRevisionNo = initial.currentRevisionNo
         const reviewedRevisions = reviewedRevisionNo == null ? undefined : { [newsId]: reviewedRevisionNo }
         const result = await changeNewsStatusBatch([newsId], NEWS_STATUS_PUBLISHED, note, reviewedRevisions)
         if (result.succeeded !== 1) {
@@ -438,14 +509,28 @@ function NewsEditor(props: {
       if (unchanged) setDirty(false)
       if (isNew) {
         // 新建后回填路由：换成带 id 的编辑路由，下一次保存与封面上传都带 id。
+        // 草稿跟着换键：保存期间的新修改挂到新 id 下，回来还能恢复。
+        draft.handoff()
+        clearNewsDraft(draftKey)
+        if (!unchanged) writeNewsDraft(savedId, { title: form.title, content: form.content })
         setSuccess(
           unchanged
-            ? "已创建，可继续上传封面或修改"
+            ? `已创建（${statusLabel(form.status)}），可继续上传封面或修改`
             : "已创建；保存期间的新修改尚未保存",
         )
         navigate(`/admin/news/${savedId}/edit`, { replace: true })
       } else {
-        setSuccess(unchanged ? "已保存" : "已保存；保存期间的新修改尚未保存")
+        // 回执写清这次操作动了哪些状态：「保存」和「发布 / 提审」不是一回事。
+        const from = statusLabel(initial?.status)
+        const to = statusLabel(form.status)
+        const receipt = publishingCandidate
+          ? `已发布：${from} → ${to}，本次审核意见已留痕`
+          : form.status !== initial?.status
+            ? `已保存，发布状态：${from} → ${to}`
+            : `已保存，发布状态未变（${to}）`
+        setSuccess(unchanged ? receipt : `${receipt}；保存期间的新修改尚未保存`)
+        // 没有在途修改才算「已落盘」；否则草稿继续保护那些还没保存的输入。
+        if (unchanged) draft.clear()
       }
     } catch (cause) {
       setActionError(describeError(cause))
@@ -549,7 +634,16 @@ function NewsEditor(props: {
               disabled={saving}
             >
               {saving ? (
-                "保存中…"
+                publishingCandidate ? (
+                  "正在发布…"
+                ) : (
+                  "正在保存…"
+                )
+              ) : publishingCandidate ? (
+                <>
+                  <Send size={14} strokeWidth={2} aria-hidden="true" />
+                  发布
+                </>
               ) : isNew ? (
                 <>
                   <Check size={14} strokeWidth={2} aria-hidden="true" />
@@ -563,6 +657,32 @@ function NewsEditor(props: {
               )}
             </button>
           </div>
+
+          {/* 本机草稿：会话过期、误关页面后回来，先问要不要恢复，不静默覆盖当前正文。 */}
+          {pendingDraft ? (
+            <div className="admin-newsedit__draft" role="status">
+              <p className="admin-newsedit__draft-text">
+                本机存有一份未提交的草稿（{new Date(pendingDraft.savedAt).toLocaleString("zh-CN")}
+                {" "}保存），与服务器上的版本不同。
+              </p>
+              <div className="admin-newsedit__draft-actions">
+                <button
+                  type="button"
+                  className="admin-btn admin-btn--primary admin-btn--sm"
+                  onClick={restoreDraft}
+                >
+                  恢复草稿
+                </button>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn--ghost admin-btn--sm"
+                  onClick={discardDraft}
+                >
+                  丢弃草稿
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {/* 新建模式：先落库拿 id，才能上传封面。 */}
           {isNew ? (
@@ -816,7 +936,7 @@ function NewsEditor(props: {
                 <img
                   className="admin-newsedit__cover-thumb"
                   src={form.coverImage}
-                  alt="新闻封面"
+                  alt="资讯封面"
                 />
               ) : (
                 <span className="admin-newsedit__cover-empty num" aria-hidden="true">
@@ -959,12 +1079,12 @@ function NewsEditor(props: {
               >
                 <div className="admin-workbench__sourcehead">
                   <span className="admin-workbench__mono">
-                    v{rev.revisionNo ?? "?"} · {rev.action || "UPDATE"}
+                    v{rev.revisionNo ?? "?"} · {revisionActionLabel(rev.action)}
                   </span>
                   <RiskTag risk={statusView.risk}>{statusView.label}</RiskTag>
                 </div>
                 <div className="admin-workbench__mono">
-                  {formatTimestamp(rev.createdAt ?? undefined)} · {rev.actorRole || "—"}
+                  {formatTimestamp(rev.createdAt ?? undefined)} · {rev.actorRole ? userRoleView(rev.actorRole).label : "—"}
                 </div>
                 {rev.reviewNote ? (
                   <p className="admin-workbench__note">变更/审核说明：{rev.reviewNote}</p>

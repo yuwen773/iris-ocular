@@ -1076,8 +1076,17 @@ a.records__row:focus-visible {
 .records-tools__search {
   display: flex;
   flex: 1 1 330px;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 260px;
+}
+
+/* 检索口径提示（病名换算 / 多类命中）：贴在检索行下面，不挤占按钮位。 */
+.records-tools__hint {
+  flex-basis: 100%;
+  margin: -2px 0 0;
+  font-size: 11px;
+  color: var(--brand-muted);
 }
 
 .records-tools__search .lg-input {
@@ -1166,6 +1175,10 @@ a.records__row:focus-visible {
   margin: 0;
   font-size: 11px;
   color: var(--brand-muted);
+}
+
+.records-meta__refreshing {
+  color: var(--brand-primary);
 }
 
 .records-listbar__sort {

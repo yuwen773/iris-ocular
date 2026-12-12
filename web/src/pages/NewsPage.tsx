@@ -1,7 +1,8 @@
 import "@/styles/news.css"
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { useLocation, useSearchParams } from "react-router-dom"
 import { describeError, listNews } from "@/lib/api"
 import { queryKeys } from "@/lib/queryKeys"
 import { newsDate } from "@/lib/news"
@@ -18,12 +19,85 @@ import { NewsCard } from "@/components/news/NewsCard"
 
 // 头条占 1 条，下面正好排满三行 3 列；翻页时不会留下半行空卡。
 const PAGE_SIZE = 10
+// 输入后停顿一下再检索：逐字敲不会每敲一个键就发一次请求；
+// 回车或点「检索」则立即生效。
+const SEARCH_DEBOUNCE_MS = 300
+// 详情页回链要带回进入前的列表状态；两边共用这一个键名。
+const LIST_STORAGE_KEY = "iris:news:list"
+
+function readPage(value: string | null) {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1
+}
+
+function readSort(value: string | null): NewsSort {
+  return value === "ascend" || value === "descend" ? value : "descend"
+}
 
 export function NewsPage() {
-  const [page, setPage] = useState(1)
-  const [keyword, setKeyword] = useState("")
-  const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<NewsSort>("descend")
+  // 搜索词、排序、页码以 URL 查询串为准：刷新、分享链接、从详情页返回时
+  // 都回到同一份列表状态，不再只存在组件 state 里。
+  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+
+  const page = readPage(searchParams.get("page"))
+  const query = (searchParams.get("q") ?? "").trim()
+  const sort = readSort(searchParams.get("sort"))
+
+  // 输入框保留正在键入的草稿；URL 里的 q 是已生效的检索词。
+  const [keyword, setKeyword] = useState(query)
+  // 记住最近一次写进 URL 的检索词：只有 URL 被外部（前进 / 后退）改动时，
+  // 才把输入框同步回来，避免防抖写入和自己的同步互相打架。
+  const appliedQuery = useRef(query)
+
+  const writeParams = useCallback(
+    (next: { q: string; sort: NewsSort; page: number }, options?: { replace?: boolean }) => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev)
+          const nextQuery = next.q.trim()
+          // 默认值不落进 URL：/news 就是「最新、第 1 页、全部」。
+          if (nextQuery) params.set("q", nextQuery)
+          else params.delete("q")
+          if (next.sort === "ascend") params.set("sort", "ascend")
+          else params.delete("sort")
+          if (next.page > 1) params.set("page", String(next.page))
+          else params.delete("page")
+          return params
+        },
+        { replace: options?.replace },
+      )
+    },
+    [setSearchParams],
+  )
+
+  // 外部改动 URL（浏览器前进 / 后退、粘贴另一条链接）时，把输入框同步到 q。
+  useEffect(() => {
+    if (appliedQuery.current === query) return
+    appliedQuery.current = query
+    setKeyword(query)
+  }, [query])
+
+  // 即时检索：输入停顿后自动查询；清空输入立即回到全部（由 clear 处理）。
+  useEffect(() => {
+    const next = keyword.trim()
+    if (next === query) return
+    const timer = window.setTimeout(() => {
+      appliedQuery.current = next
+      // 防抖写入用 replace：逐字敲不会在历史里留下每一下按键。
+      writeParams({ q: next, sort, page: 1 }, { replace: true })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [keyword, query, sort, writeParams])
+
+  // 把列表地址留给详情页的回链：搜索、排序、页码都跟着回去。
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(LIST_STORAGE_KEY, `${location.pathname}${location.search}`)
+    } catch {
+      // 隐私模式等禁用存储的场景：详情页回链退回 /news，列表本身不受影响。
+    }
+  }, [location.pathname, location.search])
 
   // 已应用的筛选 + 分页：同时是查询键和请求体。键一变就是另一页数据，
   // 加载态由查询自己给出，不再需要 effect 里同步改状态。
@@ -81,7 +155,7 @@ export function NewsPage() {
   // 新一页的第一行在屏幕外，谁也看不见。
   //
   // **只有翻页按钮会滚**。只看 `page` 变没变是不够的：在第 2 页检索时
-  // `setPage(1)` 也会改页码，一滚就把刚用过的检索框推出视口，结果页上
+  // 页码会回到 1，一滚就把刚用过的检索框推出视口，结果页上
   // 看不到自己搜的是什么。所以用一次性标记把「翻页动作」和「页码变化」分开。
   const listRef = useRef<HTMLElement>(null)
   const pagerScroll = useRef(false)
@@ -95,32 +169,51 @@ export function NewsPage() {
   function goToPage(next: number) {
     if (next === page) return
     pagerScroll.current = true
-    setPage(next)
+    writeParams({ q: query, sort, page: next })
   }
 
+  // 回车 / 点「检索」：不等防抖，立即生效。检索词没变时刷新当前结果，
+  // 让「按下去有回应」；已停在第 1 页时不必再写一次相同的 URL。
   function search(event: FormEvent) {
     event.preventDefault()
     const next = keyword.trim()
-    setQuery(next)
-    setPage(1)
+    appliedQuery.current = next
+    if (next === query && page === 1) {
+      void listQuery.refetch()
+      return
+    }
+    writeParams({ q: next, sort, page: 1 })
   }
 
+  // 清空输入立即回到全部：不等防抖，也不留一个「清掉了但列表还没变」的中间态。
   function clear() {
+    appliedQuery.current = ""
     setKeyword("")
-    setQuery("")
-    setPage(1)
+    if (!query && page === 1) {
+      void listQuery.refetch()
+      return
+    }
+    writeParams({ q: "", sort, page: 1 })
   }
 
   function changeSort(next: NewsSort) {
     if (next === sort) return
-    setSort(next)
-    setPage(1)
+    // 排序是显式动作：顺带把正在输入的检索词一起生效，不让草稿被丢掉。
+    const nextQuery = keyword.trim()
+    appliedQuery.current = nextQuery
+    writeParams({ q: nextQuery, sort: next, page: 1 })
   }
 
   return (
     <div className="is-field is-brand-page">
 
-      <main id="main-content" tabIndex={-1} className="wrap news" ref={listRef}>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="wrap news"
+        ref={listRef}
+        aria-busy={listQuery.isFetching}
+      >
         <JournalHeader
           keyword={keyword}
           onKeywordChange={setKeyword}
@@ -158,7 +251,7 @@ export function NewsPage() {
               // 骨架与真卡同形：加载完切过去时版式不跳。
               // 外层是 live region：视觉用户看到骨架，读屏用户听到「正在加载」。
               <div className="news-skeleton" role="status" aria-live="polite">
-                <span className="sr-only">正在加载资讯…</span>
+                <span className="sr-only">加载中…</span>
                 {Array.from({ length: 6 }, (_, index) => (
                   <div className="news-skeleton__card" key={index} aria-hidden="true">
                     <span className="news-skeleton__plate" />

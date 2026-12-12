@@ -1,6 +1,6 @@
 import "@/styles/records.css"
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import {
   ArrowUpRight,
   CalendarDays,
@@ -13,13 +13,12 @@ import {
   LayoutGrid,
   List,
   Maximize2,
-  MoreHorizontal,
   RotateCcw,
   Search,
   UserRoundCheck,
   X,
 } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button, Glass, SearchField, Select } from "glisse"
 
@@ -39,11 +38,15 @@ import {
 import { queryKeys } from "@/lib/queryKeys"
 import { useSession } from "@/lib/session"
 import {
+  abstainReasonLabel,
   canonicalClassName,
   classCode,
+  classSearchHint,
+  classSearchLabel,
   confidencePercent,
   formatTimestamp,
   normalizeConfidence,
+  recordNo,
   severityLabel,
   severityRisk,
   summaryProbabilityReading,
@@ -56,7 +59,6 @@ import { EmptyFrame } from "@/components/EmptyFrame"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
 import { RiskTag } from "@/components/RiskTag"
 import { SegmentedKeyboard } from "@/components/ui/segmented"
-import { Menu, MenuItem } from "@/components/ui/menu"
 import { Dialog } from "@/components/ui/dialog"
 
 type RecordStatus = "all" | "review" | "rejected"
@@ -67,17 +69,12 @@ const PAGE_SIZE = 10
 const PAGE_SIZES = [10, 20, 50]
 
 function displayName(item: DiagnosisManage): string {
-  if (item.aiRejected) return "AI 拒识"
+  if (item.aiRejected) return "未给出结论"
   return (
     canonicalClassName(item.result ?? undefined) ??
     item.result ??
     "未给出判读结果"
   )
-}
-
-function recordCode(id: string): string {
-  const compact = id.replace(/\D/g, "")
-  return `#${(compact || id).slice(-8)}`
 }
 
 function calibrationLabel(item: DiagnosisManage): string | null {
@@ -100,17 +97,30 @@ function pageSlots(page: number, pages: number): Array<number | "gap"> {
   return slots
 }
 
+/** URL 里的筛选状态：刷新、返回、分享链接都不丢。 */
+function parsePage(value: string | null): number {
+  const parsed = Number(value ?? "1")
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1
+}
+
 export function RecordsPage() {
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE)
-  const [keyword, setKeyword] = useState("")
-  const [query, setQuery] = useState("")
-  const [status, setStatus] = useState<RecordStatus>("all")
-  const [startDate, setStartDate] = useState("")
-  const [endDate, setEndDate] = useState("")
-  const [sortOrder, setSortOrder] = useState<RecordSort>("DESC")
-  const [view, setView] = useState<RecordView>("list")
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [urlParams, setUrlParams] = useSearchParams()
+  const page = parsePage(urlParams.get("page"))
+  const sizeParam = Number(urlParams.get("size") ?? PAGE_SIZE)
+  const pageSize = PAGE_SIZES.includes(sizeParam) ? sizeParam : PAGE_SIZE
+  const query = (urlParams.get("q") ?? "").trim()
+  const status: RecordStatus =
+    urlParams.get("status") === "review"
+      ? "review"
+      : urlParams.get("status") === "rejected"
+        ? "rejected"
+        : "all"
+  const startDate = urlParams.get("from") ?? ""
+  const endDate = urlParams.get("to") ?? ""
+  const sortOrder: RecordSort = urlParams.get("sort") === "asc" ? "ASC" : "DESC"
+  const view: RecordView = urlParams.get("view") === "cards" ? "cards" : "list"
+  // 输入框是即时编辑的，提交（或停顿）后才写进 URL；URL 变化时反向同步输入框（返回键）。
+  const [keyword, setKeyword] = useState(query)
   const [reexaminedId, setReexaminedId] = useState<string | null>(null)
   const [submittingId, setSubmittingId] = useState<string | null>(null)
   const [preview, setPreview] = useState<DiagnosisManage | null>(null)
@@ -122,11 +132,15 @@ export function RecordsPage() {
   const { status: sessionStatus, scope } = useSession()
   const authed = sessionStatus === "authed"
 
+  // 用户看到的类别名与库内短名不是一套（「年龄相关性黄斑变性」库里是「AMD」）：
+  // 检索前先换成库内原值，照抄界面上的病名才查得到。
+  const storedQuery = classSearchLabel(query) ?? query
+
   const params = useMemo<MyDiagnosisQuery>(
     () => ({
       current: page,
       pageSize,
-      ...(query ? { result: query } : {}),
+      ...(storedQuery ? { result: storedQuery } : {}),
       ...(status === "review" ? { requiresReview: true } : {}),
       ...(status === "rejected" ? { aiRejected: true } : {}),
       ...(startDate ? { startDate } : {}),
@@ -134,7 +148,7 @@ export function RecordsPage() {
       sortField: "createTime",
       sortOrder,
     }),
-    [endDate, page, pageSize, query, sortOrder, startDate, status]
+    [endDate, page, pageSize, sortOrder, startDate, status, storedQuery]
   )
 
   const listKey = queryKeys.records.mine(scope, params)
@@ -152,6 +166,20 @@ export function RecordsPage() {
     !loading && data === undefined && listQuery.error
       ? describeError(listQuery.error)
       : null
+
+  // 背景刷新失败时列表不会消失（数据还在），但也别装作没事：丢一条可重试的提示。
+  const lastRefreshError = useRef<unknown>(null)
+  useEffect(() => {
+    if (!listQuery.isError || data === undefined) return
+    if (listQuery.error === lastRefreshError.current) return
+    lastRefreshError.current = listQuery.error
+    push(
+      faultFromError(listQuery.error, {
+        intent: "generic",
+        action: { label: "重试", run: () => void listQuery.refetch() },
+      }),
+    )
+  }, [data, listQuery, push])
 
   const statsQuery = useQuery({
     queryKey: queryKeys.records.stats(scope),
@@ -181,7 +209,6 @@ export function RecordsPage() {
 
   async function submitReexamine(id: string) {
     setSubmittingId(id)
-    setOpenMenuId(null)
     try {
       await requestReexamine(id)
       setReexaminedId(id)
@@ -198,51 +225,93 @@ export function RecordsPage() {
     }
   }
 
+  /** 改写筛选参数；默认回到第 1 页（改筛选却停在旧页码 = 空列表）。 */
+  const applyParams = useCallback(
+    (patch: Record<string, string | null>, resetPage = true) => {
+      const next = new URLSearchParams(urlParams)
+      // 还在防抖里的搜索词要跟着这次点击一起生效：否则改筛选 / 翻页会用
+      // URL 里的旧 q 覆盖输入框，把用户刚打的字悄悄抹掉。
+      const pendingQuery = keyword.trim()
+      if (!("q" in patch) && pendingQuery !== query) {
+        if (pendingQuery) next.set("q", pendingQuery)
+        else next.delete("q")
+      }
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === null || value === "") next.delete(key)
+        else next.set(key, value)
+      }
+      if (resetPage && !("page" in patch)) next.delete("page")
+      setUrlParams(next, { replace: true })
+    },
+    [setUrlParams, urlParams, keyword, query],
+  )
+
+  function applySearch(value: string) {
+    const trimmed = value.trim()
+    if (trimmed === query) return
+    setKeyword(trimmed)
+    applyParams({ q: trimmed || null })
+  }
+
   function search(event: FormEvent) {
     event.preventDefault()
-    setQuery(keyword.trim())
-    setPage(1)
+    applySearch(keyword)
   }
 
   function clearSearch() {
     setKeyword("")
-    setQuery("")
-    setPage(1)
+    applySearch("")
   }
 
   function clearFilters() {
     setKeyword("")
-    setQuery("")
-    setStatus("all")
-    setStartDate("")
-    setEndDate("")
-    setPage(1)
+    applyParams({ q: null, status: null, from: null, to: null })
   }
 
   function changeStatus(next: RecordStatus) {
     if (next === status) return
-    setStatus(next)
-    setPage(1)
+    applyParams({ status: next === "all" ? null : next })
   }
 
   function changeSort(next: RecordSort) {
     if (next === sortOrder) return
-    setSortOrder(next)
-    setPage(1)
+    applyParams({ sort: next === "ASC" ? "asc" : null })
+  }
+
+  function changeView(next: RecordView) {
+    if (next === view) return
+    applyParams({ view: next === "cards" ? "cards" : null }, false)
   }
 
   function changePageSize(value: string) {
     const next = Number(value)
     if (!PAGE_SIZES.includes(next) || next === pageSize) return
-    setPageSize(next)
-    setPage(1)
+    applyParams({ size: next === PAGE_SIZE ? null : String(next), page: null })
   }
 
   function goPage(next: number) {
     if (next === page) return
     pagerScroll.current = true
-    setPage(next)
+    applyParams({ page: next === 1 ? null : String(next) }, false)
   }
+
+  // 输入框与 URL 双向同步：浏览器返回键改了 q，输入框要跟着回去。
+  // 用 ref 记住上次同步的 query：只有真的变了才 setState，挂载时不做无谓更新。
+  const syncedQuery = useRef(query)
+  useEffect(() => {
+    if (syncedQuery.current === query) return
+    syncedQuery.current = query
+    setKeyword(query)
+  }, [query])
+
+  // 检索即停即查（防抖 400ms）。以前「回车才查、清空却立即生效」是两套规矩。
+  useEffect(() => {
+    const trimmed = keyword.trim()
+    if (trimmed === query) return
+    const timer = window.setTimeout(() => applySearch(trimmed), 400)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyword, query])
 
   if (sessionStatus === "anon") {
     return (
@@ -283,19 +352,14 @@ export function RecordsPage() {
             if (!value && query) clearSearch()
           }}
           onSearch={search}
-          loading={loading}
+          loading={listQuery.isFetching}
+          searchHint={classSearchHint(query)}
           status={status}
           onStatusChange={changeStatus}
           startDate={startDate}
           endDate={endDate}
-          onStartDateChange={(value) => {
-            setStartDate(value)
-            setPage(1)
-          }}
-          onEndDateChange={(value) => {
-            setEndDate(value)
-            setPage(1)
-          }}
+          onStartDateChange={(value) => applyParams({ from: value || null })}
+          onEndDateChange={(value) => applyParams({ to: value || null })}
           hasFilters={hasFilters}
           onClearFilters={clearFilters}
         />
@@ -331,7 +395,7 @@ export function RecordsPage() {
             </p>
             <p className="records-empty__body">
               {hasFilters
-                ? "当前检索条件没有命中记录，清空筛选后再看。"
+                ? "没有符合当前筛选条件的记录，清空筛选后再看。"
                 : "上传一张眼底影像开始第一次判读，记录会按时间倒序排在这里。"}
             </p>
             {hasFilters ? (
@@ -341,7 +405,7 @@ export function RecordsPage() {
                 size="lg"
                 onClick={clearFilters}
               >
-                清除筛选
+                清空筛选
               </Button>
             ) : (
               <Link className="btn" to="/diagnosis">
@@ -360,8 +424,9 @@ export function RecordsPage() {
               pages={pages}
               scope={scoped.scope}
               view={view}
-              onViewChange={setView}
+              onViewChange={changeView}
               sort={sortOrder}
+              refreshing={listQuery.isFetching && !loading}
               onSortChange={changeSort}
             />
 
@@ -372,8 +437,6 @@ export function RecordsPage() {
               pageSize={pageSize}
               reexaminedId={reexaminedId}
               submittingId={submittingId}
-              openMenuId={openMenuId}
-              onOpenMenu={setOpenMenuId}
               onReexamine={(id) => void submitReexamine(id)}
               onPreview={setPreview}
             />
@@ -403,7 +466,7 @@ export function RecordsPage() {
                     {displayName(preview)}
                   </p>
                   <p className="records-preview__meta num">
-                    {recordCode(preview.id)} ·{" "}
+                    {recordNo(preview.id)} ·{" "}
                     {formatTimestamp(preview.createTime)}
                   </p>
                 </div>
@@ -423,7 +486,7 @@ export function RecordsPage() {
                 />
               </div>
               <p className="records-preview__note">
-                这里是判读当时的原始影像；诊断结论与读数以报告页为准。
+                这里是判读当时的原始影像；判读结论与读数以报告页为准。
               </p>
             </>
           ) : null}
@@ -528,6 +591,7 @@ function RecordsTools({
   onKeywordChange,
   onSearch,
   loading,
+  searchHint,
   status,
   onStatusChange,
   startDate,
@@ -541,6 +605,8 @@ function RecordsTools({
   onKeywordChange: (value: string) => void
   onSearch: (event: FormEvent) => void
   loading: boolean
+  /** 检索口径提示（病名换算、多类命中），没有就不显示。 */
+  searchHint: string | null
   status: RecordStatus
   onStatusChange: (value: RecordStatus) => void
   startDate: string
@@ -556,8 +622,8 @@ function RecordsTools({
         <SearchField
           value={keyword}
           onValueChange={onKeywordChange}
-          placeholder="搜索诊断结果或记录"
-          aria-label="搜索诊断结果"
+          placeholder="搜索病名、判读结果或记录编号"
+          aria-label="搜索病名、判读结果或记录编号"
           size="lg"
           clearable
         />
@@ -565,6 +631,7 @@ function RecordsTools({
           <Search size={16} strokeWidth={2} aria-hidden="true" />
           检索
         </Button>
+        {searchHint ? <p className="records-tools__hint">{searchHint}</p> : null}
       </form>
 
       <div
@@ -647,7 +714,7 @@ function RecordsTools({
         disabled={!hasFilters}
         onClick={onClearFilters}
       >
-        清除筛选
+        清空筛选
       </Button>
     </div>
   )
@@ -718,6 +785,7 @@ function RecordsListBar({
   onViewChange,
   sort,
   onSortChange,
+  refreshing,
 }: {
   total: number
   page: number
@@ -727,6 +795,7 @@ function RecordsListBar({
   onViewChange: (value: RecordView) => void
   sort: RecordSort
   onSortChange: (value: RecordSort) => void
+  refreshing: boolean
 }) {
   return (
     <>
@@ -764,6 +833,11 @@ function RecordsListBar({
 
         <p className="records-meta num">
           <span>共 {total} 条记录</span>
+          {refreshing ? (
+            <span className="records-meta__refreshing" role="status">
+              正在刷新…
+            </span>
+          ) : null}
           <span aria-hidden="true">·</span>
           <span>
             第 {String(page).padStart(2, "0")} /{" "}
@@ -807,8 +881,6 @@ function RecordsLedger({
   pageSize,
   reexaminedId,
   submittingId,
-  openMenuId,
-  onOpenMenu,
   onReexamine,
   onPreview,
 }: {
@@ -818,8 +890,6 @@ function RecordsLedger({
   pageSize: number
   reexaminedId: string | null
   submittingId: string | null
-  openMenuId: string | null
-  onOpenMenu: (id: string | null) => void
   onReexamine: (id: string) => void
   onPreview: (item: DiagnosisManage) => void
 }) {
@@ -830,7 +900,7 @@ function RecordsLedger({
           <thead>
             <tr>
               <th scope="col">眼底影像</th>
-              <th scope="col">诊断结果</th>
+              <th scope="col">判读结果</th>
               <th scope="col">读数</th>
               <th scope="col">人工复核 · 复诊</th>
               <th scope="col">记录编号</th>
@@ -894,7 +964,7 @@ function RecordsLedger({
                   <RecordStatusCell item={item} reexaminedId={reexaminedId} />
                 </td>
                 <td className="records-table__record num" title={item.id}>
-                  {recordCode(item.id)}
+                  {recordNo(item.id)}
                 </td>
                 <td className="records-table__time num">
                   {formatTimestamp(item.createTime)}
@@ -902,11 +972,8 @@ function RecordsLedger({
                 <td>
                   <RecordActions
                     item={item}
-                    menuScope="table"
                     reexaminedId={reexaminedId}
                     submittingId={submittingId}
-                    openMenuId={openMenuId}
-                    onOpenMenu={onOpenMenu}
                     onReexamine={onReexamine}
                   />
                 </td>
@@ -940,7 +1007,7 @@ function RecordsLedger({
                   ) : null}
                 </span>
                 <span className="records-card__time num">
-                  {recordCode(item.id)} · {formatTimestamp(item.createTime)}
+                  {recordNo(item.id)} · {formatTimestamp(item.createTime)}
                 </span>
               </span>
             </Link>
@@ -966,12 +1033,9 @@ function RecordsLedger({
               </Link>
               <RecordActions
                 item={item}
-                menuScope="cards"
                 withReportLink={false}
                 reexaminedId={reexaminedId}
                 submittingId={submittingId}
-                openMenuId={openMenuId}
-                onOpenMenu={onOpenMenu}
                 onReexamine={onReexamine}
               />
             </div>
@@ -993,8 +1057,8 @@ function RecordReading({ item }: { item: DiagnosisManage }) {
   if (item.aiRejected) {
     return (
       <div className="records-reading records-reading--empty">
-        <RiskTag risk="critical">AI 拒识</RiskTag>
-        <span>{item.abstainReason || "模型未给出结论"}</span>
+        <RiskTag risk="attention">未给出结论</RiskTag>
+        <span>{abstainReasonLabel(item.abstainReason) ?? "模型未给出结论"}</span>
       </div>
     )
   }
@@ -1063,31 +1127,21 @@ function RecordStatusCell({
 
 function RecordActions({
   item,
-  menuScope,
   withReportLink = true,
   reexaminedId,
   submittingId,
-  openMenuId,
-  onOpenMenu,
   onReexamine,
 }: {
   item: DiagnosisManage
-  /**
-   * 列表和卡片两套视图会同时挂载（窄屏固定显示卡片），同一行的两个
-   * 触发器必须用不同的菜单键，否则点一个会同时弹出两个 portal 菜单。
-   */
-  menuScope: "table" | "cards"
   /** 卡片页脚已有报告入口，这里不再重复第二个「查看报告」。 */
   withReportLink?: boolean
   reexaminedId: string | null
   submittingId: string | null
-  openMenuId: string | null
-  onOpenMenu: (id: string | null) => void
   onReexamine: (id: string) => void
 }) {
   const view = reexamineView(item, reexaminedId === item.id)
   const canReexamine = view === "request" || view === "reviewed"
-  const menuKey = `${menuScope}:${item.id}`
+  const pending = submittingId === item.id
 
   return (
     <div className="records-row-actions">
@@ -1097,36 +1151,17 @@ function RecordActions({
           查看报告
         </Link>
       ) : null}
+      {/* 申请复诊是这一行唯一会改状态的操作：放在明面上，不藏进只有一个条目的「更多」菜单。 */}
       {canReexamine ? (
-        <Menu
-          label={`更多操作：${displayName(item)}`}
-          trigger={
-            <button
-              type="button"
-              className="records-iconbtn"
-              aria-label={`更多操作：${displayName(item)}`}
-              title={`更多操作：${displayName(item)}`}
-            >
-              <MoreHorizontal size={16} strokeWidth={1.9} aria-hidden="true" />
-            </button>
-          }
-          popupClassName="records-menu"
-          positionerClassName="records-menu__positioner"
-          open={openMenuId === menuKey}
-          onOpenChange={(open) => onOpenMenu(open ? menuKey : null)}
+        <Button
+          type="button"
+          variant="glass"
+          size="sm"
+          disabled={pending}
+          onClick={() => onReexamine(item.id)}
         >
-          <MenuItem
-            className="records-menu__item"
-            disabled={submittingId === item.id}
-            onSelect={() => onReexamine(item.id)}
-          >
-            {submittingId === item.id
-              ? "提交中…"
-              : view === "reviewed"
-                ? "再次申请复诊"
-                : "申请复诊"}
-          </MenuItem>
-        </Menu>
+          {pending ? "正在提交…" : view === "reviewed" ? "再次申请复诊" : "申请复诊"}
+        </Button>
       ) : null}
     </div>
   )

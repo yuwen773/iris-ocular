@@ -1,32 +1,39 @@
 import { useRef, useState } from "react"
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
-import { Button, Checkbox, Input } from "glisse"
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import { Button, Input } from "glisse"
 import { ArrowRight, Eye, EyeOff, Lock, User } from "lucide-react"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 import { useFormSubmit } from "@/components/system/useFormSubmit"
 import { authFormMessage } from "@/lib/authForm"
+import { useAuthDraft } from "@/lib/authDraft"
 import { useSession } from "@/lib/session"
 import { safeRedirect } from "@/lib/redirect"
 import { faultFromError, validationFault, type Fault } from "@/lib/faults"
 
 export function LoginPage() {
-  const { signIn } = useSession()
+  const { status, signIn } = useSession()
   const navigate = useNavigate()
   const location = useLocation()
   const [params] = useSearchParams()
   const redirect = safeRedirect(params.get("redirect"))
+  // 账号和密码与注册表单共用草稿：切过去看一眼再回来不用重打。
+  const { account, password, setAccount, setPassword } = useAuthDraft()
 
-  // 注册页回执：成功创建后跳到这里，带着账号与本页提示。
-  const receipt = location.state as { created?: boolean; account?: string } | null
+  // 注册页回执：账号已建好但自动登录没成，账号已经在草稿里。
+  const receipt = location.state as { created?: boolean } | null
+  // 会话过期被送回来的：落地页必须说一句为什么，否则用户不知道自己为什么被弹走。
+  const expired = params.get("reason") === "expired"
 
-  const [account, setAccount] = useState(receipt?.created ? (receipt.account ?? "") : "")
-  const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [fault, setFault] = useState<Fault | null>(null)
   const [field, setField] = useState<"account" | "password" | null>(null)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState(
-    receipt?.created ? "请用刚才的账号登录。" : null,
+    expired
+      ? "登录已过期，请重新登录。登录后会回到刚才的页面。"
+      : receipt?.created
+        ? "请用刚才的账号登录。"
+        : null,
   )
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -67,13 +74,20 @@ export function LoginPage() {
 
   const message = fault ? authFormMessage(fault, "login") : null
 
+  // 已经登录的人不该停在登录页：系统知道他们是谁，直接送到要去的地方。
+  if (status === "authed") return <Navigate to={redirect} replace />
+
   return (
     <>
       <h2 className="sr-only">登录</h2>
 
       <form className="form auth-form" ref={formRef} onSubmit={submit} noValidate>
         {notice && !message ? (
-          <IrisFormAlert severity="info" title="账号已创建" detail={notice} />
+          <IrisFormAlert
+            severity="info"
+            title={expired ? "登录已过期" : "账号已创建"}
+            detail={notice}
+          />
         ) : null}
 
         {message && !field ? (
@@ -84,7 +98,7 @@ export function LoginPage() {
             action={
               message.retryable ? (
                 <button className="iris-form-alert__retry" type="button" onClick={onRetry}>
-                  再试一次
+                  重试
                 </button>
               ) : undefined
             }
@@ -154,7 +168,7 @@ export function LoginPage() {
             autoComplete="current-password"
             placeholder="请输入密码"
             aria-invalid={field === "password" || undefined}
-            aria-describedby={`password-hint${field === "password" ? " password-error" : ""}`}
+            aria-describedby={field === "password" ? "password-error" : undefined}
             size="lg"
           />
           {field === "password" && message ? (
@@ -165,19 +179,6 @@ export function LoginPage() {
               field
             />
           ) : null}
-        </div>
-
-        <div className="auth-remember">
-          <label className="auth-remember__label">
-            <Checkbox disabled aria-describedby="remember-note" />
-            <span>记住我</span>
-            <span className="sr-only" id="remember-note">
-              暂未开放，登录有效期由服务端统一控制
-            </span>
-          </label>
-          <p className="field__hint auth-remember__note" id="password-hint">
-            忘记密码？请联系管理员重置。
-          </p>
         </div>
 
         <Button

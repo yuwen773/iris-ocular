@@ -1,8 +1,8 @@
 import "@/styles/feedback.css"
 
-import { useRef, useState, type ChangeEvent } from "react"
+import { useEffect, useRef, useState, type ChangeEvent } from "react"
 import { ArrowUpRight, Paperclip, X } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   describeError,
@@ -38,6 +38,13 @@ import { SectionHead } from "@/components/SectionHead"
 import { DisclaimerBar } from "@/components/DisclaimerBar"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 import { useFormSubmit } from "@/components/system/useFormSubmit"
+import { scrollBehavior } from "@/lib/motion"
+import {
+  clearFeedbackDraft,
+  loadFeedbackDraft,
+  saveFeedbackDraft,
+  type FeedbackDraft,
+} from "./feedbackDraft"
 
 const MINE_PAGE_SIZE = 5
 /** 关联对象下拉的取样条数：够挑到最近的一条，不在表单里做全量分页。 */
@@ -58,22 +65,39 @@ export function FeedbackPage() {
   const { status, scope } = useSession()
   const { push } = useFault()
   const queryClient = useQueryClient()
+  const location = useLocation()
   /** 只有确认登录了才发个人请求。 */
   const authed = status === "authed"
 
   /* ── 提交表单 ─────────────────────────────────────────── */
-  const [category, setCategory] = useState("")
-  const [content, setContent] = useState("")
-  const [targetKind, setTargetKind] = useState<TargetKind>("")
-  const [targetId, setTargetId] = useState("")
-  const [attachmentKey, setAttachmentKey] = useState<string | null>(null)
-  const [attachmentName, setAttachmentName] = useState("")
+  // 草稿优先：刷新、切走再回来都还能接着写。提交成功才清。
+  const [initialDraft] = useState<FeedbackDraft>(loadFeedbackDraft)
+  const [category, setCategory] = useState(initialDraft.category)
+  const [content, setContent] = useState(initialDraft.content)
+  const [targetKind, setTargetKind] = useState<TargetKind>(initialDraft.targetKind)
+  const [targetId, setTargetId] = useState(initialDraft.targetId)
+  const [attachmentKey, setAttachmentKey] = useState<string | null>(
+    initialDraft.attachmentKey,
+  )
+  const [attachmentName, setAttachmentName] = useState(initialDraft.attachmentName)
   const [uploading, setUploading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formFault, setFormFault] = useState<Fault | null>(null)
   /** 我的反馈的页码：提交成功后回到第 1 页（新条目在最前）。 */
   const [minePage, setMinePage] = useState(1)
   const fileRef = useRef<HTMLInputElement | null>(null)
+
+  // 每次改动都落盘：正文上限 2000 字，同步写不会卡输入；空草稿由存储层清掉。
+  useEffect(() => {
+    saveFeedbackDraft({
+      category,
+      content,
+      targetKind,
+      targetId,
+      attachmentKey,
+      attachmentName,
+    })
+  }, [category, content, targetKind, targetId, attachmentKey, attachmentName])
 
   /**
    * 关联对象下拉：只在选了类型后才取数。
@@ -161,6 +185,8 @@ export function FeedbackPage() {
       setTargetId("")
       setAttachmentKey(null)
       setAttachmentName("")
+      // 只有提交成功才清草稿：失败时输入还在，用户不用重写。
+      clearFeedbackDraft()
       setMinePage(1)
       void queryClient.invalidateQueries({ queryKey: ["feedback", "mine"] })
       push(infoFault("反馈已提交，处理进度会出现在下面。"))
@@ -178,6 +204,9 @@ export function FeedbackPage() {
     queryFn: ({ signal }) =>
       listMyUserFeedback({ current: minePage, pageSize: MINE_PAGE_SIZE }, signal),
     enabled: authed,
+    // 通知里点「反馈回复」会带锚点跳到这里；Manage 端处理完也常是切回本页。
+    // 全站默认关闭聚焦刷新，这一页单独开启。
+    refetchOnWindowFocus: true,
   })
   const mine = mineQuery.data
   const items = mine?.records ?? []
@@ -188,6 +217,22 @@ export function FeedbackPage() {
       ? describeError(mineQuery.error)
       : null
   const pages = Math.max(1, mine?.pages ?? 1)
+
+  /**
+   * 通知深链 `/feedback#feedback-<id>`：列表出来后滚到那一条并聚焦。
+   * 只认首页里真实存在的那条；找不到（比如在后面的页）就不乱跳。
+   */
+  const locatedHashRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!location.hash.startsWith("#feedback-")) return
+    if (locatedHashRef.current === location.hash) return
+    const id = decodeURIComponent(location.hash.slice(1))
+    const el = document.getElementById(id)
+    if (!el) return
+    locatedHashRef.current = location.hash
+    el.scrollIntoView?.({ behavior: scrollBehavior(), block: "center" })
+    el.focus({ preventScroll: true })
+  }, [location.hash, mineQuery.dataUpdatedAt])
 
   /** 截图的限时链接按需现签（5 分钟有效），不在列表里预取。 */
   const [attachmentUrls, setAttachmentUrls] = useState<Record<string, string>>({})
@@ -316,9 +361,9 @@ export function FeedbackPage() {
                     >
                       <option value="">
                         {tasksQuery.isPending
-                          ? "读取中…"
+                          ? "加载中…"
                           : tasksQuery.isError
-                            ? "任务读取失败，稍后重试"
+                            ? "判读任务没有加载出来，稍后重试"
                             : taskOptions.length === 0
                               ? "还没有判读任务"
                               : "选择一条判读任务"}
@@ -343,10 +388,12 @@ export function FeedbackPage() {
                     >
                       <option value="">
                         {sessionsQuery.isPending
-                          ? "读取中…"
-                          : sessionOptions.length === 0
-                            ? "还没有会话"
-                            : "选择一个会话"}
+                          ? "加载中…"
+                          : sessionsQuery.isError
+                            ? "会话没有加载出来，稍后重试"
+                            : sessionOptions.length === 0
+                              ? "还没有会话"
+                              : "选择一个会话"}
                       </option>
                       {sessionOptions.map((session) => (
                         <option key={session.sessionId} value={session.sessionId}>
@@ -372,7 +419,7 @@ export function FeedbackPage() {
                   onClick={() => fileRef.current?.click()}
                 >
                   <Paperclip size={14} strokeWidth={2} aria-hidden="true" />
-                  {uploading ? "上传中…" : attachmentKey ? "更换截图" : "选择截图"}
+                  {uploading ? "正在上传…" : attachmentKey ? "更换截图" : "选择截图"}
                 </button>
                 <input
                   ref={fileRef}
@@ -405,7 +452,7 @@ export function FeedbackPage() {
 
             <div className="feedback__form-foot">
               <button className="btn" type="submit" disabled={submitting || uploading}>
-                {submitting ? "提交中…" : "提交反馈"}
+                {submitting ? "正在提交…" : "提交反馈"}
                 <span className="btn__key">↵</span>
               </button>
               <span className="feedback__hint">提交后可在下方查看处理进度与回复。</span>
@@ -419,14 +466,14 @@ export function FeedbackPage() {
               我的反馈 · HISTORY
             </h2>
             <span className="feedback__panel-note num">
-              {mine ? `共 ${mine.total ?? 0} 条` : "读取中"}
+              {mine ? `共 ${mine.total ?? 0} 条` : "加载中"}
             </span>
           </div>
 
           {mineFault ? (
             <FaultPanel
               code={mineFault.code}
-              title="我的反馈没有读出来"
+              title="我的反馈没有加载出来"
               body={mineFault.text}
               endpoint="POST /feedback/mine"
               onRetry={() => void mineQuery.refetch()}
@@ -434,7 +481,7 @@ export function FeedbackPage() {
           ) : null}
 
           {!mineFault && mineLoading ? (
-            <p className="feedback__state">读取中…</p>
+            <p className="feedback__state">加载中…</p>
           ) : null}
 
           {!mineFault && !mineLoading && items.length === 0 ? (
@@ -449,7 +496,12 @@ export function FeedbackPage() {
             <>
               <ul className="feedback__list">
                 {items.map((item) => (
-                  <li className="feedback__item" key={item.id}>
+                  <li
+                    className="feedback__item"
+                    key={item.id}
+                    id={`feedback-${item.id}`}
+                    tabIndex={-1}
+                  >
                     <div className="feedback__item-head">
                       <RiskTag risk={feedbackStatusRisk(item.status)}>
                         {feedbackStatusLabel(item.status)}
@@ -482,7 +534,7 @@ export function FeedbackPage() {
                             disabled={attachmentLoadingId === item.id}
                             onClick={() => void loadAttachment(item.id)}
                           >
-                            {attachmentLoadingId === item.id ? "生成链接中…" : "查看截图"}
+                            {attachmentLoadingId === item.id ? "正在生成链接…" : "查看截图"}
                           </button>
                         )
                       ) : null}

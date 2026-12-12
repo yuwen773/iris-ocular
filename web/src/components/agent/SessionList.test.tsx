@@ -28,7 +28,10 @@ function todayIso() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} 09:00:00`
 }
 
-function setup(sessions: AgentSessionVO[]) {
+function setup(
+  sessions: AgentSessionVO[],
+  extra: Partial<Parameters<typeof SessionList>[0]> = {},
+) {
   const handlers = {
     onNewChat: vi.fn(),
     onSelect: vi.fn(),
@@ -41,7 +44,7 @@ function setup(sessions: AgentSessionVO[]) {
     onBack: vi.fn(),
   }
   render(
-    <SessionList sessions={sessions} activeId="" busy={false} {...handlers} />,
+    <SessionList sessions={sessions} activeId="" busy={false} {...handlers} {...extra} />,
   )
   return handlers
 }
@@ -230,6 +233,81 @@ describe("SessionList 批量删除", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(screen.getByText("已选 1")).toBeTruthy()
     expect((screen.getByRole("checkbox", { name: /会话 A/ }) as HTMLInputElement).checked).toBe(true)
+  })
+})
+
+describe("SessionList 加载状态", () => {
+  it("读取失败时显示错误与重试，不伪装成「还没有对话」", () => {
+    const onRetry = vi.fn()
+    setup([], { error: "连接中断了", onRetry })
+
+    expect(screen.getByText("会话列表没有加载出来")).toBeTruthy()
+    expect(screen.queryByText("还没有对话")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "重试" }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  it("首次加载说「加载中…」，不提前下「没有对话」的结论", () => {
+    setup([], { loading: true })
+    expect(screen.getByText("加载中…")).toBeTruthy()
+    expect(screen.queryByText("还没有对话")).toBeNull()
+  })
+
+  it("有更早的会话时可以继续加载，加载中说清正在做什么", () => {
+    const onLoadMore = vi.fn()
+    const { rerender } = render(
+      <SessionList
+        sessions={[session("s1", "会话 A", todayIso())]}
+        activeId=""
+        busy={false}
+        hasMore
+        onLoadMore={onLoadMore}
+        onNewChat={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onBatchDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onExport={vi.fn()}
+        onCollapse={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "加载更早的会话" }))
+    expect(onLoadMore).toHaveBeenCalled()
+
+    rerender(
+      <SessionList
+        sessions={[session("s1", "会话 A", todayIso())]}
+        activeId=""
+        busy={false}
+        hasMore
+        loadingMore
+        onLoadMore={onLoadMore}
+        onNewChat={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onBatchDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onExport={vi.fn()}
+        onCollapse={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    )
+    const pending = screen.getByRole("button", { name: "加载中…" }) as HTMLButtonElement
+    expect(pending.disabled).toBe(true)
+  })
+
+  it("搜索没有结果时说清是筛选空，并给清空入口", () => {
+    setup([session("s1", "会话 A", todayIso())])
+    fireEvent.change(screen.getByPlaceholderText("搜索会话"), {
+      target: { value: "不存在的标题" },
+    })
+    expect(screen.getByText("没有符合筛选条件的会话")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "清空筛选" }))
+    expect(screen.getByText("会话 A")).toBeTruthy()
   })
 })
 

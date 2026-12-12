@@ -39,6 +39,9 @@ describe("BrandFooter", () => {
     const nav = screen.getByRole("navigation", { name: "产品" })
     const hrefs = Array.from(nav.querySelectorAll("a")).map((a) => a.getAttribute("href"))
     expect(hrefs).toEqual(["/diagnosis", "/agent", "/news"])
+    // 资讯区的名字与顶栏一致：科研资讯。
+    expect(nav.textContent).toContain("科研资讯")
+    expect(nav.textContent).not.toContain("新闻资讯")
   })
 
   it("页面章节按传入的锚点渲染，不自己编章节", () => {

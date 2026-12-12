@@ -48,13 +48,22 @@ export function AdminNewsDailyCuration() {
         {status.pauseReason && <p className="admin-workbench__note">
           {PAUSE_REASON[status.pauseReason] ?? status.pauseReason}。处理后可恢复后续日批。
         </p>}
+        {!status.enabled && <p className="admin-workbench__note">
+          自动精选当前未开启，这里只显示状态；开启后才会出现暂停按钮。
+        </p>}
+        {status.enabled && !status.canManage && <p className="admin-workbench__note">
+          当前账号只能查看运行状态；暂停或恢复需要值班人或管理员操作。
+        </p>}
         {status.enabled && status.canManage && <button
           type="button"
           className="admin-btn admin-btn--ghost"
           disabled={control.isPending}
+          aria-busy={control.isPending}
           onClick={() => control.mutate(!status.pauseReason)}
         >
-          {status.pauseReason ? "恢复自动精选" : "暂停自动精选"}
+          {control.isPending
+            ? status.pauseReason ? "正在恢复…" : "正在暂停…"
+            : status.pauseReason ? "恢复自动精选" : "暂停自动精选"}
         </button>}
       </>}
     </section>

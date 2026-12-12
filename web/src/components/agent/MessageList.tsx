@@ -41,15 +41,29 @@ const MessageRow = memo(function MessageRow({
   citations,
   onPreviewImage,
   onCite,
+  retryable,
+  onRetryDelivery,
+  onDismissDelivery,
 }: {
   msg: StreamMessage
   citations: MessageCitations
   onPreviewImage?: (url: string) => void
   onCite?: (evidenceKey: string) => void
+  retryable: boolean
+  onRetryDelivery?: (id: string) => void
+  onDismissDelivery?: (id: string) => void
 }) {
   switch (msg.type) {
     case "user":
-      return <UserMessage msg={msg} onPreviewImage={onPreviewImage} />
+      return (
+        <UserMessage
+          msg={msg}
+          onPreviewImage={onPreviewImage}
+          canRetryDelivery={retryable}
+          onRetry={() => onRetryDelivery?.(msg.id)}
+          onDismiss={() => onDismissDelivery?.(msg.id)}
+        />
+      )
     case "assistant":
       return <AssistantMessage msg={msg} citations={citations} onCite={onCite} />
     default:
@@ -85,6 +99,10 @@ export function MessageList({
   onCite,
   onRegenerate,
   onSelectVariant,
+  onRetryDelivery,
+  onDismissDelivery,
+  loadError,
+  onRetryLoad,
   headLeft,
   headRight,
 }: {
@@ -110,6 +128,13 @@ export function MessageList({
   onRegenerate?: (userMessageId: string) => void
   /** 切换某一轮显示的回答版本。 */
   onSelectVariant?: (userMessageId: string, variantId: string) => void
+  /** 未确认消息：先对账再重发。 */
+  onRetryDelivery?: (messageId: string) => void
+  /** 明确被拒的消息：从本地对话里移除（服务端本来就没有这条）。 */
+  onDismissDelivery?: (messageId: string) => void
+  /** 历史读取失败：显示错误态与重试，不能装成空会话。 */
+  loadError?: string | null
+  onRetryLoad?: () => void
   /** 顶栏左侧插槽：折叠后的左栏操作钮组。 */
   headLeft?: ReactNode
   /** 顶栏右侧插槽：资源面板切换钮。 */
@@ -193,7 +218,12 @@ export function MessageList({
     }
   }
 
-  const empty = messages.length === 0 && !loading
+  const lastUserId = useMemo(
+    () => messages.findLast((message) => message.type === "user")?.id,
+    [messages],
+  )
+  const loadFailed = Boolean(loadError) && messages.length === 0 && !loading
+  const empty = messages.length === 0 && !loading && !loadFailed
   // 线程结构与回合索引来自同一个投影：回合号不再在渲染层重数。
   // 消息对象引用在累加时保持稳定，历史行仍然被 memo 跳过，
   // 只有正在流式的那一行会重渲染。
@@ -232,12 +262,23 @@ export function MessageList({
 
       <div className="agent-thread__scroll" ref={listRef}>
         <div className={`agent-thread__column${empty ? " is-empty" : ""}`}>
-          {loading ? <div className="agent-load">读取历史会话…</div> : null}
+          {loading ? <div className="agent-load">加载中…</div> : null}
           {onLoadOlder ? (
             <div className="agent-load agent-load--older">
               <button type="button" className="agent-turnbar__action" disabled={loadingOlder} onClick={onLoadOlder}>
-                {loadingOlder ? "正在加载…" : "加载更早消息"}
+                {loadingOlder ? "加载中…" : "加载更早消息"}
               </button>
+            </div>
+          ) : null}
+          {loadFailed ? (
+            <div className="agent-thread-error" role="alert">
+              <p className="agent-thread-error__title">这段对话没有加载出来</p>
+              <p className="agent-thread-error__body">{loadError}</p>
+              {onRetryLoad ? (
+                <button type="button" className="agent-turnbar__action" onClick={onRetryLoad}>
+                  重试
+                </button>
+              ) : null}
             </div>
           ) : null}
           {empty ? <WelcomeScreen onSend={onSend} onPrefill={onPrefill} onPickImage={onPickImage} /> : null}
@@ -255,6 +296,9 @@ export function MessageList({
                   }
                   onPreviewImage={onPreviewImage}
                   onCite={onCite}
+                  retryable={item.message.id === lastUserId}
+                  onRetryDelivery={onRetryDelivery}
+                  onDismissDelivery={onDismissDelivery}
                 />
               )
             const round =

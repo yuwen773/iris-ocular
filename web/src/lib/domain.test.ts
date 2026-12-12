@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  abstainReasonLabel,
   canonicalClassName,
   classCode,
   classSearchHint,
@@ -10,6 +11,8 @@ import {
   isUrgentAdvice,
   normalizeConfidence,
   probabilityReading,
+  qualityIssuesLabel,
+  recordNo,
   summaryProbabilityReading,
   rankClasses,
   severityLabel,
@@ -385,5 +388,53 @@ describe("probabilityReading", () => {
     expect(
       probabilityReading({ calibrationStatus: "CALIBRATED", patientConclusionAllowed: true }),
     ).toEqual({ label: "校准后概率", calibrated: true, note: null })
+  })
+})
+
+describe("recordNo", () => {
+  it("内部 id 换成可读的记录编号，只取末 8 位数字", () => {
+    expect(recordNo("900000009001")).toBe("IRIS-00009001")
+  })
+
+  it("没有 id 时不编一个编号", () => {
+    expect(recordNo(undefined)).toBe("—")
+    expect(recordNo("")).toBe("—")
+  })
+
+  it("非数字 id 保留末 8 位并大写，数字 id 只取数字", () => {
+    expect(recordNo("abc-123")).toBe("IRIS-123")
+    expect(recordNo("xyz")).toBe("IRIS-XYZ")
+  })
+})
+
+describe("abstainReasonLabel", () => {
+  it("契约里的拒识码翻成人话，带不带 ABSTAIN_ 前缀都认", () => {
+    expect(abstainReasonLabel("QUALITY_FAIL")).toBe("图像质量不合格")
+    expect(abstainReasonLabel("ABSTAIN_QUALITY_FAIL")).toBe("图像质量不合格")
+    expect(abstainReasonLabel("ood")).toBe("分布外影像（OOD）")
+  })
+
+  it("认不出的码原样给出，不猜", () => {
+    expect(abstainReasonLabel("SOMETHING_NEW")).toBe("SOMETHING_NEW")
+  })
+
+  it("空值读作没有原因", () => {
+    expect(abstainReasonLabel(undefined)).toBeNull()
+    expect(abstainReasonLabel("  ")).toBeNull()
+  })
+})
+
+describe("qualityIssuesLabel", () => {
+  it("英文质量 token 翻成中文短语，逗号 / 分号都认", () => {
+    expect(qualityIssuesLabel("blur, brightness")).toBe("清晰度不足 · 亮度异常")
+    expect(qualityIssuesLabel("blur；focus")).toBe("清晰度不足 · 对焦不清")
+  })
+
+  it("未收录的 token 原样保留，不把真实读数改名", () => {
+    expect(qualityIssuesLabel("blur, glare")).toBe("清晰度不足 · glare")
+  })
+
+  it("空值读作没有记录质量问题", () => {
+    expect(qualityIssuesLabel(undefined)).toBeNull()
   })
 })

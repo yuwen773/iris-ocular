@@ -28,6 +28,33 @@ export function filterImageFiles(files: File[]): File[] {
 }
 
 /**
+ * 等一次上传，同时响应「取消」。
+ *
+ * <p>取消只停掉本批次的等待：已经发出去的请求可能仍会在服务端生成对象，
+ * 但界面不再等它、也不会把结果发给对话。底层请求没有 AbortSignal（`api.ts`
+ * 的 `uploadAgentImage` 不接受），所以这里如实把「停止等待」和「撤回请求」
+ * 分开——用户看到的是上传已经停下，不会假装对象被删掉了。
+ */
+function awaitWithCancel<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(new DOMException("已取消上传", "AbortError"))
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("已取消上传", "AbortError"))
+    signal.addEventListener("abort", onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
+/**
  * 上传器工厂。名字不叫 `use*`：它不调任何 Hook，在 `useMemo` 回调里调用
  * 会被 lint 当成 Hook 误用（规则本身是对的——只是命名误导）。
  */
@@ -36,17 +63,21 @@ export function createAgentUploader() {
     return `${file.name}:${file.size}:${file.lastModified}`
   }
 
-  async function uploadFiles(files: File[]): Promise<{ urls: string[] }> {
+  async function uploadFiles(
+    files: File[],
+    signal?: AbortSignal,
+  ): Promise<{ urls: string[] }> {
     const urls: string[] = []
     try {
       for (const file of files) {
+        if (signal?.aborted) throw new DOMException("已取消上传", "AbortError")
         const key = fileKey(file)
         const existing = inFlight.get(key)
         const promise = existing ?? uploadAgentImage(file)
         if (!existing) {
           inFlight.set(key, promise)
         }
-        const url = await promise
+        const url = await awaitWithCancel(promise, signal)
         // 无论与哪个并发批次共用这次上传，本批次都登记自己的一份持有权：
         // 去重只合并网络请求，不合并所有权。
         urls.push(url)

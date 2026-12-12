@@ -6,11 +6,14 @@ import { Link, useNavigate } from "react-router-dom"
 import { ApiError, cancelDiagnosis, runDiagnosis, type DiagnosisResult } from "@/lib/api"
 import {
   CLASSES,
+  abstainReasonLabel,
   canonicalClassName,
   classCode,
   confidenceBand,
   confidencePercent,
   probabilityReading,
+  qualityIssuesLabel,
+  recordNo,
   type Risk,
 } from "@/lib/domain"
 import { useSession } from "@/lib/session"
@@ -61,7 +64,7 @@ type Outcome = { key: "classified" | "rejected" | "review"; label: string; risk:
 
 function outcomeOf(result: DiagnosisResult): Outcome {
   if (result.aiRejected) return { key: "rejected", label: "模型未给出结论", risk: "attention" }
-  if (result.requiresReview) return { key: "review", label: "已转入人工复核队列", risk: "attention" }
+  if (result.requiresReview) return { key: "review", label: "需要人工复核", risk: "attention" }
   return { key: "classified", label: "已给出分类", risk: "normal" }
 }
 
@@ -144,7 +147,10 @@ export function DiagnosisPage() {
     }
     const problem = validate(next)
     if (problem) {
-      setFault(validationFault(problem))
+      // 换图失败时旧图还在：说清楚「仍在用上一张」，否则「已就绪」会被读成新图已就绪。
+      setFault(
+        validationFault(file ? `${problem}；仍保留上一张影像` : problem),
+      )
       setFaultScope("slot")
       setNeedsLogin(false)
       return
@@ -209,6 +215,14 @@ export function DiagnosisPage() {
     } finally {
       if (abortRef.current === controller) abortRef.current = null
     }
+  }
+
+  /** 换一张影像：没有归档的结果会随视图一起消失，先问一句；已归档的不用拦。 */
+  function restart() {
+    if (result && !result.id) {
+      if (!window.confirm("这次结果没有归档，换图后就不在了。确定换一张吗？")) return
+    }
+    reset()
   }
 
   function reset() {
@@ -363,6 +377,12 @@ export function DiagnosisPage() {
           <div className="dx-bar__actions">
             {busy ? (
               <Button onClick={cancelRun}>取消判读</Button>
+            ) : result ? (
+              // 已经有结果还保留「开始判读」，等于默许对同一张图再跑一次、多出一条记录。
+              // 下一步要么看报告，要么换图；重跑只在失败态出现（那就是「重试」）。
+              <Button variant="filled" onClick={restart}>
+                换一张影像
+              </Button>
             ) : (
               <>
                 <Button onClick={() => inputRef.current?.click()} disabled={busy}>
@@ -552,7 +572,11 @@ export function DiagnosisPage() {
               {segment === "task" ? (
                 <TaskInfo file={file} />
               ) : result ? (
-                <ResultSummary result={result} onReset={reset} />
+                <ResultSummary
+                  result={result}
+                  onReset={restart}
+                  onRetry={() => void diagnose()}
+                />
               ) : busy ? (
                 <RunningPanel elapsed={elapsed} file={file} />
               ) : (
@@ -617,7 +641,7 @@ function UploadPanel(props: { file: File | null; onPick: () => void }) {
       </section>
 
       <p className="dx__fineprint dx__panel-foot">
-        质量门不通过会明确写「拒识」，不会硬给类别；结果需医生复核，不构成诊断。
+        质量门不通过会明确写「未给出结论」，不会硬给类别；结果需医生复核，不构成诊断。
       </p>
     </>
   )
@@ -645,7 +669,7 @@ function RunningPanel(props: { elapsed: number; file: File | null }) {
         ) : null}
       </dl>
       <p className="dx__fineprint">
-        这里没有进度条：后端不返回判读进度，画出百分比就是编的。质量门不通过时，结果会明确写成「拒识」而不是硬给一个类别。取消在顶部任务条上；取消后影像仍留在本机，可以重新开始。
+        这里没有进度条：后端不返回判读进度，画出百分比就是编的。质量门不通过时，结果会明确写成「未给出结论」而不是硬给一个类别。取消在顶部任务条上；取消后影像仍留在本机，可以重新开始。
       </p>
     </>
   )
@@ -696,8 +720,12 @@ function TaskInfo({ file }: { file: File | null }) {
 
 /* ── 阶段三：结果摘要 ─────────────────────────────── */
 
-function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) {
-  const { result, onReset } = props
+function ResultSummary(props: {
+  result: DiagnosisResult
+  onReset: () => void
+  onRetry: () => void
+}) {
+  const { result, onReset, onRetry } = props
   const outcome = outcomeOf(result)
   const band = confidenceBand(result.confidence ?? result.probability)
   // 未标定的 softmax 不是置信度：标题、风险分档与说明都跟着校准状态走。
@@ -719,7 +747,7 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
           <span className="dx__outcome-note">
             {outcome.key === "review"
               ? "复核完成前不构成诊断"
-              : "已转入人工复核队列，复核完成前不构成诊断"}
+              : "需要人工复核，复核结论出来前不构成诊断"}
           </span>
         ) : null}
       </div>
@@ -728,7 +756,8 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
         <>
           <h2 className="dx__panel-title">模型没有给出分类</h2>
           <p className="dx__panel-text">
-            {result.abstainReason || "影像未达到给出结论的条件（例如质量不足或超出判读范围）。"}
+            {abstainReasonLabel(result.abstainReason) ||
+              "影像未达到给出结论的条件（例如质量不足或超出判读范围）。"}
           </p>
         </>
       ) : (
@@ -752,19 +781,11 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
                 {reading.note ? <span className="dx__band-note">{reading.note}</span> : null}
               </dd>
             </div>
-            <div>
-              <dt>模型版本</dt>
-              <dd>{result.modelVersion ?? "未提供"}</dd>
-            </div>
-            {typeof result.qualityScore === "number" ? (
-              <div>
-                <dt>质量门</dt>
-                <dd className="num">{Math.round(result.qualityScore)}</dd>
-              </div>
-            ) : null}
           </dl>
           {result.qualityReasons ? (
-            <p className="dx__panel-text">质量门说明：{result.qualityReasons}</p>
+            <p className="dx__panel-text">
+              质量门说明：{qualityIssuesLabel(result.qualityReasons)}
+            </p>
           ) : null}
           <p className="dx__fineprint">
             置信度是模型对这一分类的把握程度，不是患病概率，也不等于确诊。最终判断以人工复核结论为准。
@@ -779,16 +800,17 @@ function ResultSummary(props: { result: DiagnosisResult; onReset: () => void }) 
             查看完整报告
           </Link>
         ) : null}
+        {recordId ? null : <Button onClick={onRetry}>重新判读</Button>}
         <Button onClick={onReset}>换一张影像</Button>
       </div>
 
       {recordId ? (
         <p className="dx__fineprint">
-          报告编号 IRIS-{recordId} · 原始影像{imageArchived ? "已随记录归档" : "未保存"}
+          报告编号 {recordNo(recordId)} · 原始影像{imageArchived ? "已随记录归档" : "未保存"}
         </p>
       ) : (
         <p className="dx__fineprint">
-          这次结果没有返回记录编号，未归档。需要留存请重试，或在记录页确认是否已有这条记录。
+          这次结果没有返回记录编号，未归档：离开本页后不会保留。需要留存请重新判读，或到记录页确认是否已有这条记录。
         </p>
       )}
 

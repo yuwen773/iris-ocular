@@ -24,11 +24,12 @@ vi.mock("@/lib/session", () => ({
   }),
 }))
 
-function renderMenu() {
+function renderMenu(path = "/agent") {
   return render(
-    <MemoryRouter initialEntries={["/agent"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/agent" element={<AccountMenu />} />
+        <Route path="/news" element={<AccountMenu />} />
         <Route path="/" element={<div>首页</div>} />
         <Route path="/login" element={<div>登录页</div>} />
       </Routes>
@@ -64,6 +65,13 @@ afterEach(() => {
 })
 
 describe("AccountMenu", () => {
+  it("会话核对期间不画「登录」：还不知道是谁，就不猜", () => {
+    sessionState.status = "loading"
+    renderMenu()
+    expect(screen.queryByRole("link", { name: "登录" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /账号菜单/ })).toBeNull()
+  })
+
   it("未登录时只给登录入口", () => {
     renderMenu()
     expect(screen.getByRole("link", { name: "登录" })).toBeTruthy()
@@ -125,14 +133,39 @@ describe("AccountMenu", () => {
     })
   })
 
-  it("退出登录调用 signOut 并回到首页", async () => {
+  it("在没有会话就没有内容的页面上退出，回到首页", async () => {
     ordinaryUser()
     sessionState.signOut.mockResolvedValue(undefined)
-    renderMenu()
+    renderMenu("/agent")
     fireEvent.click(screen.getByRole("button", { name: /账号菜单/ }))
     fireEvent.click(screen.getByRole("menuitem", { name: /退出登录/ }))
 
     await waitFor(() => expect(sessionState.signOut).toHaveBeenCalledTimes(1))
     expect(await screen.findByText("首页")).toBeTruthy()
+  })
+
+  it("在公开页退出后原地不动，不把人弹回首页", async () => {
+    ordinaryUser()
+    sessionState.signOut.mockResolvedValue(undefined)
+    renderMenu("/news")
+    fireEvent.click(screen.getByRole("button", { name: /账号菜单/ }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /退出登录/ }))
+
+    await waitFor(() => expect(sessionState.signOut).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText("首页")).toBeNull()
+  })
+
+  it("退出失败时不谎称已退出，可以再试一次", async () => {
+    ordinaryUser()
+    sessionState.signOut.mockRejectedValueOnce(new Error("network"))
+    renderMenu()
+    fireEvent.click(screen.getByRole("button", { name: /账号菜单/ }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /退出登录/ }))
+
+    await waitFor(() => expect(sessionState.signOut).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText("首页")).toBeNull()
+    // 仍显示为已登录，菜单打开后还能再点一次。
+    fireEvent.click(screen.getByRole("button", { name: /账号菜单/ }))
+    expect(screen.getByRole("menuitem", { name: /退出登录/ })).toBeTruthy()
   })
 })

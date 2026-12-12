@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ProductHeader, type ProductScene } from "./ProductHeader"
 
 const sessionState = vi.hoisted(() => ({
-  status: "anon" as "anon" | "authed",
+  status: "anon" as "anon" | "authed" | "loading",
   user: null as null | { id: string; userRole: string },
 }))
 
@@ -78,9 +78,9 @@ describe("ProductHeader · 共享产品外壳", () => {
     expect(container.querySelectorAll('.product-head__link[aria-current="page"]')).toHaveLength(0)
   })
 
-  it("右侧功能区有可访问名称：主题切换、账号；顶栏不再放主 CTA", () => {
+  it("右侧功能区有可访问名称：主题、账号；顶栏不再放主 CTA", () => {
     renderAt("/")
-    expect(screen.getByRole("button", { name: /切换到(浅色|暗色)主题/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^主题：/ })).toBeTruthy()
     expect(screen.getByRole("link", { name: "登录" })).toBeTruthy()
     // 母版把「开始判读」放在首页首屏与判读页任务条上，顶栏右侧只有主题切换 / 通知 / 账号。
     expect(screen.queryByRole("link", { name: /开始判读/ })).toBeNull()
@@ -101,6 +101,35 @@ describe("ProductHeader · 共享产品外壳", () => {
     const first = nav.querySelector("a")!
     expect(first.textContent).toContain("判读")
     expect(first.querySelector(".product-head__icon")?.getAttribute("aria-hidden")).toBe("true")
+  })
+
+  it("主题菜单能回到「跟随系统」，不是一去不回的二选一", async () => {
+    renderAt("/")
+    const trigger = screen.getByRole("button", { name: /^主题：/ })
+    fireEvent.click(trigger)
+
+    expect(await screen.findByRole("menuitem", { name: /跟随系统/ })).toBeTruthy()
+    expect(screen.getByRole("menuitem", { name: /浅色/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("menuitem", { name: /深色/ }))
+    await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true))
+
+    fireEvent.click(trigger)
+    fireEvent.click(await screen.findByRole("menuitem", { name: /跟随系统/ }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^主题：跟随系统/ }),
+      ).toBeTruthy(),
+    )
+  })
+
+  it("会话核对期间也不藏「记录」：已登录的人刷新不该看到入口闪一下", () => {
+    sessionState.status = "loading"
+    const { container } = renderAt("/")
+    expect(
+      Array.from(container.querySelectorAll(".product-head__nav a")).map((a) =>
+        a.getAttribute("href"),
+      ),
+    ).toEqual(["/diagnosis", "/agent", "/news", "/records"])
   })
 
   it("登录后多出「记录」入口，未登录不显示它", () => {
