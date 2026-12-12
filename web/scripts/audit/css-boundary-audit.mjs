@@ -84,33 +84,56 @@ const VARIANT_RE = /^(?:sm|md|lg|xl|2xl|hover|focus|focus-visible|focus-within|a
 // 任意值：`bg-[--surface]`、`w-[42px]`。
 const ARBITRARY_RE = /\[[^\]]+\]/
 
-function classify(token) {
+function classify(token, cssClasses) {
   if (ARBITRARY_RE.test(token)) return "utility"
-  if (SEMANTIC_RE.test(token)) return "semantic"
-  if (VARIANT_RE.test(token)) return "utility"
-  if (STRUCTURAL.has(token) || PREFIXED_RE.test(token)) return "utility"
+  if (STRUCTURAL.has(token) || VARIANT_RE.test(token)) return "utility"
+  if (cssClasses.has(token) || SEMANTIC_RE.test(token)) return "semantic"
+  if (PREFIXED_RE.test(token)) return "utility"
   return "unknown"
 }
 
 // ── 抽取 className 字面量 ────────────────────────────────────────────────
-/** `cn(...)` / `clsx(...)` 调用里的字符串字面量（括号配平扫描，够用即可）。 */
+const STRING_LITERAL = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/
+
+/** 合并同一次调用的静态类名，分别检查条件表达式中的候选类名。 */
 function cnLiterals(code) {
   const out = []
   const callRe = /\b(?:cn|clsx|classNames)\s*\(/g
+  const tokenRe = new RegExp(STRING_LITERAL.source + "|[()[\\]{},]", "g")
+  const staticRe = new RegExp("^(?:" + STRING_LITERAL.source + ")$")
+  const literalRe = new RegExp(STRING_LITERAL.source, "g")
   let m
   while ((m = callRe.exec(code))) {
-    let depth = 1
-    let i = m.index + m[0].length
-    const start = i
-    while (i < code.length && depth > 0) {
-      const ch = code[i]
-      if (ch === "(") depth++
-      else if (ch === ")") depth--
-      i++
+    const args = []
+    let start = callRe.lastIndex
+    let depth = 0
+    tokenRe.lastIndex = start
+    for (let token; (token = tokenRe.exec(code));) {
+      const value = token[0]
+      if (depth === 0 && (value === "," || value === ")")) {
+        args.push(code.slice(start, token.index).trim())
+        start = tokenRe.lastIndex
+        if (value === ")") break
+      } else if (["(", "[", "{"].includes(value)) {
+        depth++
+      } else if ([")", "]", "}"].includes(value)) {
+        depth--
+      }
     }
-    const inner = code.slice(start, i - 1)
-    // 只取简单字符串字面量；条件表达式里的变量不参与分类。
-    for (const lit of inner.matchAll(/["'`]([^"'`$]*)["'`]/g)) out.push(lit[1])
+    const fixed = []
+    const choices = []
+    for (const arg of args) {
+      if (staticRe.test(arg)) {
+        if (!arg.includes("${")) fixed.push(arg.slice(1, -1))
+      } else {
+        for (const literal of arg.matchAll(literalRe)) {
+          if (!literal[0].includes("${")) choices.push(literal[0].slice(1, -1))
+        }
+      }
+    }
+    const fixedText = fixed.join(" ")
+    if (fixedText) out.push({ text: fixedText, index: m.index })
+    for (const choice of choices) out.push({ text: [fixedText, choice].filter(Boolean).join(" "), index: m.index })
   }
   return out
 }
@@ -118,6 +141,8 @@ function cnLiterals(code) {
 const CLASSNAME_RES = [
   /className\s*=\s*"([^"]*)"/g,
   /className\s*=\s*'([^']*)'/g,
+  /className\s*=\s*\{\s*"([^"]*)"\s*\}/g,
+  /className\s*=\s*\{\s*'([^']*)'\s*\}/g,
   /className\s*=\s*\{`([^`$]*)`\}/g,
 ]
 
@@ -125,6 +150,23 @@ const CLASSNAME_RES = [
 const files = walk(srcDir)
 const tsxFiles = files.filter((f) => /\.tsx?$/.test(f))
 const cssFiles = files.filter((f) => f.endsWith(".css"))
+const cssClasses = new Set()
+const cssStats = cssFiles.map((f) => {
+  const code = readFileSync(f, "utf-8")
+  const uncommented = code.replace(/\/\*[\s\S]*?\*\//g, " ")
+  for (const [, selector] of uncommented.matchAll(/(?:^|[{};])([^{};]+)(?=\{)/g)) {
+    for (const [, className] of selector.matchAll(/\.([A-Za-z_][\w-]*)/g)) cssClasses.add(className)
+  }
+  return {
+    file: relative(srcDir, f),
+    // 与编辑器行号一致：末尾换行不额外算一行。
+    lines: code.split("\n").length - (code.endsWith("\n") ? 1 : 0),
+    layer: (code.match(/@layer\s/g) ?? []).length,
+    theme: (code.match(/@theme\b/g) ?? []).length,
+    variant: (code.match(/@custom-variant\s/g) ?? []).length,
+    important: (code.match(/!important/g) ?? []).length,
+  }
+})
 
 const classFreq = new Map() // token → count
 const kind = new Map() // token → kind
@@ -137,7 +179,7 @@ for (const file of tsxFiles) {
   for (const re of CLASSNAME_RES) {
     for (const m of code.matchAll(re)) hits.push({ text: m[1], index: m.index })
   }
-  for (const text of cnLiterals(code)) hits.push({ text, index: -1 })
+  hits.push(...cnLiterals(code))
 
   for (const hit of hits) {
     literalCount++
@@ -146,31 +188,18 @@ for (const file of tsxFiles) {
     const utils = []
     const sems = []
     for (const t of tokens) {
-      const k = classify(t)
+      const k = classify(t, cssClasses)
       classFreq.set(t, (classFreq.get(t) ?? 0) + 1)
       kind.set(t, k)
       if (k === "utility") utils.push(t)
       else if (k === "semantic") sems.push(t)
     }
     if (utils.length && sems.length) {
-      const line = hit.index >= 0 ? code.slice(0, hit.index).split("\n").length : 0
+      const line = code.slice(0, hit.index).split("\n").length
       mixed.push({ file: relative(srcDir, file), line, text: hit.text, utilities: utils, semantics: sems })
     }
   }
 }
-
-const cssStats = cssFiles.map((f) => {
-  const code = readFileSync(f, "utf-8")
-  return {
-    file: relative(srcDir, f),
-    // 与 `wc -l` / 编辑器行号一致：末尾换行不额外算一行。
-    lines: code.split("\n").length - (code.endsWith("\n") ? 1 : 0),
-    layer: (code.match(/@layer\s/g) ?? []).length,
-    theme: (code.match(/@theme\b/g) ?? []).length,
-    variant: (code.match(/@custom-variant\s/g) ?? []).length,
-    important: (code.match(/!important/g) ?? []).length,
-  }
-})
 
 const byKind = (k) => [...classFreq].filter(([t]) => kind.get(t) === k)
 const utilities = byKind("utility").sort((a, b) => b[1] - a[1])

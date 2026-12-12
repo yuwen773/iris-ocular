@@ -89,11 +89,13 @@ jobs:
 
   docs-contract:
     runs-on: ubuntu-latest
+    env:
+      CONTRACT_BASE: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || '' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch the pull request base for the CI integrity gate
-        if: github.event_name == 'pull_request'
-        run: git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+      - name: Fetch the base for CI, migration history and outline budget checks
+        if: env.CONTRACT_BASE != ''
+        run: git fetch --no-tags --depth=1 origin "$CONTRACT_BASE"
       # The workflow that runs here is the pull request's own copy, so this step
       # cannot protect itself. What it can do: never let a gate change be silent.
       # The repository's required checks enforce the result. CODEOWNERS takes
@@ -104,7 +106,7 @@ jobs:
           CI_CHANGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'ci-change-approved') }}
         run: >-
           python3 scripts/check_ci_integrity.py
-          --base "${{ github.event.pull_request.base.sha }}"
+          --base "$CONTRACT_BASE"
           --acknowledged "$CI_CHANGE_APPROVED"
       # upload-artifact@v4 names are immutable per run: a re-run that reaches the
       # same name dies with 409. Every upload must be re-run-safe (overwrite or a
@@ -116,11 +118,9 @@ jobs:
       - name: Verify steering docs and Flyway references
         run: python3 scripts/check_steering_docs.py
       - name: Verify PostgreSQL, Flyway, and MyBatis Plus contracts
-        env:
-          MIGRATION_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/check_pg_contracts.py --base "$MIGRATION_BASE"
+        run: python3 scripts/check_pg_contracts.py --base "$CONTRACT_BASE"
       - name: Verify mechanical web design-system rules
-        run: python3 scripts/check_web_design_rules.py
+        run: python3 scripts/check_web_design_rules.py --base "$CONTRACT_BASE"
       - name: Verify the gRPC probability scale contract
         run: python3 scripts/check_probability_scale.py
       - name: Verify the shared Java SHA-256 implementation
