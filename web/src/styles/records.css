@@ -1109,7 +1109,6 @@ a.records__row:focus-visible {
   min-width: 0;
   padding: 4px 0;
   border: 0;
-  outline: 0;
   background: transparent;
   color: var(--brand-text);
   font-family: var(--font-mono);
@@ -1456,7 +1455,6 @@ a.records__row:focus-visible {
   font-size: 12px;
   color: var(--brand-text);
   cursor: pointer;
-  outline: 0;
 }
 
 .records-menu__item[data-highlighted],
@@ -2639,11 +2637,6 @@ a.records__row:focus-visible {
   .records-tools__status {
     justify-self: stretch;
     overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .records-tools__status::-webkit-scrollbar {
-    display: none;
   }
 
   .records-listbar {

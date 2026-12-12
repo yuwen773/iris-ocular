@@ -468,7 +468,6 @@
   color: var(--brand-text);
   font: inherit;
   font-size: 13px;
-  outline: none;
   transition:
     border-color var(--fast),
     box-shadow var(--fast),

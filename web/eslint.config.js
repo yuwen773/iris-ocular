@@ -20,6 +20,22 @@ export default defineConfig([
     },
     rules: {
       'react-refresh/only-export-components': 'off',
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            group: ['@heroicons/*', 'react-icons', 'react-icons/*', '@fortawesome/*', '@tabler/icons-react'],
+            message: 'Use named imports from lucide-react instead of adding a second icon library.',
+          },
+          {
+            regex: '(?:^|/)frontend(?:/|$)',
+            message: 'frontend/ (Vue) is deprecated; do not import from it inside web/.',
+          },
+        ],
+      }],
+      'no-restricted-syntax': ['error', {
+        selector: "ImportDeclaration[source.value='lucide-react'] > ImportNamespaceSpecifier",
+        message: 'Use static named imports from lucide-react to preserve tree-shaking.',
+      }],
     },
   },
   {

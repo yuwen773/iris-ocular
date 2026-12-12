@@ -23,6 +23,8 @@ function fixture() {
   roots.push(root)
   for (const folder of [
     "web/e2e",
+    "web/src",
+    "web/scripts/audit",
     "web/scripts/e2e",
     "web/scripts/evidence",
     "report/after",
@@ -30,7 +32,11 @@ function fixture() {
   ]) {
     mkdirSync(join(root, folder), { recursive: true })
   }
-  for (const script of ["e2e/check-fixme.mjs", "evidence/check-report.mjs"]) {
+  for (const script of [
+    "audit/css-boundary-audit.mjs",
+    "e2e/check-fixme.mjs",
+    "evidence/check-report.mjs",
+  ]) {
     copyFileSync(join(source, script), join(root, "web/scripts", script))
   }
   assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0)
@@ -99,4 +105,14 @@ test("SHA exceptions require valid hexadecimal references and a nonempty reason"
     entries: [{ sha: "deadbee", reason: "documented external history" }],
   })
   assert.equal(run("evidence/check-report.mjs", "--dir", "report").status, 0)
+})
+
+test("css-boundary-audit --fail-on-mixed blocks mixed utility + semantic className", () => {
+  const { write, run } = fixture()
+  write("web/src/Clean.tsx", 'export const Clean = () => <div className="iris-card__body" />')
+  assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 0)
+  write("web/src/Utilities.tsx", 'export const Utilities = () => <div className="block ps-[var(--glass-gap,0.5em)]" />')
+  assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 0)
+  write("web/src/Mixed.tsx", 'export const Mixed = () => <div className="iris-card__body p-4" />')
+  assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 1)
 })

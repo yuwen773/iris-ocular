@@ -1,0 +1,13 @@
+{
+  "_comment": "Pre-existing outline:none/0 CSS debt baseline. Ratchet: debt may shrink, never grow or appear in new files.",
+  "counts": {
+    "web/src/components/CardSwap.css": 1,
+    "web/src/styles/admin-feedback.css": 1,
+    "web/src/styles/admin-redesign.css": 2,
+    "web/src/styles/admin.css": 2,
+    "web/src/styles/agent.css": 2,
+    "web/src/styles/app.css": 1,
+    "web/src/styles/diagnosis.css": 1,
+    "web/src/styles/feedback.css": 1
+  }
+}
