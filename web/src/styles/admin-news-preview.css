@@ -272,3 +272,33 @@
     margin-inline: var(--gutter);
   }
 }
+
+/* ── 本机未提交草稿 ─────────────────────────────────────────
+   进入编辑页时若本机存着与服务器版本不同的草稿，先摆一条确认条：
+   恢复或丢弃都要显式点，不能静默覆盖正在看的正文。左缘一道管理紫，
+   底色取管理端淡紫衬，深浅两套主题都由令牌决定。 */
+.admin-newsedit__draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--admin-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--admin-primary-soft);
+  color: var(--admin-text);
+}
+
+.admin-newsedit__draft-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.admin-newsedit__draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

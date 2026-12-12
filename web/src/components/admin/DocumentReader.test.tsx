@@ -84,7 +84,7 @@ describe("DocumentReader", () => {
     )
     // 下载入口只保留一处（工作区头部）；阅读区不再重复一遍。
     expect(screen.queryByText("下载原文件")).toBeNull()
-    expect(screen.getByText("PDF 载入中…")).toBeTruthy()
+    expect(screen.getByText("PDF 加载中…")).toBeTruthy()
   })
 
   it("PDF 探针带上会话凭据，与全站其他请求一致", async () => {
@@ -133,7 +133,7 @@ describe("DocumentReader", () => {
 
     expect(second).not.toBe(first)
     // 新文档还没触发 onLoad，角标不能写「浏览器内嵌查看器」。
-    expect(screen.getByText("PDF 载入中…")).toBeTruthy()
+    expect(screen.getByText("PDF 加载中…")).toBeTruthy()
     expect(container.querySelectorAll("iframe")).toHaveLength(1)
   })
 

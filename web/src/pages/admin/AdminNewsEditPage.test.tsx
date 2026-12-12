@@ -34,6 +34,7 @@ vi.mock("@uiw/react-md-editor", () => ({
 
 afterEach(() => {
   cleanup()
+  window.localStorage.clear()
   vi.mocked(changeNewsStatusBatch).mockReset()
   vi.mocked(getNews).mockReset()
   vi.mocked(listNewsRevisions).mockReset()
@@ -181,7 +182,7 @@ describe("AdminNewsEditPage 保存守卫", () => {
     fireEvent.change(await screen.findByLabelText("发布状态"), { target: { value: "1" } })
     fireEvent.change(screen.getByLabelText("本次审核意见（必填）"), { target: { value: "已核对证据" } })
     const title = screen.getByLabelText<HTMLInputElement>("标题")
-    const save = screen.getByRole("button", { name: "保存" })
+    const save = screen.getByRole("button", { name: "发布" })
     fireEvent.change(title, { target: { value: "未送审的标题" } })
     fireEvent.click(save)
     await screen.findByText("稿件有未保存的改动，请先保存并重新提交审核。")
@@ -196,6 +197,48 @@ describe("AdminNewsEditPage 保存守卫", () => {
     await screen.findByText(/保存期间的新修改尚未保存/)
     expect(title.value).toBe("发布请求在途时改的标题")
     expect(saveNews).not.toHaveBeenCalled()
+  })
+
+  it("候选稿发布携带重新取回的最新修订号，而不是进入页面时的旧值", async () => {
+    const article = {
+      id: "9001",
+      title: "候选建稿文",
+      content: LEGACY_HTML,
+      status: 3,
+      curationCandidateId: "7001",
+      currentRevisionNo: 4,
+    }
+    vi.mocked(getNews).mockResolvedValue(article)
+    // 保存（提审）之后详情会重新取回：修订号从 4 前进到 5。
+    vi.mocked(saveNews).mockImplementation(async () => {
+      vi.mocked(getNews).mockResolvedValue({ ...article, currentRevisionNo: 5 })
+      return article.id
+    })
+    vi.mocked(changeNewsStatusBatch).mockResolvedValue({
+      requested: 1,
+      succeeded: 1,
+      failed: 0,
+      failedIds: [],
+    })
+    renderPage("/admin/news/9001/edit")
+
+    fireEvent.click(await screen.findByRole("button", { name: "保存" }))
+    await screen.findByText(/5 \/ —/)
+
+    fireEvent.change(screen.getByLabelText("发布状态"), { target: { value: "1" } })
+    fireEvent.change(screen.getByLabelText("本次审核意见（必填）"), {
+      target: { value: "已核对最新版本" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "发布" }))
+
+    await waitFor(() =>
+      expect(changeNewsStatusBatch).toHaveBeenCalledWith(
+        ["9001"],
+        1,
+        "已核对最新版本",
+        { "9001": 5 },
+      ),
+    )
   })
 
   it("旧 HTML 文章点「插入正文」后再保存，插入的封面不能被丢（P1-1 回归）", async () => {
@@ -520,7 +563,78 @@ describe("AdminNewsEditPage WP-05 溯源与修订历史", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "查看修订历史" }))
     await waitFor(() => expect(vi.mocked(listNewsRevisions)).toHaveBeenCalledWith("9002"))
-    await screen.findByText(/v2 · CREATE_FROM_CANDIDATE/)
+    await screen.findByText(/v2 · 自候选建稿/)
     expect(screen.getByText(/变更\/审核说明：提交复核/)).toBeTruthy()
+  })
+})
+
+describe("AdminNewsEditPage 本机草稿保护", () => {
+  const DRAFT_KEY = "iris.admin-news.draft.9001"
+
+  function seedDraft() {
+    window.localStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        title: "本机改过的标题",
+        content: "本机保存的正文，和服务器上的版本不同，长度足够通过三十字守卫。",
+        savedAt: Date.parse("2026-12-12T09:30:00+08:00"),
+      }),
+    )
+  }
+
+  function serveArticle() {
+    vi.mocked(getNews).mockResolvedValue({
+      id: "9001",
+      title: "旧文",
+      content: LEGACY_HTML,
+      status: 0,
+    })
+  }
+
+  it("本机草稿与服务器不同：先问恢复还是丢弃，恢复后进入表单", async () => {
+    seedDraft()
+    serveArticle()
+
+    renderPage("/admin/news/9001/edit")
+    expect(await screen.findByText(/本机存有一份未提交的草稿/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "恢复草稿" }))
+    expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("本机改过的标题")
+    expect(screen.getAllByText("未保存").length).toBeGreaterThan(0)
+    expect(screen.queryByText(/本机存有一份未提交的草稿/)).toBeNull()
+  })
+
+  it("丢弃草稿只删本机副本，正文仍是服务器版本", async () => {
+    seedDraft()
+    serveArticle()
+
+    renderPage("/admin/news/9001/edit")
+    fireEvent.click(await screen.findByRole("button", { name: "丢弃草稿" }))
+
+    expect(screen.queryByText(/本机存有一份未提交的草稿/)).toBeNull()
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull()
+    expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("旧文")
+  })
+
+  it("保存成功后清除本机草稿", async () => {
+    vi.mocked(saveNews).mockResolvedValueOnce("9001")
+    await openEditor("普通 Markdown 正文，三十个字以上才能通过后端守卫。")
+
+    fireEvent.change(screen.getByLabelText("标题"), { target: { value: "改过的标题" } })
+    await waitFor(
+      () => expect(window.localStorage.getItem(DRAFT_KEY)).not.toBeNull(),
+      { timeout: 3000 },
+    )
+
+    // 保存后重新取回的是新标题：本机草稿与服务器版本一致，没理由再留一份。
+    vi.mocked(getNews).mockResolvedValue({
+      id: "9001",
+      title: "改过的标题",
+      content: "普通 Markdown 正文，三十个字以上才能通过后端守卫。",
+      status: 0,
+    })
+    fireEvent.click(screen.getByRole("button", { name: "保存" }))
+
+    await waitFor(() => expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull())
   })
 })

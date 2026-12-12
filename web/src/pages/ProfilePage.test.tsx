@@ -118,7 +118,23 @@ describe("ProfilePage 最近判读", () => {
       expect(document.documentElement.classList.contains("dark")).toBe(true)
     })
     expect(container.querySelector(".profile-theme .lg-tab-icon")).not.toBeNull()
-    expect(screen.getByRole("combobox", { name: "界面语言" })).toBeTruthy()
+  })
+
+  it("不再摆出点不动的设置和「暂未开放」的链接", async () => {
+    stubMatchMedia()
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [],
+      total: 0,
+    } as never)
+    renderProfile()
+    await screen.findByText("还没有判读记录。")
+
+    expect(screen.queryByRole("combobox", { name: "界面语言" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "影像默认视图" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "默认工作台" })).toBeNull()
+    expect(screen.queryByText(/隐私政策/)).toBeNull()
+    expect(screen.queryByText(/服务条款/)).toBeNull()
+    expect(screen.queryByText("待接入")).toBeNull()
   })
 
   it("分区导航保留独立选中类名", async () => {
@@ -138,7 +154,7 @@ describe("ProfilePage 最近判读", () => {
     expect(container.querySelector(".profile-nav__linkis-current")).toBeNull()
   })
 
-  it("乱序记录按时间倒序展示，AI 拒识行不出概率读数", async () => {
+  it("乱序记录按时间倒序展示，未给出结论的行不出概率读数", async () => {
     stubMatchMedia()
     vi.mocked(listMyDiagnoses).mockResolvedValue({
       records: [
@@ -173,9 +189,9 @@ describe("ProfilePage 最近判读", () => {
     const names = await screen.findAllByText(/青光眼|白内障/)
     expect(names).toHaveLength(2)
     // 拒识行的名字在；整个最近判读卡里只有两条概率读数（拒识行没有）
-    expect(screen.getByText("AI 拒识")).toBeTruthy()
+    expect(screen.getByText("未给出结论")).toBeTruthy()
     const recentCard = screen
-      .getByText("AI 拒识")
+      .getByText("未给出结论")
       .closest(".profile__card--recent")!
     expect(
       recentCard.querySelectorAll(".profile__recent-conf .num")

@@ -29,6 +29,7 @@ import { Dialog } from "@/components/ui/dialog"
 import {
   archivalLabel,
   authorizationLabel,
+  abstainReasonLabel,
   authorizationRestrictedLabel,
   canonicalClassName,
   classCode,
@@ -43,6 +44,7 @@ import {
   rankClasses,
   recommendationLines,
   recordSourceLabel,
+  recordNo,
   reviewerRoleLabel,
   severityLabel,
   severityRisk,
@@ -53,13 +55,12 @@ import { describeError, getMyDiagnosis } from "@/lib/api"
 import { queryKeys } from "@/lib/queryKeys"
 import { useSession } from "@/lib/session"
 
-function qualityLabel(state?: string | null, score?: number | null) {
-  if (state === "PASSED") {
-    return typeof score === "number" ? `通过 · ${Math.round(score)}` : "通过"
-  }
+// 质量门只说结论，不把一个没有刻度的分数摆给患者（「通过 · 87」读不出 87 是什么）。
+function qualityLabel(state?: string | null) {
+  if (state === "PASSED") return "通过"
   if (state === "FAILED") return "未通过"
   if (state === "NOT_EVALUATED") return "未评估"
-  return typeof score === "number" ? `评分 ${Math.round(score)}` : "未记录"
+  return "未记录"
 }
 
 function oodLabel(state?: string | null) {
@@ -92,11 +93,6 @@ function archiveMissingCopy(state?: string | null) {
     title: "影像暂不可回放",
     body: "归档状态无法确认，结论仍可核验。",
   }
-}
-
-function reportNumber(id: string) {
-  const compact = id.replace(/\D/g, "")
-  return `IRIS-${(compact || id).toUpperCase()}`
 }
 
 function ReviewState({ status }: { status?: string | null }) {
@@ -254,7 +250,7 @@ export function RecordDetailPage() {
   const review = humanReviewState(data.humanReviewStatus)
   const recos = recommendationLines(data)
   const risk = severityRisk(data.severity)
-  const reportId = reportNumber(id)
+  const reportId = recordNo(id)
   const archival = data.source?.imageArchivalState
   const missingImage = archiveMissingCopy(archival)
 
@@ -322,13 +318,13 @@ export function RecordDetailPage() {
             <ShieldCheck size={18} strokeWidth={1.7} aria-hidden="true" />
             <span>
               影像质量
-              <strong>{qualityLabel(data.imageQualityState, data.qualityScore)}</strong>
+              <strong>{qualityLabel(data.imageQualityState)}</strong>
             </span>
           </div>
           <div className="report-strip__item">
             <ClipboardCheck size={18} strokeWidth={1.7} aria-hidden="true" />
             <span>
-              评审状态
+              复核状态
               <strong>
                 <ReviewState status={data.humanReviewStatus} />
               </strong>
@@ -379,7 +375,7 @@ export function RecordDetailPage() {
               <div>
                 <dt>质量门</dt>
                 <dd>
-                  {qualityLabel(data.imageQualityState, data.qualityScore)}
+                  {qualityLabel(data.imageQualityState)}
                 </dd>
               </div>
               <div>
@@ -401,7 +397,7 @@ export function RecordDetailPage() {
               </span>
               <div>
                 <p className="report-panel__eyebrow">AI ASSISTED READING</p>
-                <h2>诊断结果</h2>
+                <h2>判读结果</h2>
               </div>
             </div>
 
@@ -414,10 +410,14 @@ export function RecordDetailPage() {
                   <p className="report-rejected__title">本次影像未形成判读结论</p>
                   <p className="report-rejected__body">
                     {data.abstainReason
-                      ? `系统判定影像不足以支持判读：${data.abstainReason}。`
+                      ? `系统判定影像不足以支持判读：${abstainReasonLabel(data.abstainReason)}。`
                       : "系统判定影像不足以支持判读。"}
-                    请重新上传清晰的眼底照片，或按流程申请人工复核。
+                    可以重新拍一张影像，或按流程申请人工复核。
                   </p>
+                  <Link className="report-action-link" to="/diagnosis">
+                    重新判读一张影像
+                    <ArrowUpRight size={15} strokeWidth={1.8} aria-hidden="true" />
+                  </Link>
                 </div>
               </div>
             ) : (
@@ -473,7 +473,7 @@ export function RecordDetailPage() {
               <div>
                 <span>质量门</span>
                 <strong>
-                  {qualityLabel(data.imageQualityState, data.qualityScore)}
+                  {qualityLabel(data.imageQualityState)}
                 </strong>
               </div>
             </div>
@@ -639,38 +639,41 @@ export function RecordDetailPage() {
           ) : null}
         </div>
 
-        <section className="report-tech" aria-label="模型与技术信息">
-          <div>
-            <span>模型版本</span>
-            <strong className="num">{data.modelVersion ?? "—"}</strong>
-          </div>
-          <div>
-            <span>权重 SHA-256</span>
-            <strong className="num">{shortHash(data.weightSha256)}</strong>
-          </div>
-          <div>
-            <span>预处理版本</span>
-            <strong className="num">{data.preprocessVersion ?? "—"}</strong>
-          </div>
-          <div>
-            <span>推理策略</span>
-            <strong className="num">{data.inferencePolicyVersion ?? "—"}</strong>
-          </div>
-          <div>
-            <span>OOD 评分</span>
-            <strong className="num">
-              {!oodEvaluated(data.oodStatus)
-                ? "未评估"
-                : typeof data.oodScore === "number"
-                  ? data.oodScore.toFixed(3)
-                  : "—"}
-            </strong>
-          </div>
-          <div>
-            <span>校准版本</span>
-            <strong className="num">{data.calibrationVersion ?? "—"}</strong>
-          </div>
-        </section>
+        <details className="report-tech-disclosure">
+          <summary>模型技术标识 · 供核验</summary>
+          <section className="report-tech" aria-label="模型与技术信息">
+            <div>
+              <span>模型版本</span>
+              <strong className="num">{data.modelVersion ?? "—"}</strong>
+            </div>
+            <div>
+              <span>权重 SHA-256</span>
+              <strong className="num">{shortHash(data.weightSha256)}</strong>
+            </div>
+            <div>
+              <span>预处理版本</span>
+              <strong className="num">{data.preprocessVersion ?? "—"}</strong>
+            </div>
+            <div>
+              <span>推理策略</span>
+              <strong className="num">{data.inferencePolicyVersion ?? "—"}</strong>
+            </div>
+            <div>
+              <span>OOD 评分</span>
+              <strong className="num">
+                {!oodEvaluated(data.oodStatus)
+                  ? "未评估"
+                  : typeof data.oodScore === "number"
+                    ? data.oodScore.toFixed(3)
+                    : "—"}
+              </strong>
+            </div>
+            <div>
+              <span>校准版本</span>
+              <strong className="num">{data.calibrationVersion ?? "—"}</strong>
+            </div>
+          </section>
+        </details>
 
         <footer className="report-disclaimer">
           <span className="report-disclaimer__icon" aria-hidden="true">

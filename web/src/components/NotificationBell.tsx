@@ -36,8 +36,14 @@ function AuthedNotificationBell({ variant }: { variant: "product" | "admin" }) {
     refetchOnWindowFocus: true,
   })
 
+  // 读不到未读数时不能显示成「没有未读」：那是把失败说成了好消息。
+  const unavailable = unreadQuery.isError && unreadQuery.data === undefined
   const unread = unreadQuery.data ?? 0
-  const label = unread > 0 ? `通知，${unread} 条未读` : "通知"
+  const label = unavailable
+    ? "通知，暂时读不到未读数"
+    : unread > 0
+      ? `通知，${unread} 条未读`
+      : "通知"
 
   return (
     <Link
@@ -48,7 +54,7 @@ function AuthedNotificationBell({ variant }: { variant: "product" | "admin" }) {
       data-cursor
     >
       <Bell size={16} strokeWidth={1.75} aria-hidden="true" />
-      {unread > 0 ? (
+      {unread > 0 && !unavailable ? (
         <span key={unread} className="notif-bell__badge iris-badge-pop num" aria-hidden="true">
           {unread > 99 ? "99+" : unread}
         </span>

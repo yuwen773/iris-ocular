@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-11-21T02:38:21.610Z",
         "reason": "渐变只出现在 .iris-notfound__code（aria-hidden=true 的装饰性 404 数字），使用的是根 DESIGN.md 允许的品牌层渐变令牌；不承载信息，不构成对比度或语义风险。"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/src/styles/doctor-review.css"
+        ],
+        "createdAt": "2026-12-12T07:13:23.535Z",
+        "reason": "选中的队列行已同时有完整边框与底色；3px 内阴影是当前选中行的功能指示，不是装饰性侧条。该样式早于本次会话，本次改动未触及该规则。"
       }
     ]
   }

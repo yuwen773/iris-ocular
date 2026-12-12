@@ -25,12 +25,12 @@ afterEach(() => {
   vi.mocked(changeNewsStatusBatch).mockReset()
 })
 
-function renderPage() {
+function renderPage(initialEntry = "/admin/news") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider>
-        <MemoryRouter initialEntries={["/admin/news"]}>
+        <MemoryRouter initialEntries={[initialEntry]}>
           <AdminNewsPage />
         </MemoryRouter>
       </ThemeProvider>
@@ -136,5 +136,48 @@ describe("AdminNewsPage 状态迁移入口", () => {
     await waitFor(() =>
       expect(changeNewsStatusBatch).toHaveBeenCalledWith(["9004"], 2, "来源许可待复核，先下架。"),
     )
+  })
+})
+
+describe("AdminNewsPage 筛选与批量", () => {
+  it("URL 里的筛选条件是已应用条件：打开即按它查询", async () => {
+    serveRows([{ id: "9005", title: "待审资讯标题", status: 3, curationCandidateId: null }])
+    renderPage("/admin/news?status=3")
+
+    await screen.findByText("待审资讯标题")
+    await waitFor(() =>
+      expect(listAdminNews).toHaveBeenCalledWith(expect.objectContaining({ status: 3 })),
+    )
+    expect(
+      screen.getByRole("button", { name: "待审核" }).getAttribute("aria-pressed"),
+    ).toBe("true")
+  })
+
+  it("批量发布排除候选草稿，回执里说明处理几篇、跳过几篇与原因", async () => {
+    serveRows([
+      { id: "9001", title: "候选草稿标题", status: 0, curationCandidateId: "7001" },
+      { id: "9002", title: "手写草稿标题", status: 0, curationCandidateId: null },
+    ])
+    vi.mocked(changeNewsStatusBatch).mockResolvedValue({
+      requested: 1,
+      succeeded: 1,
+      failed: 0,
+      failedIds: [],
+    })
+    renderPage()
+    await screen.findByText("候选草稿标题")
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择该行 9001" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择该行 9002" }))
+    fireEvent.click(screen.getByRole("button", { name: "批量发布" }))
+
+    // 候选草稿直发必然被后端逐条拒绝：请求里只应有手写草稿。
+    await waitFor(() =>
+      expect(changeNewsStatusBatch).toHaveBeenCalledWith(["9002"], 1),
+    )
+    expect(await screen.findByText(/批量发布：成功 1 篇，跳过 1 篇/)).toBeTruthy()
+    expect(
+      screen.getByText(/精选候选草稿需先「提交审核」，不能直接「已发布」/),
+    ).toBeTruthy()
   })
 })

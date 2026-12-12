@@ -1,13 +1,19 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { useLayoutEffect, useRef, useState } from "react"
 import { ShieldCheck, X } from "lucide-react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { useFault } from "@/components/fault"
+import { fault } from "@/lib/faults"
+import { requiresSession } from "@/lib/redirect"
 import { useSession } from "@/lib/session"
 import { visibleNavLinks } from "./shell/navLinks"
 
 export function MobileNav() {
   const { user, status, signOut } = useSession()
+  const { push } = useFault()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [signingOut, setSigningOut] = useState(false)
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -23,9 +29,31 @@ export function MobileNav() {
   }, [open])
 
   const authed = status === "authed" && user
-  const links = visibleNavLinks(Boolean(authed))
+  const links = visibleNavLinks(status !== "anon")
   const isAdmin = authed && user.userRole === "admin"
   const close = () => setOpen(false)
+
+  async function onSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOut()
+      // 公开页退出后原地不动；只有离开就没内容的页面才回首页。
+      if (requiresSession(location.pathname)) navigate("/")
+    } catch {
+      // 登出失败时 signOut 保留登录态（服务端会话还在），不能谎称已退出。
+      push(
+        fault({
+          severity: "attention",
+          kind: "auth",
+          title: "退出没有成功",
+          detail: "你仍然处于登录状态，可以再试一次。",
+        }),
+      )
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen} modal>
@@ -73,13 +101,10 @@ export function MobileNav() {
                 <button
                   type="button"
                   className="drawer__link"
-                  onClick={async () => {
-                    close()
-                    await signOut()
-                    navigate("/")
-                  }}
+                  disabled={signingOut}
+                  onClick={() => void onSignOut()}
                 >
-                  退出登录
+                  {signingOut ? "正在退出…" : "退出登录"}
                 </button>
               </>
             ) : (

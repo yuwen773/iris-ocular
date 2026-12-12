@@ -4005,3 +4005,154 @@ html.dark .feature-card__cta {
     transform: none;
   }
 }
+
+/* ==========================================================================
+   管理后台 · 通用体验收口（2026-12-12 UX 简化）
+   --------------------------------------------------------------------------
+   选中行可见底色、表格错误态的重试入口、批量条内动作分组、共享的时间范围
+   控件与仪表盘的单行说明。全部只吃 --admin-* / --risk-* 等既有令牌，
+   深浅主题靠 html.dark 的令牌翻转，不写死颜色。
+   ========================================================================== */
+
+/* 选中行要有可见底色：只靠复选框打勾是「checkbox 记得，眼睛不记得」。
+   用管理紫淡底，与 hover 的 --admin-surface-deep 拉开一档。 */
+.admin-dt__row--selected {
+  background: var(--admin-primary-soft);
+}
+
+.admin-dt__row--selected:hover {
+  background: var(--admin-primary-soft);
+}
+
+/* 表格错误态：一句结论 + 「重试」出口。错误文本仍走 --risk-critical 红字，
+   按钮回到管理端常规次按钮的模样，不新造一套样式。 */
+.admin-dt__state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 批量动作条内：可逆动作（封禁 / 解封）与不可逆动作（删除）之间加一道分隔，
+   让「点错相邻按钮删掉一整批」在视觉上先隔开一格。 */
+.admin-batch__sep {
+  width: 1px;
+  height: 20px;
+  background: var(--admin-line-strong);
+}
+
+/* 时间范围（台账页共享）：组标签 + 预设 chip + 起止日期 + 越界提示。
+   字段与输入框复用 .admin-users__input 的既有画法，这里只补布局。 */
+.admin-daterange {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-daterange__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.admin-daterange__field {
+  display: grid;
+  gap: 8px;
+  flex: 0 1 168px;
+  min-width: 0;
+}
+
+.admin-daterange__error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+/* 仪表盘：已关闭能力的一行说明（不再占一整张卡）。 */
+.admin-dashboard__history-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: -8px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--admin-line);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--admin-text-muted);
+}
+
+/* 确认弹层里列举对象：账号 / 姓名逐个给名，太长就截断，不塞雪花 id。 */
+.admin-users__modal-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.admin-users__modal-name {
+  padding: 1px 8px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-pill);
+  background: var(--admin-surface-deep);
+  color: var(--admin-text);
+  font-size: 12px;
+}
+
+/* 时间范围控件内部（与 .admin-ledger__* / .admin-cms__* 同一副尺寸，
+   单独抄一份是为了让知识库页（只引 cms 样式）也拿得到同一副外观）。 */
+.admin-daterange__label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--admin-text-faint);
+}
+
+.admin-daterange__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-daterange__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding-inline: 12px;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--admin-radius-control);
+  background: var(--admin-surface);
+  color: var(--admin-text-muted);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--fast),
+    border-color var(--fast),
+    color var(--fast);
+}
+
+.admin-daterange__chip:hover:not([aria-pressed="true"]) {
+  border-color: var(--admin-text-faint);
+  color: var(--admin-text);
+}
+
+.admin-daterange__chip:focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+.admin-daterange__chip[aria-pressed="true"] {
+  background: var(--admin-primary-soft);
+  border-color: color-mix(in srgb, var(--admin-primary) 45%, transparent);
+  color: var(--admin-primary);
+  font-weight: 600;
+}

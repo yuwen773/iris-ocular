@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link } from "react-router-dom"
 import { Eye, FileText, ScanEye, Trash2 } from "lucide-react"
 
 import { useMediaQuery } from "@/lib/useMediaQuery"
@@ -11,7 +11,8 @@ import { FilterActions } from "@/components/admin/FilterActions"
 import { ConfidenceCell } from "@/components/admin/ConfidenceCell"
 import { RowMenu } from "@/components/admin/RowMenu"
 import { DataTable, type Column } from "@/components/admin/DataTable"
-import { useListWorkspace } from "@/hooks/useListWorkspace"
+import { DateRangeFilter, dateRangeError } from "@/components/admin/DateRangeFilter"
+import { pageAfterRemoval, selectionAfterBatch, useAdminListState } from "./useAdminListState"
 import { Modal } from "@/components/admin/Modal"
 import { Drawer } from "@/components/admin/Drawer"
 import { BatchBar } from "@/components/admin/BatchBar"
@@ -40,6 +41,7 @@ import { describeError, type ErrorDetail } from "@/lib/api"
 import { summaryProbabilityReading } from "@/lib/domain"
 import { queryKeys } from "@/lib/queryKeys"
 import {
+  abstainReasonLabel,
   severityLabel,
   formatTimestamp,
   recommendationLines,
@@ -59,7 +61,7 @@ import "@/styles/admin-polish-ledger.css"
 
 const ABSTAIN_LIMIT = 20
 
-/** 已应用的筛选条件。 */
+/** 已应用的筛选条件（住在 URL search params 里）；空串表示不限。 */
 type Query = {
   result: string
   review: DiagnosisReviewFilter
@@ -67,6 +69,16 @@ type Query = {
   endDate: string
 }
 type Params = DiagnosisQuery
+
+const DIAGNOSIS_FILTER_KEYS = ["result", "review", "startDate", "endDate"] as const
+/** 服务端排序白名单（与 adminApi 的 DiagnosisQuery 注释一致）。 */
+const DIAGNOSIS_SORTABLE_FIELDS = [
+  "id",
+  "result",
+  "confidence",
+  "severity",
+  "createTime",
+] as const
 
 /**
  * 置信度 → 百分比读数（一位小数）——实现在 adminDomain 的纯函数层，
@@ -146,36 +158,46 @@ function FactRow({
  * 雪花 id 全程 string：列表 / 详情 / 复核 / 删除都不做 Number(id) 转换。
  */
 export function AdminDiagnosisPage(): ReactElement {
-  // 下钻入口：仪表盘的「去复核 / 去查看」带着 ?review= 进来，直接落到对应筛选上，
-  // 管理员不用自己再点一次筛选下拉。参数只认白名单里的语义键，其余一律忽略。
-  const [searchParams] = useSearchParams()
-
-  // 输入草稿与「已应用的查询」分开：打字不触发请求，回车 / 查询按钮才提交。
-  const [resultDraft, setResultDraft] = useState("")
-  const [startDraft, setStartDraft] = useState("")
-  const [endDraft, setEndDraft] = useState("")
-  // 初始值只在挂载时用一次：用惰性初始化，避免每次渲染都重读 URL 参数。
-  const [query, setQuery] = useState<Query>(() => {
-    const value = searchParams.get("review")
-    const review: DiagnosisReviewFilter = DIAGNOSIS_REVIEW_FILTER_OPTIONS.some(
-      (option) => option.value === value,
-    )
-      ? (value as DiagnosisReviewFilter)
-      : ""
-    return { result: "", review, startDate: "", endDate: "" }
-  })
-  // 分页 / 排序 / 勾选连同「回第一页、清勾选」的不变式都在 hook 里。
-  // 服务端排序：不在当前页做二次排序，字段必须落在后端白名单里。
+  // 筛选 / 排序 / 分页住在 URL 里（仪表盘下钻的 ?review= 直接落到对应筛选，
+  // 刷新与返回都不丢）；草稿归本地，初始值取 URL，返回 / 前进换 URL 时
+  // 再同步回来（见下方 draftKey effect）。
   const {
+    filters: query,
     page,
     sort,
     selectedIds,
     setSelectedIds,
-    applyFilter,
-    resetFilters,
+    applyFilters,
+    patchFilters,
+    clearFilters,
     changePage,
     changeSort,
-  } = useListWorkspace()
+  } = useAdminListState<Query>({
+    filterKeys: DIAGNOSIS_FILTER_KEYS,
+    sortableFields: DIAGNOSIS_SORTABLE_FIELDS,
+  })
+
+  // 参数只认白名单里的语义键（仪表盘下钻的 ?review=、手写 URL），
+  // 其余一律当未筛选——不让一个拼错的值把列表悄悄筛空还说不清原因。
+  const reviewFilter: DiagnosisReviewFilter = DIAGNOSIS_REVIEW_FILTER_OPTIONS.some(
+    (option) => option.value === query.review,
+  )
+    ? query.review
+    : ""
+
+  // 输入草稿与「已应用的查询」分开：打字不触发请求，回车 / 查询按钮才提交。
+  const [resultDraft, setResultDraft] = useState(() => query.result)
+  const [startDraft, setStartDraft] = useState(() => query.startDate)
+  const [endDraft, setEndDraft] = useState(() => query.endDate)
+  const draftKey = [query.result, query.startDate, query.endDate].join("|")
+  const syncedDraftKey = useRef(draftKey)
+  useEffect(() => {
+    if (syncedDraftKey.current === draftKey) return
+    syncedDraftKey.current = draftKey
+    setResultDraft(query.result)
+    setStartDraft(query.startDate)
+    setEndDraft(query.endDate)
+  }, [draftKey, query.result, query.startDate, query.endDate])
   const [deleteTarget, setDeleteTarget] = useState<AdminDiagnosis | null>(null)
   const [deleting, setDeleting] = useState(false)
   /** 批量删除的待确认目标：选中记录的 id 快照。判读记录属医疗数据，
@@ -189,19 +211,24 @@ export function AdminDiagnosisPage(): ReactElement {
 
   const queryClient = useQueryClient()
 
-  /** 已应用的筛选 + 分页：同时是查询键和请求体，二者不可能不同步。 */
+  /** 已应用的筛选 + 分页：同时是查询键和请求体，二者不可能不同步。
+   *  URL 里存用户输入的疾病名（规范中文名），发请求时再换算成库内标签——
+   *  这样刷新回来输入框还是用户打的那串字，未应用计数也不会拿两个
+   *  空间的字符串互相比（查完还报「未应用」的根因就在这里）。 */
   const { current, pageSize } = page
   const params = useMemo<Params>(
     () => ({
       current,
       pageSize,
-      ...(query.result ? { result: query.result } : {}),
-      ...diagnosisFilterParams(query.review),
+      ...(query.result
+        ? { result: classSearchLabel(query.result) ?? query.result }
+        : {}),
+      ...diagnosisFilterParams(reviewFilter),
       ...(query.startDate ? { startDate: query.startDate } : {}),
       ...(query.endDate ? { endDate: query.endDate } : {}),
       ...(sort ? { sortField: sort.field, sortOrder: sort.order } : {}),
     }),
-    [current, pageSize, query, sort],
+    [current, pageSize, query, reviewFilter, sort],
   )
 
   const listQuery = useQuery({
@@ -229,20 +256,20 @@ export function AdminDiagnosisPage(): ReactElement {
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.statsAll }),
     ])
 
+  /** 时间范围草稿的校验：起 > 止时就地提示，「查询」不把这种条件发出去。 */
+  const rangeError = dateRangeError({ start: startDraft, end: endDraft })
+
   function onSearch(event: FormEvent) {
     event.preventDefault()
-    const trimmed = resultDraft.trim()
-    const nextQuery: Query = {
-      // 列表显示的是规范名，后端按库内原始标签模糊匹配：命中规范名时
-      // 换算成库内标签再查，否则「照抄可见名」会一条都查不到。
-      result: classSearchLabel(trimmed) ?? trimmed,
-      review: query.review,
+    if (rangeError) return
+    setActionError(null)
+    applyFilters({
+      // URL 存用户输入本身（规范中文名）；换算库内标签只发生在组请求参数时。
+      result: resultDraft.trim(),
+      review: reviewFilter,
       startDate: startDraft,
       endDate: endDraft,
-    }
-    setActionError(null)
-    setQuery(nextQuery)
-    applyFilter()
+    })
   }
 
   function onReset() {
@@ -250,8 +277,7 @@ export function AdminDiagnosisPage(): ReactElement {
     setStartDraft("")
     setEndDraft("")
     setActionError(null)
-    setQuery({ result: "", review: "", startDate: "", endDate: "" })
-    resetFilters()
+    clearFilters()
   }
 
   /**
@@ -260,8 +286,20 @@ export function AdminDiagnosisPage(): ReactElement {
    */
   function applyReviewFilter(value: DiagnosisReviewFilter) {
     setActionError(null)
-    setQuery((prev) => ({ ...prev, review: value }))
-    applyFilter()
+    patchFilters({ review: value })
+  }
+
+  /** 时间预设：写入草稿并立即应用（与枚举 chip 同口径），一次点到位。 */
+  function applyDatePreset(range: { start: string; end: string }) {
+    setStartDraft(range.start)
+    setEndDraft(range.end)
+    setActionError(null)
+    applyFilters({
+      result: query.result,
+      review: reviewFilter,
+      startDate: range.start,
+      endDate: range.end,
+    })
   }
 
   /* ── 详情 Drawer ──────────────────────────────────────────── */
@@ -283,7 +321,7 @@ export function AdminDiagnosisPage(): ReactElement {
   /** Drawer 内容：加载 / 错误 / 数据三态都在 Drawer 内处理，不影响列表。 */
   function detailBody(): ReactNode {
     if (detailLoading) {
-      return <p className="admin-diagnosis__drawer-state">读取中…</p>
+      return <p className="admin-diagnosis__drawer-state">判读详情加载中…</p>
     }
     if (detailFault) {
       return (
@@ -348,7 +386,7 @@ export function AdminDiagnosisPage(): ReactElement {
           </div>
           {rejected && detail.abstainReason ? (
             <p className="admin-diagnosis__verdict-reason">
-              AI 拒识原因 · {detail.abstainReason}
+              AI 拒识原因 · {abstainReasonLabel(detail.abstainReason)}
             </p>
           ) : null}
         </section>
@@ -363,7 +401,7 @@ export function AdminDiagnosisPage(): ReactElement {
             />
             <figcaption>
               <span>影像 · SOURCE</span>
-              <span className="num">{detail.id ?? "—"}</span>
+              <span className="num">{formatTimestamp(detail.createTime)}</span>
             </figcaption>
           </figure>
         ) : (
@@ -464,7 +502,7 @@ export function AdminDiagnosisPage(): ReactElement {
         {detail.abstainReason && !rejected ? (
           <section className="admin-diagnosis__section">
             <h3 className="admin-diagnosis__section-title">AI 拒识原因</h3>
-            <p className="admin-diagnosis__note">{detail.abstainReason}</p>
+            <p className="admin-diagnosis__note">{abstainReasonLabel(detail.abstainReason)}</p>
           </section>
         ) : null}
 
@@ -487,11 +525,11 @@ export function AdminDiagnosisPage(): ReactElement {
 
   /**
    * D-01b（2026-11-18 产品裁定）：正式临床复核只能由具有有效、已核验授权的医生执行，
-   * 而系统尚无资质数据源。服务端一律拒绝写入，这里也就不再摆一个必然失败的按钮——
-   * 管理员仍可查看历史复核记录，但不会被引导去「代医生签字」。
+   * 而系统尚无资质数据源。服务端一律拒绝写入，页面只在详情抽屉留一句简短说明，
+   * 不再摆一个必然失败的「人工复核」行操作——管理员仍可查看历史复核记录。
    */
   const clinicalReviewSafeOff =
-    "正式临床复核写入已安全关闭：系统尚无经过核验的医生资质数据源，管理员角色不构成临床资质证明。历史复核记录仍可查看。"
+    "正式临床复核写入已关闭：系统尚无经过核验的医生资质数据源。历史复核记录仍可查看。"
 
   /* ── 删除 ────────────────────────────────────────────────── */
 
@@ -514,6 +552,13 @@ export function AdminDiagnosisPage(): ReactElement {
       await deleteDiagnosis(target.id) // 雪花 id 全程保持 string，绝不转成数字
       setDeleteTarget(null)
       setSelectedIds((prev) => prev.filter((id) => id !== target.id))
+      setActionNote(
+        `已删除 ${target.username || "该用户"} ${formatTimestamp(target.createTime)} 的判读记录，列表已刷新。`,
+      )
+      // 删掉这一页最后一行时退回上一个有数据的页，不停在假空页上。
+      const totalNow = listQuery.data?.total ?? 0
+      const nextPage = pageAfterRemoval(page.current, page.pageSize, totalNow, 1)
+      if (nextPage !== page.current) changePage({ current: nextPage, pageSize: page.pageSize })
       await refreshDiagnosis()
     } catch (cause) {
       const detail = describeError(cause)
@@ -536,7 +581,7 @@ export function AdminDiagnosisPage(): ReactElement {
     setBatchDeleteTarget(null)
   }
 
-  /** 批量删除：逐条执行，部分失败如实回执。 */
+  /** 批量删除：逐条执行，部分失败如实回执（成功的取消选中，失败的留着）。 */
   async function runBatchDelete() {
     if (batchBusy || selectedIds.length === 0) return
     const ids = batchDeleteTarget ?? selectedIds
@@ -548,12 +593,19 @@ export function AdminDiagnosisPage(): ReactElement {
       const result: BatchResult = await deleteDiagnoses(ids)
       const succeeded = result.succeeded ?? 0
       const failed = result.failed ?? 0
+      setSelectedIds((prev) => selectionAfterBatch(prev, result))
       setActionNote(
         failed > 0
-          ? `批量删除：成功 ${succeeded} 条，失败 ${failed} 条。${result.message ?? ""}`
+          ? `批量删除：成功 ${succeeded} 条，失败 ${failed} 条。${result.message ?? "失败的记录仍保持选中，可再次操作或取消选择。"}` +
+              (result.failedIds && result.failedIds.length > 0
+                ? "已成功的记录已取消选中，失败的仍选在列表里。"
+                : "")
           : `批量删除：成功 ${succeeded} 条。`,
       )
-      if (failed === 0) setSelectedIds([])
+      // 整页删空时退回上一个有数据的页。
+      const totalNow = listQuery.data?.total ?? 0
+      const nextPage = pageAfterRemoval(page.current, page.pageSize, totalNow, succeeded)
+      if (nextPage !== page.current) changePage({ current: nextPage, pageSize: page.pageSize })
       await refreshDiagnosis()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -579,7 +631,7 @@ export function AdminDiagnosisPage(): ReactElement {
             <img
               className="admin-diagnosis__thumb"
               src={row.url}
-              alt={`判读影像 ${row.id}`}
+              alt={`判读影像（${row.username || "未知用户"}，${formatTimestamp(row.createTime)}）`}
               width={44}
               height={44}
               loading="lazy"
@@ -717,15 +769,10 @@ export function AdminDiagnosisPage(): ReactElement {
             详情
           </button>
           <RowMenu
-            label={`更多判读操作：${row.id}`}
+            label={`更多判读操作：${row.username || "未知用户"}（${formatTimestamp(row.createTime)}）`}
             items={[
-              {
-                label: "人工复核",
-                icon: <ScanEye size={14} strokeWidth={2} aria-hidden="true" />,
-                disabled: true,
-                hint: clinicalReviewSafeOff,
-                onSelect: () => {},
-              },
+              // 「人工复核」入口已按 D-01b 关闭：点不动的禁用项不出现，
+              // 关闭原因只在详情抽屉里留一句简短说明（见 clinicalReviewSafeOff）。
               {
                 label: "删除记录",
                 icon: <Trash2 size={14} strokeWidth={2} aria-hidden="true" />,
@@ -744,11 +791,13 @@ export function AdminDiagnosisPage(): ReactElement {
   const total = listQuery.data?.total ?? 0
   const activeFilters =
     (query.result ? 1 : 0) +
-    (query.review ? 1 : 0) +
+    (reviewFilter ? 1 : 0) +
     (query.startDate ? 1 : 0) +
     (query.endDate ? 1 : 0)
 
   // 草稿里有几项还没按「查询」提交：复核状态 chip 即时生效，病种与日期不即时。
+  // 病种草稿与 URL 里存的是同一空间（用户输入原文），查询成功后计数归零——
+  // 旧版拿草稿原文跟换算后的库内标签比，查完还报「未应用」。
   const pendingFilterCount = [
     resultDraft.trim() !== query.result,
     startDraft !== query.startDate,
@@ -765,12 +814,12 @@ export function AdminDiagnosisPage(): ReactElement {
     <div className="admin-diagnosis">
       <AdminPageHead
         code="04"
-        title="诊断管理"
+        title="判读管理"
         eyebrow="ADMIN · DIAGNOSIS"
         description="全站判读记录与人工复核队列。紫色只表示管理身份；医学严重度与复核状态始终走风险语义色。"
         meta={
           <span className="admin-filter__note num">
-            {listQuery.data ? `共 ${formatStatNumber(total)} 条记录` : "记录数读取中"}
+            {listQuery.data ? `共 ${formatStatNumber(total)} 条记录` : "记录数加载中"}
           </span>
         }
       />
@@ -808,7 +857,7 @@ export function AdminDiagnosisPage(): ReactElement {
                   key={option.value}
                   type="button"
                   className="admin-ledger__chip"
-                  aria-pressed={query.review === option.value}
+                  aria-pressed={reviewFilter === option.value}
                   onClick={() => applyReviewFilter(option.value)}
                 >
                   {option.label}
@@ -843,29 +892,20 @@ export function AdminDiagnosisPage(): ReactElement {
               {classSearchHint(resultDraft) ?? "规范名会换算成库内标签检索"}
             </span>
           </label>
-          {/* 起止日期成对换行：拆到两行会让「自」和「至」分家。 */}
-          <div className="admin-ledger__daterange">
-          <label className="admin-diagnosis__field admin-diagnosis__field--narrow">
-            <span className="admin-diagnosis__label">判读自 · FROM</span>
-            <input
-              className="admin-diagnosis__input"
-              type="date"
-              value={startDraft}
-              onChange={(event) => setStartDraft(event.target.value)}
-              aria-label="判读时间起"
-            />
-          </label>
-          <label className="admin-diagnosis__field admin-diagnosis__field--narrow">
-            <span className="admin-diagnosis__label">判读至 · TO</span>
-            <input
-              className="admin-diagnosis__input"
-              type="date"
-              value={endDraft}
-              onChange={(event) => setEndDraft(event.target.value)}
-              aria-label="判读时间止"
-            />
-          </label>
-          </div>
+          {/* 时间范围：组名统一「时间范围」，这里筛的是判读时间
+              （口径写在组标签下，控件本身三页同款）。预设点下即生效，
+              手动改日期落「自定义」，起 > 止就地拦下不发请求。 */}
+          <DateRangeFilter
+            idPrefix="admin-diagnosis-range"
+            start={startDraft}
+            end={endDraft}
+            onDraftChange={(range) => {
+              setStartDraft(range.start)
+              setEndDraft(range.end)
+            }}
+            onPresetApply={applyDatePreset}
+            error={rangeError}
+          />
             </div>
           </>
           ) : null}
@@ -904,15 +944,22 @@ export function AdminDiagnosisPage(): ReactElement {
           rows={rows}
           rowKey={(row) => row.id}
           loading={listQuery.isPending}
-          error={listFault?.text ?? null}
+          error={listFault ? `判读记录列表加载失败：${listFault.text}` : null}
+          onRetry={() => void listQuery.refetch()}
+          retryPending={listQuery.isFetching && listQuery.isError}
+          rowLabel={(row) =>
+            `选择 ${row.username || "未知用户"} 的判读记录（${formatTimestamp(row.createTime)}）`
+          }
           emptyText="暂无判读记录"
           emptyContent={
             <AdminEmpty
               icon={ScanEye}
-              title="还没有判读记录"
+              title={
+                activeFilters > 0 ? "没有符合筛选条件的判读记录" : "还没有判读记录"
+              }
               description={
                 activeFilters > 0
-                  ? query.review === "notReviewed"
+                  ? reviewFilter === "notReviewed"
                     ? "当前没有未复审的记录。历史数据同样计入这一档；若这里为空，说明确实没有待复看的数据。"
                     : query.result
                     ? `当前筛选条件下没有记录。疾病名按库内原始标签「${query.result}」模糊匹配，库里也可能写成另一种写法（例：近视 / myopia）。`
@@ -920,8 +967,8 @@ export function AdminDiagnosisPage(): ReactElement {
                   : "患者完成一次影像判读后，记录会出现在这里，等待人工复核。"
               }
               action={
-                /* 空态也要有出口（DESIGN.md §3.11）：有筛选给「清筛选」，
-                   没筛选给一个真实的去处（判读记录的产出入口在诊断流程里，
+                /* 空态也要有出口（DESIGN.md §3.11）：有筛选给「清空筛选」，
+                   没筛选给一个真实的去处（判读记录的产出入口在判读流程里，
                    管理端能去的是数据中心的积压视图）。 */
                 activeFilters > 0 ? (
                   <button
@@ -929,7 +976,7 @@ export function AdminDiagnosisPage(): ReactElement {
                     className="admin-btn admin-btn--ghost"
                     onClick={onReset}
                   >
-                    清筛选
+                    清空筛选
                   </button>
                 ) : (
                   <Link className="admin-btn admin-btn--ghost" to="/admin/data-analysis">
@@ -989,16 +1036,18 @@ export function AdminDiagnosisPage(): ReactElement {
               onClick={confirmDelete}
               disabled={deleting}
             >
-              {deleting ? "删除中…" : "确认删除"}
+              {deleting ? "正在删除…" : "确认删除"}
             </button>
           </>
         }
       >
         {deleteTarget ? (
           <p className="admin-diagnosis__modal-text">
-            确定删除判读记录{" "}
-            <span className="admin-diagnosis__modal-id num">{deleteTarget.id}</span>{" "}
-            吗？此操作不可撤销。
+            确定删除{" "}
+            <span className="admin-diagnosis__modal-id num">
+              {deleteTarget.username || "未知用户"}
+            </span>{" "}
+            于 {formatTimestamp(deleteTarget.createTime)} 的判读记录吗？此操作不可撤销。
           </p>
         ) : null}
       </Modal>
@@ -1024,7 +1073,7 @@ export function AdminDiagnosisPage(): ReactElement {
               onClick={runBatchDelete}
               disabled={batchBusy}
             >
-              {batchBusy ? "删除中…" : "确认删除"}
+              {batchBusy ? "正在删除…" : "确认删除"}
             </button>
           </>
         }

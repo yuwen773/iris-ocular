@@ -1,7 +1,7 @@
-import { Image, Text, View } from '@tarojs/components'
+import { Button, Image, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, useReachBottom } from '@tarojs/taro'
-import { useRef, useState } from 'react'
-import { EmptyState, ErrorState, LoadingState } from '@/components/Feedback'
+import { useEffect, useRef, useState } from 'react'
+import { EmptyState, ErrorState, LoadingState, LoginRequiredState } from '@/components/Feedback'
 import { listMyDiagnoses, type DiagnosisSummary } from '@/lib/api'
 import {
   outcomeLabel,
@@ -10,6 +10,8 @@ import {
   recordHeadline,
   severityRisk,
 } from '@/lib/domain'
+import { ERROR_CODE } from '@/lib/errorCodes'
+import { RECORDS_DIRTY_KEY, mergeRecordPages } from '@/lib/records'
 import { monthLabel, splitCreateTime } from '@/lib/recordFormat'
 import { ApiError } from '@/lib/raw'
 import './index.scss'
@@ -47,12 +49,19 @@ export default function RecordsPage() {
   const [total, setTotal] = useState(0)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [fault, setFault] = useState('')
+  const [loginRequired, setLoginRequired] = useState(false)
   // 只看已给出分类：客户端过滤已加载的记录。
   const [onlyClassified, setOnlyClassified] = useState(false)
   // 同一页不重复请求：上拉触发的加载还没回来时再触一次，不能把同一页追加两遍。
   const pendingPage = useRef<number | null>(null)
   // 请求序号：只认最后一次请求的结果，慢响应不能盖掉刚拉回来的新数据。
   const requestSeq = useRef(0)
+  // 已加载条数的镜像：useDidShow 的回调里读它，判断是首屏加载还是回访刷新。
+  const itemsRef = useRef<DiagnosisSummary[]>([])
+
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
 
   async function loadPage(next: number) {
     if (pendingPage.current === next) return
@@ -67,17 +76,56 @@ export default function RecordsPage() {
       setTotal(page.total)
       setState('ready')
       setFault('')
+      setLoginRequired(false)
     } catch (error) {
       if (seq !== requestSeq.current) return
       setState('error')
+      setLoginRequired(error instanceof ApiError && error.code === ERROR_CODE.NOT_LOGIN)
       setFault(error instanceof ApiError ? error.message : '读取记录失败，请重试')
     } finally {
       if (pendingPage.current === next) pendingPage.current = null
     }
   }
 
+  /**
+   * 回访时只刷新第一页并与已加载的后续页合并（判读页置了脏标记才走这里）。
+   * 刷新失败时若已经加载过记录，保留现有列表，不把已翻到的页清空。
+   */
+  async function refreshFirstPage() {
+    if (pendingPage.current === 1) return
+    pendingPage.current = 1
+    const seq = ++requestSeq.current
+    try {
+      const page = await listMyDiagnoses(1, PAGE_SIZE)
+      if (seq !== requestSeq.current) return
+      setItems((prev) => mergeRecordPages(prev, page.records))
+      setTotal(page.total)
+      setState('ready')
+      setFault('')
+      setLoginRequired(false)
+    } catch (error) {
+      if (seq !== requestSeq.current) return
+      if (itemsRef.current.length === 0) {
+        setState('error')
+        setLoginRequired(error instanceof ApiError && error.code === ERROR_CODE.NOT_LOGIN)
+        setFault(error instanceof ApiError ? error.message : '读取记录失败，请重试')
+      }
+    } finally {
+      if (pendingPage.current === 1) pendingPage.current = null
+    }
+  }
+
   useDidShow(() => {
-    void loadPage(1)
+    // 首屏没有数据才拉第 1 页；之后只有判读页提示可能有新记录时才刷新首页合并，
+    // 普通切回来不重置已加载的分页。
+    if (itemsRef.current.length === 0) {
+      void loadPage(1)
+      return
+    }
+    const dirty = Taro.getStorageSync<boolean>(RECORDS_DIRTY_KEY) === true
+    if (!dirty) return
+    Taro.setStorageSync(RECORDS_DIRTY_KEY, false)
+    void refreshFirstPage()
   })
 
   useReachBottom(() => {
@@ -91,6 +139,7 @@ export default function RecordsPage() {
   }
 
   const visible = onlyClassified ? items.filter((item) => outcomeOf(item) === 'classified') : items
+  const classifiedLoaded = items.filter((item) => outcomeOf(item) === 'classified').length
   const groups = groupByMonth(visible)
   // 最新一条（后端按时间倒序返回）：给它一个当前态的记号。
   const latestId = items[0]?.id
@@ -115,19 +164,41 @@ export default function RecordsPage() {
           onClick={() => setOnlyClassified(true)}
         >
           <Text className="filter-tab__label">仅看已分类</Text>
+          {state === 'ready' ? <Text className="filter-tab__count">{classifiedLoaded}</Text> : null}
         </View>
       </View>
 
+      {onlyClassified && items.length > 0 && items.length < total ? (
+        <View style={{ marginTop: '16rpx' }}>
+          <Text className="mp-note">
+            已分类数量只统计已加载的 {items.length} 条（共 {total} 条记录），继续上拉可加载更多。
+          </Text>
+        </View>
+      ) : null}
+
       {state === 'loading' && items.length === 0 ? <LoadingState text="正在读取判读记录…" /> : null}
 
-      {state === 'error' ? <ErrorState text={fault} onRetry={() => loadPage(1)} /> : null}
+      {state === 'error' ? (
+        loginRequired ? (
+          <LoginRequiredState
+            onRetry={() => (items.length === 0 ? void loadPage(1) : void refreshFirstPage())}
+          />
+        ) : (
+          <ErrorState text={fault} onRetry={() => loadPage(1)} />
+        )
+      ) : null}
 
       {state === 'ready' && items.length === 0 ? (
         <EmptyState text="还没有判读记录。回到「判读」拍一张眼底影像试试。" />
       ) : null}
 
       {state === 'ready' && items.length > 0 && visible.length === 0 ? (
-        <EmptyState text="已加载的记录里还没有给出分类的判读。" />
+        <View className="mp-stack" style={{ marginTop: '24rpx' }}>
+          <EmptyState text="还没有已分类的判读记录。" />
+          <Button className="mp-btn mp-btn--ghost" onClick={() => setOnlyClassified(false)}>
+            查看全部记录
+          </Button>
+        </View>
       ) : null}
 
       {groups.map((group) => (

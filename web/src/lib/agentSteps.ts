@@ -70,18 +70,23 @@ export type AgentStep = {
  * 内置工具的中文说法。
  *
  * <p>模型调用的是函数名（`searchDocuments`），直接甩给用户看等于把内部
- * 标识当界面文案。这里只登记仓库自己的内置工具——MCP 工具名由用户自己配，
- * 无法预知，就原样显示。
+ * 标识当界面文案。没有登记的外部工具（用户自配 MCP）也不原样显示函数名，
+ * 统一说「外部工具」；真要排查时，原始标识收在可展开的技术细节里。
  */
 const TOOL_LABELS: Record<string, string> = {
   searchDocuments: "检索知识库文档",
   analyzeEyeImage: "分析眼底图像",
 }
 
-/** 工具名 → 展示用标签（未知工具原样返回，不猜）。 */
+/** 工具名 → 展示用标签（未知工具说「外部工具」，不把函数名当文案）。 */
 export function toolLabel(name: string | undefined): string {
   if (!name) return "工具"
-  return TOOL_LABELS[name] ?? name
+  return TOOL_LABELS[name] ?? "外部工具"
+}
+
+/** 这个工具名是否有登记过的中文说法（原始标识是否只该出现在技术细节里）。 */
+export function isKnownToolName(name: string | undefined): boolean {
+  return Boolean(name && TOOL_LABELS[name])
 }
 
 /** 线程里的一段：一条普通消息，或一整块执行过程。 */
@@ -477,8 +482,8 @@ export function processHeadline(steps: AgentStep[], active: boolean): string {
     if (running.kind === "reasoning") return "正在推理…"
     if (running.kind === "tool") {
       const name = running.toolName
-      // 认得的工具用中文动作；不认得的（用户自配 MCP）不硬译，说「在执行工具」。
-      if (name && toolLabel(name) !== name) return `正在${toolLabel(name)}…`
+      // 认得的工具用中文动作；不认得的（用户自配 MCP）不硬译，也不显示原始函数名。
+      if (name && isKnownToolName(name)) return `正在${toolLabel(name)}…`
       return "正在执行工具…"
     }
   }

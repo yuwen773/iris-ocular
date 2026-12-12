@@ -6,7 +6,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
@@ -44,10 +43,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...actual,
     listMyDiagnoses: vi.fn(),
     getMyStats: vi.fn(),
+    requestReexamine: vi.fn(),
   }
 })
 
-import { getMyStats, listMyDiagnoses } from "@/lib/api"
+import { getMyStats, listMyDiagnoses, requestReexamine } from "@/lib/api"
 
 function record(overrides: Partial<DiagnosisManage> = {}): DiagnosisManage {
   return {
@@ -92,7 +92,7 @@ function stubMatchMedia() {
   })
 }
 
-function renderPage() {
+function renderPage(entry = "/records") {
   stubMatchMedia()
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -100,7 +100,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[entry]}>
           <RecordsPage />
         </MemoryRouter>
       </ThemeProvider>
@@ -118,6 +118,7 @@ afterEach(() => {
   cleanup()
   vi.mocked(listMyDiagnoses).mockReset()
   vi.mocked(getMyStats).mockReset()
+  vi.mocked(requestReexamine).mockReset()
 })
 
 describe("RecordsPage 统计与服务端筛选", () => {
@@ -177,7 +178,7 @@ describe("RecordsPage 统计与服务端筛选", () => {
     renderPage()
     await screen.findAllByText("青光眼")
 
-    fireEvent.change(screen.getByLabelText("搜索诊断结果"), {
+    fireEvent.change(screen.getByLabelText("搜索病名、判读结果或记录编号"), {
       target: { value: "青光眼" },
     })
     fireEvent.click(screen.getByRole("button", { name: "检索" }))
@@ -200,6 +201,33 @@ describe("RecordsPage 统计与服务端筛选", () => {
     })
   })
 
+  it("刚输入、还在防抖里的搜索词不会被改筛选吞掉", async () => {
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [record()],
+      total: 1,
+      current: 1,
+      pages: 1,
+    })
+    vi.mocked(getMyStats).mockResolvedValue(stats({ total: 1 }))
+
+    renderPage()
+    await screen.findAllByText("青光眼")
+
+    const input = screen.getByLabelText("搜索病名、判读结果或记录编号")
+    fireEvent.change(input, { target: { value: "青光眼" } })
+    // 不等 400ms 防抖结束，直接点状态筛选：这次点击要把草稿一起带上。
+    fireEvent.click(screen.getByRole("button", { name: "待人工复核" }))
+
+    await waitFor(() => {
+      expect(vi.mocked(listMyDiagnoses).mock.calls.at(-1)?.[0]).toMatchObject({
+        current: 1,
+        result: "青光眼",
+        requiresReview: true,
+      })
+    })
+    expect((input as HTMLInputElement).value).toBe("青光眼")
+  })
+
   it("筛选无结果时显示可清除的空态", async () => {
     vi.mocked(listMyDiagnoses).mockImplementation((params) =>
       Promise.resolve(
@@ -216,7 +244,7 @@ describe("RecordsPage 统计与服务端筛选", () => {
 
     expect(await screen.findByText("没有匹配的记录")).toBeTruthy()
     expect(
-      screen.getAllByRole("button", { name: "清除筛选" }).length
+      screen.getAllByRole("button", { name: "清空筛选" }).length
     ).toBeGreaterThan(0)
   })
 })
@@ -239,10 +267,10 @@ describe("RecordsPage 台账行", () => {
     )
 
     expect(link?.getAttribute("href")).toBe("/records/900000009001")
-    expect(row?.textContent).toContain("#00009001")
+    expect(row?.textContent).toContain("IRIS-00009001")
   })
 
-  it("拒识记录同时保留 AI 拒识与待人工复核", async () => {
+  it("拒识记录同时保留「未给出结论」与待人工复核", async () => {
     vi.mocked(listMyDiagnoses).mockResolvedValue({
       records: [
         record({
@@ -267,7 +295,7 @@ describe("RecordsPage 台账行", () => {
 
     renderPage()
 
-    expect((await screen.findAllByText("AI 拒识")).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText("未给出结论")).length).toBeGreaterThan(0)
     expect(document.querySelector(".records-status")?.textContent).toContain(
       "待人工复核"
     )
@@ -295,10 +323,51 @@ describe("RecordsPage 台账行", () => {
     renderPage()
 
     expect((await screen.findAllByText("无读数")).length).toBeGreaterThan(0)
-    expect(screen.queryByText("AI 拒识")).toBeNull()
+    expect(screen.queryByText("未给出结论")).toBeNull()
   })
 
-  it("更多操作菜单点击后展开，能进入申请复诊", async () => {
+  it("申请复诊放在明面上，点一次就提交并给出回执", async () => {
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [record()],
+      total: 1,
+      current: 1,
+      pages: 1,
+    })
+    vi.mocked(getMyStats).mockResolvedValue(stats({ total: 1 }))
+    vi.mocked(requestReexamine).mockResolvedValueOnce(true)
+
+    renderPage()
+    await screen.findAllByText("青光眼")
+
+    // 列表和卡片视图同时挂载（窄屏固定显示卡片），取第一个可见按钮。
+    fireEvent.click(screen.getAllByRole("button", { name: "申请复诊" })[0])
+
+    await waitFor(() => expect(vi.mocked(requestReexamine)).toHaveBeenCalledWith("900000009001"))
+    expect((await screen.findAllByText("已申请")).length).toBeGreaterThan(0)
+  })
+
+  it("筛选条件写进 URL：刷新或返回后不丢", async () => {
+    vi.mocked(listMyDiagnoses).mockResolvedValue({
+      records: [record()],
+      total: 1,
+      current: 2,
+      pages: 3,
+    })
+    vi.mocked(getMyStats).mockResolvedValue(stats({ total: 1 }))
+
+    renderPage("/records?q=%E9%9D%92%E5%85%89%E7%9C%BC&status=rejected&view=cards&page=2")
+
+    await waitFor(() => {
+      expect(vi.mocked(listMyDiagnoses).mock.calls.at(-1)?.[0]).toMatchObject({
+        current: 2,
+        result: "青光眼",
+        aiRejected: true,
+      })
+    })
+    expect((screen.getByLabelText("搜索病名、判读结果或记录编号") as HTMLInputElement).value).toBe("青光眼")
+  })
+
+  it("照抄界面上的病名能查到库里短名命中的记录", async () => {
     vi.mocked(listMyDiagnoses).mockResolvedValue({
       records: [record()],
       total: 1,
@@ -310,16 +379,17 @@ describe("RecordsPage 台账行", () => {
     renderPage()
     await screen.findAllByText("青光眼")
 
-    // 列表和卡片视图同时挂载（窄屏固定显示卡片），取表格里的触发器。
-    const trigger = screen.getAllByRole("button", {
-      name: "更多操作：青光眼",
-    })[0]
-    fireEvent.click(trigger)
+    fireEvent.change(screen.getByLabelText("搜索病名、判读结果或记录编号"), {
+      target: { value: "糖尿病视网膜病变" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "检索" }))
 
-    const menu = await screen.findByRole("menu")
-    expect(
-      within(menu).getByRole("menuitem", { name: "申请复诊" })
-    ).toBeTruthy()
+    await waitFor(() => {
+      expect(vi.mocked(listMyDiagnoses).mock.calls.at(-1)?.[0]).toMatchObject({
+        current: 1,
+        result: "糖尿病",
+      })
+    })
   })
 
   it("点击日期框会打开原生日期选择器", async () => {

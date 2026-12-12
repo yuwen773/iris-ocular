@@ -16,6 +16,7 @@ import {
   type ChatItem as HistoryItem,
 } from '@/lib/agentHistory'
 import { ensureLogin } from '@/lib/auth'
+import { LoginRequiredState } from '@/components/Feedback'
 import { documentCitationMap, renderCitationText } from '@/lib/citations'
 import { streamAgentChat, type AgentStreamHandle } from '@/lib/agentStream'
 import { recordHeadline, severityRisk } from '@/lib/domain'
@@ -29,6 +30,10 @@ interface ChatItem extends HistoryItem {
   pending?: boolean
   /** 患者手动停了生成：已出的半截不是完整回答。 */
   stopped?: boolean
+  /** 流式中断/出错：已出的半截不是完整回答，需要标明并给「重新回答」。 */
+  interrupted?: boolean
+  /** 本条回答对应的用户问题（中断后重新回答要重发它）。 */
+  question?: string
   /** 本条回答可核验的证据：证据键 → 文档标题。 */
   citations?: Map<string, string>
 }
@@ -70,6 +75,10 @@ export default function AgentPage() {
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [fault, setFault] = useState('')
+  // 「请重试」必须有真能用的重试控件：历史读失败的重试入口单独存着。
+  const [faultRetry, setFaultRetry] = useState<(() => void) | null>(null)
+  // 登录态失效：共享文案 + 「重新登录」，不给注定失败的「重试」。
+  const [loginRequired, setLoginRequired] = useState(false)
   // 最近一次判读：首屏的上下文卡（问的就是这一条）。
   const [latest, setLatest] = useState<DiagnosisSummary | null>(null)
   // 历史分页：'latest' = 首屏读当前会话；'older' = 往前翻一页。
@@ -109,12 +118,16 @@ export default function AgentPage() {
         setMessages((current) => prependHistoryItems(current, withCitations))
       } else {
         setMessages(withCitations)
+        setFaultRetry(null)
       }
       if (history.uncommittedTerminal) setFault('有消息尚未保存，这段历史可能不完整')
     } catch {
       if (!isCurrent()) return
       if (beforeId) setOlderFault('更早消息加载失败，请重试')
-      else if (!restoring) setFault('历史对话加载失败，请重试')
+      else if (!restoring) {
+        setFault('历史对话加载失败，请重试')
+        setFaultRetry(() => void loadHistory(threadId))
+      }
     } finally {
       if (seq === historySeq.current) setHistoryLoading(null)
     }
@@ -177,6 +190,8 @@ export default function AgentPage() {
     setOlderFault('')
     setStreaming(false)
     setFault('')
+    setFaultRetry(null)
+    setLoginRequired(false)
     setMessages([])
     setShowAllSessions(false)
     Taro.setStorageSync(THREAD_KEY, newThreadId())
@@ -189,36 +204,18 @@ export default function AgentPage() {
     handleRef.current = null
     historySeq.current++
     setFault('')
+    setFaultRetry(null)
+    setLoginRequired(false)
     setOlderHistory(null)
     setMessages([])
     Taro.setStorageSync(THREAD_KEY, sessionId)
     await loadHistory(sessionId)
   }
 
-  async function send() {
-    const text = input.trim()
-    if (!text || streaming || historyLoading === 'latest') return
-    setInput('')
-    setFault('')
-
-    // 流式请求不经过 request.ts：首启时令牌可能还没换到，先在这里补一次静默登录。
-    try {
-      await ensureLogin()
-    } catch {
-      setFault('登录状态已失效，请到「我的」重新登录')
-      return
-    }
-
-    const assistantId = `a-${Date.now()}`
-    setMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, role: 'user', content: text },
-      { id: assistantId, role: 'assistant', content: '', pending: true, citations: new Map() },
-    ])
-    setStreaming(true)
-
+  /** 把一条流挂到某条助手气泡上：分片追加正文、证据并入、结束/出错各归各的位。 */
+  function startStream(assistantId: string, question: string) {
     handleRef.current = streamAgentChat(
-      { message: text, threadId: ensureThreadId() },
+      { message: question, threadId: ensureThreadId() },
       {
         onChunk: (chunk) => {
           if (!chunk.content) return
@@ -243,13 +240,83 @@ export default function AgentPage() {
           setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, pending: false } : item)))
           void refreshSessions()
         },
-        onError: (message) => {
+        onError: (errorMessage, kind) => {
           setStreaming(false)
-          setFault(message)
-          setMessages((prev) => prev.map((item) => (item.id === assistantId ? { ...item, pending: false } : item)))
+          // 断流/出错的半截不是完整回答：标明「中断」，并给「重新回答」——
+          // 登录失效是例外，那种状态下重新回答注定失败，只给「重新登录」。
+          setMessages((prev) =>
+            prev.map((item) =>
+              item.id === assistantId ? { ...item, pending: false, interrupted: true } : item,
+            ),
+          )
+          if (kind === 'auth') {
+            setLoginRequired(true)
+            setFault('')
+            setFaultRetry(null)
+          } else {
+            setFault(errorMessage)
+            setFaultRetry(() => void resend(assistantId))
+          }
         },
       },
     )
+  }
+
+  async function send() {
+    const text = input.trim()
+    if (!text || streaming || historyLoading === 'latest') return
+    setFault('')
+    setFaultRetry(null)
+    setLoginRequired(false)
+
+    // 流式请求不经过 request.ts：首启时令牌可能还没换到，先在这里补一次静默登录。
+    // 登录没成不清空输入：用户的问题先留在框里，登录回来还能接着发。
+    try {
+      await ensureLogin()
+    } catch {
+      setLoginRequired(true)
+      return
+    }
+    // 气泡已加入对话才清空输入；登录失败时上面的分支已经原样保留了草稿。
+    setInput('')
+
+    const assistantId = `a-${Date.now()}`
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: 'user', content: text },
+      { id: assistantId, role: 'assistant', content: '', pending: true, question: text, citations: new Map() },
+    ])
+    setStreaming(true)
+    startStream(assistantId, text)
+  }
+
+  /**
+   * 中断后重新回答：把同一条问题重发一遍，残缺气泡原地重写。
+   * 登录失效时不重发——那只会再撞一次登录墙，走共享的「重新登录」。
+   */
+  async function resend(assistantId: string) {
+    if (streaming || historyLoading === 'latest') return
+    const target = messages.find((item) => item.id === assistantId)
+    const question = target?.question
+    if (!question) return
+    setFault('')
+    setFaultRetry(null)
+    setLoginRequired(false)
+    try {
+      await ensureLogin()
+    } catch {
+      setLoginRequired(true)
+      return
+    }
+    setMessages((prev) =>
+      prev.map((item) =>
+        item.id === assistantId
+          ? { ...item, content: '', pending: true, interrupted: false, stopped: false, citations: new Map() }
+          : item,
+      ),
+    )
+    setStreaming(true)
+    startStream(assistantId, question)
   }
 
   /** 停止生成：断掉流，已出的半截留下，并如实标成「已停止」。 */
@@ -360,12 +427,35 @@ export default function AgentPage() {
           ) : (
             <View className="thread-list">
               {messages.map((item) => (
-                <Bubble key={item.id} item={item} />
+                <Bubble
+                  key={item.id}
+                  item={item}
+                  onRetry={() => void resend(item.id)}
+                  retryDisabled={streaming || loginRequired}
+                />
               ))}
             </View>
           )}
 
-          {fault ? <View className="mp-fault agent-fault">{fault}</View> : null}
+          {loginRequired ? (
+            <View className="agent-fault">
+              <LoginRequiredState
+                onRetry={() => {
+                  setLoginRequired(false)
+                  if (input.trim()) void send()
+                }}
+              />
+            </View>
+          ) : fault ? (
+            <View className="mp-stack agent-fault">
+              <View className="mp-fault">{fault}</View>
+              {faultRetry ? (
+                <Button className="mp-btn mp-btn--ghost" onClick={faultRetry}>
+                  重试
+                </Button>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -447,7 +537,7 @@ function ContextCard(props: { record: DiagnosisSummary; onAsk: (question: string
 }
 
 /** 一问一答：用户消息靠右收紧，AI 回答以临床单据卡呈现在左侧并内嵌引用与声明。 */
-function Bubble(props: { item: ChatItem }) {
+function Bubble(props: { item: ChatItem; onRetry?: () => void; retryDisabled?: boolean }) {
   if (props.item.role === 'user') {
     return (
       <View className="bub bub--user" id={`msg-${props.item.id}`}>
@@ -461,7 +551,9 @@ function Bubble(props: { item: ChatItem }) {
   // 只有 AI 回答才做引用标注：患者自己打的字原样显示，不替他改写。
   const rendered = renderCitationText(props.item.content ?? '', props.item.citations ?? NO_CITATIONS)
   const hasText = rendered.text.trim().length > 0
-  const hasFooter = rendered.refs.length > 0 || rendered.unverified > 0 || Boolean(props.item.stopped)
+  const interrupted = Boolean(props.item.interrupted)
+  const hasFooter =
+    rendered.refs.length > 0 || rendered.unverified > 0 || Boolean(props.item.stopped) || interrupted
 
   return (
     <View className="bub bub--assistant" id={`msg-${props.item.id}`}>
@@ -475,6 +567,8 @@ function Bubble(props: { item: ChatItem }) {
             <Text className="ai-card__status is-live">正在回答</Text>
           ) : props.item.stopped ? (
             <Text className="ai-card__status">已停止</Text>
+          ) : interrupted ? (
+            <Text className="ai-card__status">回答中断</Text>
           ) : hasText ? (
             <Text className="ai-card__status">AI 生成 · 仅供参考</Text>
           ) : null}
@@ -507,6 +601,20 @@ function Bubble(props: { item: ChatItem }) {
 
             {props.item.stopped ? (
               <Text className="stopped">已停止生成，以上内容未完整输出</Text>
+            ) : null}
+
+            {interrupted && !props.item.stopped ? (
+              <View className="agent-retry">
+                <Text className="stopped">回答中断，以上内容可能不完整</Text>
+                {/* 登录失效时这一键必然再撞登录墙：禁用它，只留上方的「重新登录」。 */}
+                <Button
+                  className="agent-retry__btn"
+                  disabled={props.retryDisabled}
+                  onClick={props.onRetry}
+                >
+                  重新回答
+                </Button>
+              </View>
             ) : null}
           </View>
         ) : null}

@@ -446,7 +446,7 @@
   background: transparent;
   color: var(--brand-primary);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -712,37 +712,6 @@
   color: var(--risk-attention-ink);
 }
 
-.doctor-review__closed {
-  margin-top: 10px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--risk-attention) 26%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--risk-attention) 7%, var(--brand-surface));
-}
-
-.doctor-review__closed-head {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  color: var(--risk-attention-ink);
-}
-
-.doctor-review__closed-head > div {
-  display: grid;
-  gap: 2px;
-}
-
-.doctor-review__closed-head strong {
-  font-size: 11px;
-  font-weight: 620;
-}
-
-.doctor-review__closed-head span {
-  color: var(--brand-muted);
-  font-size: 9.5px;
-}
-
-.doctor-review__closed textarea,
 .doctor-review__note-field textarea {
   width: 100%;
   margin-top: 9px;
@@ -752,33 +721,9 @@
   background: color-mix(in srgb, var(--brand-surface) 60%, transparent);
   color: var(--brand-text);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
   resize: vertical;
-}
-
-.doctor-review__closed textarea:disabled {
-  opacity: 0.7;
-}
-
-.doctor-review__closed-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.doctor-review__closed-actions .lg-button {
-  flex: 1 1 0;
-  justify-content: center;
-  min-width: 0;
-}
-
-.doctor-review__closed p {
-  margin: 8px 0 0;
-  color: var(--brand-muted);
-  font-size: 9px;
-  line-height: 1.55;
 }
 
 .doctor-review__separate-path {
@@ -789,7 +734,7 @@
   display: grid;
   gap: 5px;
   color: var(--brand-muted);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .doctor-review__note-field textarea:focus {
@@ -884,10 +829,11 @@
   display: grid;
   gap: 5px;
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
-.doctor-review__assign input {
+.doctor-review__assign input,
+.doctor-review__assign select {
   min-height: 40px;
   padding: 8px 10px;
   border: 1px solid var(--brand-line);
@@ -898,9 +844,27 @@
   font-size: 11px;
 }
 
-.doctor-review__assign input:focus {
+.doctor-review__assign select {
+  appearance: none;
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--brand-muted) 50%),
+    linear-gradient(135deg, var(--brand-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) calc(50% + 1px),
+    calc(100% - 11px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.doctor-review__assign input:focus,
+.doctor-review__assign select:focus {
   outline: 2px solid color-mix(in srgb, var(--brand-primary) 44%, transparent);
   outline-offset: 0;
+}
+
+.doctor-review__assign select:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
 }
 
 .dr-note {
@@ -908,6 +872,92 @@
   color: var(--brand-muted);
   font-size: 10px;
   line-height: 1.65;
+}
+
+/* 不可逆决定的二次确认：弹层里写清后果，确认后才真正提交。 */
+.doctor-review__confirm {
+  position: fixed;
+  z-index: 90;
+  top: 50%;
+  left: 50%;
+  width: min(520px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--brand-glass-layered-edge);
+  border-radius: var(--radius-panel);
+  /* 弹层由 Base UI portal 挂到 body，取不到页面的 --dr-* 局部变量，用根级令牌。 */
+  background: var(--brand-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--brand-text);
+  transform: translate(-50%, -50%);
+}
+
+.doctor-review__confirm-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.doctor-review__confirm-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--risk-attention) 12%, var(--brand-surface));
+  color: var(--risk-attention-ink);
+}
+
+.doctor-review__confirm-eyebrow {
+  margin: 0 0 3px;
+  color: var(--brand-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+
+.doctor-review__confirm h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 620;
+  line-height: 1.35;
+}
+
+.doctor-review__confirm-body {
+  margin-top: 14px;
+  color: var(--brand-text);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.doctor-review__confirm-body p {
+  margin: 0;
+}
+
+.doctor-review__confirm-body strong {
+  color: var(--risk-attention-ink);
+  font-weight: 640;
+}
+
+.doctor-review__confirm-body ul {
+  margin: 9px 0 0;
+  padding-left: 18px;
+  color: var(--brand-muted);
+}
+
+.doctor-review__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+@media (max-width: 480px) {
+  .doctor-review__confirm-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
 }
 
 .doctor-review__access {
@@ -1083,7 +1133,6 @@
     min-height: 240px;
   }
 
-  .doctor-review__closed-actions,
   .doctor-review__decision-actions {
     display: grid;
     grid-template-columns: 1fr;

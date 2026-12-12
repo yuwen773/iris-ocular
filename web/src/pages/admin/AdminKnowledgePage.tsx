@@ -2,6 +2,7 @@ import "@/styles/admin-document.css"
 import "@/styles/admin-polish-cms.css"
 
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -11,7 +12,6 @@ import {
   type ReactElement,
 } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useSearchParams } from "react-router-dom"
 import {
   Eye,
   FileText,
@@ -27,7 +27,8 @@ import { AdminPageHead } from "@/components/admin/AdminPageHead"
 import { FilterActions } from "@/components/admin/FilterActions"
 import { RowMenu } from "@/components/admin/RowMenu"
 import { DataTable, type Column } from "@/components/admin/DataTable"
-import { useListWorkspace } from "@/hooks/useListWorkspace"
+import { DateRangeFilter, dateRangeError } from "@/components/admin/DateRangeFilter"
+import { pageAfterRemoval, selectionAfterBatch, useAdminListState } from "./useAdminListState"
 import { Modal } from "@/components/admin/Modal"
 import { KnowledgeWorkspace } from "@/components/admin/KnowledgeWorkspace"
 import { BatchBar } from "@/components/admin/BatchBar"
@@ -55,7 +56,7 @@ import { fault } from "@/lib/faults"
 const POLL_MS = 3000
 const ACCEPT = ".pdf,.doc,.docx,.txt,.md,.markdown"
 
-/** 已应用的筛选条件。 */
+/** 已应用的筛选条件（住在 URL search params 里）；空串表示不限。 */
 type Query = {
   fileName: string
   title: string
@@ -64,6 +65,15 @@ type Query = {
   startDate: string
   endDate: string
 }
+
+const KNOWLEDGE_FILTER_KEYS = [
+  "fileName",
+  "title",
+  "status",
+  "fileType",
+  "startDate",
+  "endDate",
+] as const
 
 /** 文件大小 B / KB / MB 格式化函数（brief 逐字）。数值列统一 mono。 */
 function formatFileSize(bytes?: string | number): string {
@@ -101,32 +111,41 @@ const ACCEPTED_EXTENSIONS = ACCEPT.split(",").map((item) => item.replace(".", ""
  * pollTimerRef 再挡一道重入，组件卸载走同一 cleanup 清定时器。
  */
 export function AdminKnowledgePage(): ReactElement {
-  // 下钻入口：仪表盘的「知识库处理失败」带 ?status=2 进来，直接落到失败筛选上。
-  // 只认合法的状态码，其余忽略。
-  const [searchParams] = useSearchParams()
-  // 初始值只在挂载时用一次：惰性初始化，避免每次渲染都重读 URL 参数。
-  const readInitialStatus = () => {
-    const value = searchParams.get("status")
-    return value !== null && KNOWLEDGE_STATUS_FILTER_OPTIONS.some((o) => o.value === value)
-      ? value
-      : ""
-  }
-  const [fileNameDraft, setFileNameDraft] = useState("")
-  const [titleDraft, setTitleDraft] = useState("")
-  const [statusDraft, setStatusDraft] = useState(readInitialStatus)
-  const [fileTypeDraft, setFileTypeDraft] = useState("")
-  const [startDraft, setStartDraft] = useState("")
-  const [endDraft, setEndDraft] = useState("")
-  const [query, setQuery] = useState<Query>(() => ({
-    fileName: "",
-    title: "",
-    status: readInitialStatus(),
-    fileType: "",
-    startDate: "",
-    endDate: "",
-  }))
-  // 分页 / 勾选连同「回第一页、清勾选」的不变式都在 hook 里（本页不排序）。
-  const { page, selectedIds, setSelectedIds, applyFilter, changePage } = useListWorkspace()
+  // 筛选 / 分页住在 URL 里（仪表盘下钻的 ?status=2 直接落到失败筛选，
+  // 刷新与返回都不丢）；本页不排序。草稿归本地，初始值取 URL，
+  // 返回 / 前进换 URL 时再同步回来（见下方 draftKey effect）。
+  const {
+    filters: query,
+    page,
+    selectedIds,
+    setSelectedIds,
+    applyFilters,
+    patchFilters,
+    clearFilters,
+    changePage,
+  } = useAdminListState<Query>({ filterKeys: KNOWLEDGE_FILTER_KEYS })
+  // status 只认合法的状态码（仪表盘下钻与手写 URL 都走这里）：拼错的值
+  // 当未筛选，不让列表悄悄筛空。
+  const statusFilter = KNOWLEDGE_STATUS_FILTER_OPTIONS.some((o) => o.value === query.status)
+    ? query.status
+    : ""
+  const fileTypeFilter = KNOWLEDGE_FILE_TYPE_OPTIONS.some((o) => o.value === query.fileType)
+    ? query.fileType
+    : ""
+  const [fileNameDraft, setFileNameDraft] = useState(() => query.fileName)
+  const [titleDraft, setTitleDraft] = useState(() => query.title)
+  const [startDraft, setStartDraft] = useState(() => query.startDate)
+  const [endDraft, setEndDraft] = useState(() => query.endDate)
+  const draftKey = [query.fileName, query.title, query.startDate, query.endDate].join("|")
+  const syncedDraftKey = useRef(draftKey)
+  useEffect(() => {
+    if (syncedDraftKey.current === draftKey) return
+    syncedDraftKey.current = draftKey
+    setFileNameDraft(query.fileName)
+    setTitleDraft(query.title)
+    setStartDraft(query.startDate)
+    setEndDraft(query.endDate)
+  }, [draftKey, query.fileName, query.title, query.startDate, query.endDate])
 
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
@@ -165,12 +184,12 @@ export function AdminKnowledgePage(): ReactElement {
       pageSize,
       ...(query.fileName ? { fileName: query.fileName } : {}),
       ...(query.title ? { title: query.title } : {}),
-      ...(query.status ? { status: Number(query.status) } : {}),
-      ...(query.fileType ? { fileType: query.fileType } : {}),
+      ...(statusFilter ? { status: Number(statusFilter) } : {}),
+      ...(fileTypeFilter ? { fileType: fileTypeFilter } : {}),
       ...(query.startDate ? { startDate: query.startDate } : {}),
       ...(query.endDate ? { endDate: query.endDate } : {}),
     }),
-    [current, pageSize, query],
+    [current, pageSize, query, statusFilter, fileTypeFilter],
   )
 
   const listQuery = useQuery({
@@ -201,45 +220,55 @@ export function AdminKnowledgePage(): ReactElement {
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.statsAll }),
     ])
 
+  /** 时间范围草稿的校验：起 > 止时就地提示，「查询」不把这种条件发出去。 */
+  const rangeError = dateRangeError({ start: startDraft, end: endDraft })
+
   function onSearch(event: FormEvent) {
     event.preventDefault()
+    if (rangeError) return
     setActionError(null)
-    setQuery({
+    applyFilters({
       fileName: fileNameDraft.trim(),
       title: titleDraft.trim(),
-      status: statusDraft,
-      fileType: fileTypeDraft,
+      status: statusFilter,
+      fileType: fileTypeFilter,
       startDate: startDraft,
       endDate: endDraft,
     })
-    applyFilter()
   }
 
   function onReset() {
     setFileNameDraft("")
     setTitleDraft("")
-    setStatusDraft("")
-    setFileTypeDraft("")
     setStartDraft("")
     setEndDraft("")
     setActionError(null)
-    setQuery({ fileName: "", title: "", status: "", fileType: "", startDate: "", endDate: "" })
-    applyFilter()
+    clearFilters()
   }
 
   /** 枚举筛选（处理状态 / 文件类型）用段控件，点一下即生效。 */
   function applyStatusFilter(value: string) {
-    setStatusDraft(value)
     setActionError(null)
-    setQuery((prev) => ({ ...prev, status: value }))
-    applyFilter()
+    patchFilters({ status: value })
   }
 
   function applyTypeFilter(value: string) {
-    setFileTypeDraft(value)
     setActionError(null)
-    setQuery((prev) => ({ ...prev, fileType: value }))
-    applyFilter()
+    patchFilters({ fileType: value })
+  }
+
+  /** 时间预设：写入草稿并立即应用（与枚举 chip 同口径），一次点到位。 */
+  function applyDatePreset(range: { start: string; end: string }) {
+    setStartDraft(range.start)
+    setEndDraft(range.end)
+    setActionError(null)
+    applyFilters({
+      ...query,
+      status: statusFilter,
+      fileType: fileTypeFilter,
+      startDate: range.start,
+      endDate: range.end,
+    })
   }
 
   /**
@@ -326,6 +355,11 @@ export function AdminKnowledgePage(): ReactElement {
       setDeleteTarget(null)
       setSelectedIds((prev) => prev.filter((id) => id !== target.id))
       setUploadedNames((prev) => prev.filter((name) => name !== target.fileName))
+      setActionNote(`已删除文档「${target.fileName}」，列表已刷新。`)
+      // 删掉这一页最后一行时退回上一个有数据的页，不停在假空页上。
+      const totalNow = listData?.total ?? 0
+      const nextPage = pageAfterRemoval(page.current, page.pageSize, totalNow, 1)
+      if (nextPage !== page.current) changePage({ current: nextPage, pageSize: page.pageSize })
       await refreshKnowledge()
     } catch (cause) {
       setDeleteTarget(null) // 收起弹层，让页内提示露出来
@@ -359,12 +393,19 @@ export function AdminKnowledgePage(): ReactElement {
       const result = await deleteKnowledgeBatch(ids)
       const succeeded = result.succeeded ?? 0
       const failed = result.failed ?? 0
+      setSelectedIds((prev) => selectionAfterBatch(prev, result))
       setActionNote(
         failed > 0
-          ? `批量删除：成功 ${succeeded} 份，失败 ${failed} 份。${result.message ?? ""}`
+          ? `批量删除：成功 ${succeeded} 份，失败 ${failed} 份。${result.message ?? "失败的文档仍保持选中，可再次操作或取消选择。"}` +
+              (result.failedIds && result.failedIds.length > 0
+                ? "已成功的文档已取消选中，失败的仍选在列表里。"
+                : "")
           : `批量删除：成功 ${succeeded} 份。`,
       )
-      if (failed === 0) setSelectedIds([])
+      // 整页删空时退回上一个有数据的页。
+      const totalNow = listData?.total ?? 0
+      const nextPage = pageAfterRemoval(page.current, page.pageSize, totalNow, succeeded)
+      if (nextPage !== page.current) changePage({ current: nextPage, pageSize: page.pageSize })
       await refreshKnowledge()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -521,7 +562,7 @@ export function AdminKnowledgePage(): ReactElement {
             <Eye size={14} strokeWidth={2} aria-hidden="true" />
           </button>
           <RowMenu
-            label={`更多文档操作：${row.fileName || row.id}`}
+            label={`更多文档操作：${row.fileName || "该文档"}`}
             items={[
               {
                 label: "改名",
@@ -571,7 +612,7 @@ export function AdminKnowledgePage(): ReactElement {
         description="上传、解析并向量化医疗文档，管理 RAG 切片与处理状态。"
         meta={
           <span className="admin-filter__note num">
-            {listData ? `共 ${total} 条` : "文档数读取中"}
+            {listData ? `共 ${total} 条` : "文档数加载中"}
           </span>
         }
       />
@@ -609,7 +650,7 @@ export function AdminKnowledgePage(): ReactElement {
                   key={option.value || "all"}
                   type="button"
                   className="admin-cms__chip"
-                  aria-pressed={query.status === option.value}
+                  aria-pressed={statusFilter === option.value}
                   onClick={() => applyStatusFilter(option.value)}
                 >
                   {option.label}
@@ -631,7 +672,7 @@ export function AdminKnowledgePage(): ReactElement {
                   key={option.value || "all"}
                   type="button"
                   className="admin-cms__chip"
-                  aria-pressed={query.fileType === option.value}
+                  aria-pressed={fileTypeFilter === option.value}
                   onClick={() => applyTypeFilter(option.value)}
                 >
                   {option.label}
@@ -668,26 +709,20 @@ export function AdminKnowledgePage(): ReactElement {
               aria-label="标题"
             />
           </label>
-          <label className="admin-knowledge__field admin-knowledge__field--narrow">
-            <span className="admin-knowledge__label">上传自 · FROM</span>
-            <input
-              className="admin-knowledge__input"
-              type="date"
-              value={startDraft}
-              onChange={(event) => setStartDraft(event.target.value)}
-              aria-label="上传时间起"
-            />
-          </label>
-          <label className="admin-knowledge__field admin-knowledge__field--narrow">
-            <span className="admin-knowledge__label">上传至 · TO</span>
-            <input
-              className="admin-knowledge__input"
-              type="date"
-              value={endDraft}
-              onChange={(event) => setEndDraft(event.target.value)}
-              aria-label="上传时间止"
-            />
-          </label>
+          {/* 时间范围：组名统一「时间范围」，这里筛的是上传时间
+              （口径写在组标签下，控件本身三页同款）。预设点下即生效，
+              手动改日期落「自定义」，起 > 止就地拦下不发请求。 */}
+          <DateRangeFilter
+            idPrefix="admin-knowledge-range"
+            start={startDraft}
+            end={endDraft}
+            onDraftChange={(range) => {
+              setStartDraft(range.start)
+              setEndDraft(range.end)
+            }}
+            onPresetApply={applyDatePreset}
+            error={rangeError}
+          />
           </div>
           ) : null}
         </form>
@@ -736,7 +771,7 @@ export function AdminKnowledgePage(): ReactElement {
               disabled={pendingFiles.length === 0 || uploading}
             >
               {uploading
-                ? "上传中…"
+                ? "正在上传…"
                 : pendingFiles.length > 0
                   ? `开始上传 · ${pendingFiles.length}`
                   : "开始上传"}
@@ -790,11 +825,16 @@ export function AdminKnowledgePage(): ReactElement {
 
       {actionNote ? <p className="admin-knowledge__note num">{actionNote}</p> : null}
 
-      {/* 处理中条：显示本次会话新上传、服务端仍在处理的文件名；全部完成自动收起。 */}
+      {/* 处理中条：显示本次会话新上传、且落在当前页、服务端仍在处理的文件名。
+          口径如实说明——只统计当前页，没全量接口就不装全量：
+          不在本页的处理中文件不在此列出（切回它所在的页可见）。 */}
       {processingNames.length > 0 ? (
         <section className="admin-knowledge__processing" aria-label="处理中文件">
           <p className="admin-knowledge__processing-head num">
-            处理中 · {processingNames.length} 个文件正在解析并向量化
+            处理中 · 本页 {processingNames.length} 个文件正在解析并向量化
+          </p>
+          <p className="admin-knowledge__dropnote">
+            仅统计本次上传、且落在当前页的文件；其他页正在处理的文件不在此列出。
           </p>
           <ul className="admin-knowledge__processing-list">
             {processingNames.map((name) => (
@@ -824,19 +864,22 @@ export function AdminKnowledgePage(): ReactElement {
           rows={rows}
           rowKey={(row) => row.id}
           loading={listQuery.isPending}
-          error={listError}
+          error={listError ? `知识文档列表加载失败：${listError}` : null}
+          onRetry={() => void listQuery.refetch()}
+          retryPending={listQuery.isFetching && listQuery.isError}
+          rowLabel={(row) => `选择文档「${row.fileName || "未命名文件"}」`}
           emptyText="暂无文档"
           emptyContent={
             <AdminEmpty
               icon={FileText}
-              title="知识库里还没有文档"
+              title={activeFilters > 0 ? "没有符合筛选条件的文档" : "知识库里还没有文档"}
               description={
                 activeFilters > 0
-                  ? "当前筛选条件下没有文档。放宽文件名、状态或上传时间后再看。"
+                  ? "当前筛选条件下没有文档。放宽文件名、状态或时间范围后再看。"
                   : "上传 PDF / Word / Markdown 后，系统会解析、切块并写入向量库。"
               }
               action={
-                /* 空态也要有出口（DESIGN.md §3.11）：有筛选给「清筛选」，
+                /* 空态也要有出口（DESIGN.md §3.11）：有筛选给「清空筛选」，
                    没筛选给本页主操作（直接唤起文件选择）。 */
                 activeFilters > 0 ? (
                   <button
@@ -844,7 +887,7 @@ export function AdminKnowledgePage(): ReactElement {
                     className="admin-btn admin-btn--ghost"
                     onClick={onReset}
                   >
-                    清筛选
+                    清空筛选
                   </button>
                 ) : (
                   <button
@@ -893,7 +936,7 @@ export function AdminKnowledgePage(): ReactElement {
               取消
             </button>
             <button type="button" className="admin-btn admin-btn--primary" onClick={confirmRename} disabled={renaming}>
-              {renaming ? "保存中…" : "保存"}
+              {renaming ? "正在保存…" : "保存"}
             </button>
           </>
         }
@@ -945,7 +988,7 @@ export function AdminKnowledgePage(): ReactElement {
               onClick={confirmDelete}
               disabled={deleting}
             >
-              {deleting ? "删除中…" : "确认删除"}
+              {deleting ? "正在删除…" : "确认删除"}
             </button>
           </>
         }
@@ -979,7 +1022,7 @@ export function AdminKnowledgePage(): ReactElement {
               onClick={runBatchDelete}
               disabled={batchBusy}
             >
-              {batchBusy ? "删除中…" : "确认删除"}
+              {batchBusy ? "正在删除…" : "确认删除"}
             </button>
           </>
         }

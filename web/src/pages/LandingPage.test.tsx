@@ -68,7 +68,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("LandingPage · 首页长页结构", () => {
-  it("首屏、三张任务卡、研究与动态、信任条与判读边界都在", async () => {
+  it("首屏、三张任务卡、科研资讯、信任条与判读边界都在", async () => {
     vi.mocked(listNews).mockResolvedValue({ records: [] })
     const { container } = renderPage()
 
@@ -77,7 +77,8 @@ describe("LandingPage · 首页长页结构", () => {
     expect(container.querySelectorAll(".home-task").length).toBeGreaterThanOrEqual(2)
     expect(container.querySelector('.home-task[href="/diagnosis"]')).toBeTruthy()
     expect(container.querySelector('.home-task[href="/agent"]')).toBeTruthy()
-    expect(screen.getByRole("heading", { name: /研究与动态/ })).toBeTruthy()
+    // 资讯区的名字与顶栏一致：科研资讯。
+    expect(screen.getByRole("heading", { name: /科研资讯/ })).toBeTruthy()
     expect(screen.getByText("影像保真")).toBeTruthy()
     expect(screen.getByText("证据可追溯")).toBeTruthy()
     // 信任条与判读记录纸都会出现这个词，断的是「至少一处」。
@@ -134,7 +135,7 @@ describe("LandingPage · 资讯区三种状态", () => {
   it("加载中给出可读屏的等待提示", async () => {
     vi.mocked(listNews).mockReturnValue(new Promise(() => {}) as never)
     renderPage()
-    expect(await screen.findByText("正在加载资讯…")).toBeTruthy()
+    expect(await screen.findByText("加载中…")).toBeTruthy()
   })
 
   it("空列表说清「还没有条目」，不显示一个假的列表", async () => {

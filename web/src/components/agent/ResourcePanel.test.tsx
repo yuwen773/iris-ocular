@@ -25,11 +25,12 @@ function panel(resources: AgentResources, props: Partial<Parameters<typeof Resou
 }
 
 describe("ResourcePanel", () => {
-  it("空态是诚实的空态：不编造来源，三类各自说明", () => {
+  it("空态是诚实的空态：不编造来源，也不摆三个空盒子", () => {
     const { container } = panel(EMPTY)
-    expect(container.textContent).toContain("这个会话里还没有影像")
-    expect(container.textContent).toContain("只有检索工具真实命中的文档会出现在这里")
-    expect(container.textContent).toContain("还没有出现外部链接")
+    expect(container.textContent).toContain("这个会话还没有可整理的内容")
+    expect(container.textContent).not.toContain("引用来源")
+    expect(container.textContent).not.toContain("会话影像")
+    expect(container.textContent).not.toContain("外部链接")
   })
 
   it("证据与资源 / 对话摘要两个分段，三类资源各自带计数", () => {
@@ -77,7 +78,7 @@ describe("ResourcePanel", () => {
     expect(container.textContent).not.toContain("干眼共识")
   })
 
-  it("知识来源卡片展示真实相关度与片段，并标注来自检索结果", () => {
+  it("知识来源卡片展示真实匹配度与片段，并标注来自检索结果", () => {
     const { container } = panel({
       ...EMPTY,
       documents: [
@@ -93,10 +94,11 @@ describe("ResourcePanel", () => {
         },
       ],
     })
-    expect(container.querySelector(".agent-panel__score")?.textContent).toContain("0.81")
+    expect(container.querySelector(".agent-panel__score")?.textContent).toContain("匹配度 0.81")
     expect(container.querySelector(".agent-panel__snippet")?.textContent).toContain("睑板腺")
-    expect(container.querySelector(".agent-panel__docid")?.textContent).toContain("#1")
-    expect(container.textContent).toContain("不是模型生成的引用")
+    // 不再把内部文档 id 摆到卡片上。
+    expect(container.querySelector(".agent-panel__docid")).toBeNull()
+    expect(container.textContent).toContain("不是模型自己编的引用")
   })
 
   it("没有 toolCallId / messageId 时不出现「定位」按钮（不做点不动的装饰）", () => {
@@ -209,8 +211,8 @@ describe("ResourcePanel", () => {
     const anchor = container.querySelector(".agent-panel__link a") as HTMLAnchorElement
     expect(anchor.getAttribute("target")).toBe("_blank")
     expect(anchor.getAttribute("rel")).toContain("noreferrer")
-    expect(container.textContent).toContain("助手引用")
-    expect(container.textContent).toContain("它们不是医学证据")
+    expect(container.textContent).toContain("对话中提到")
+    expect(container.textContent).toContain("不是医学证据")
   })
 
   it("多回合时可按回合筛选", () => {
@@ -250,6 +252,6 @@ describe("ResourcePanel", () => {
 
     const without = panel(EMPTY)
     fireEvent.click(without.container.querySelectorAll('[role="radio"]')[1])
-    expect(without.container.textContent).toContain("后端尚未返回本次摘要")
+    expect(without.container.textContent).toContain("这个会话还没有生成摘要")
   })
 })

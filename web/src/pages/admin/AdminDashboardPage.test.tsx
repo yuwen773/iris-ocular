@@ -103,21 +103,20 @@ describe("AdminDashboardPage 判读结论口径", () => {
 })
 
 describe("AdminDashboardPage B3 运营语义", () => {
-  it("复核改为历史只读入口，不再出现积压或「去复核」", async () => {
+  it("复核改为一行历史说明，不再占一张卡，也不再出现积压或「去复核」", async () => {
     vi.mocked(getAdminStats).mockResolvedValue(statsOf(30, 3))
 
     renderPage()
 
-    await screen.findByText("复核历史记录")
-    expect(screen.getByText("历史数据")).toBeTruthy()
-    expect(screen.getByText(/正式临床复核写入已安全关闭/)).toBeTruthy()
+    // 一行说明在位：关闭原因说清，入口还在；整张「复核历史记录」卡已删。
+    expect(await screen.findByText(/正式临床复核写入已关闭/)).toBeTruthy()
+    expect(screen.queryByText("复核历史记录")).toBeNull()
+    expect(screen.queryByText("历史数据")).toBeNull()
     expect(screen.queryByText(/积压/)).toBeNull()
     expect(screen.queryByText("去复核")).toBeNull()
     expect(screen.queryByText("复核状态分布")).toBeNull()
 
-    const link = screen.getByRole("link", {
-      name: /查看历史复核统计、状态分布与复核时延/,
-    })
+    const link = screen.getByRole("link", { name: "查看历史复核统计" })
     expect(link.getAttribute("href")).toBe("/admin/data-analysis?days=30&section=review")
   })
 
@@ -152,9 +151,53 @@ describe("AdminDashboardPage B3 运营语义", () => {
 
     renderPage()
 
-    await screen.findByText("复核历史记录")
+    await screen.findByText(/正式临床复核写入已关闭/)
     expect(screen.queryByText(/平均置信度/)).toBeNull()
     expect(screen.getByRole("link", { name: "数据分析 · 模型与图像质量" })).toBeTruthy()
+  })
+
+  it("统计加载失败时给错误面板与重试，不渲染一屏破折号", async () => {
+    vi.mocked(getAdminStats)
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue(statsOf(30, 3))
+
+    renderPage()
+
+    expect(await screen.findByText("运营统计加载失败")).toBeTruthy()
+    // 失败面板期间 KPI 条不渲染——看不到一排「—」冒充读数。
+    expect(screen.queryByLabelText("核心运营概况")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }))
+
+    expect(await screen.findByLabelText("核心运营概况")).toBeTruthy()
+    expect(screen.queryByText("运营统计加载失败")).toBeNull()
+  })
+
+  it("最近判读加载失败时表格进错误态并给重试，不假装成空表", async () => {
+    vi.mocked(getAdminStats).mockResolvedValue(statsOf(30, 3))
+    vi.mocked(listDiagnoses)
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue({ records: [], total: 0, current: 1 })
+
+    renderPage()
+
+    expect(await screen.findByText(/最近判读记录加载失败/)).toBeTruthy()
+    // 不是骨架也不是空态：重试成功后错误文案消失。
+    fireEvent.click(screen.getByRole("button", { name: "重试" }))
+    await waitFor(() => expect(screen.queryByText(/最近判读记录加载失败/)).toBeNull())
+  })
+
+  it("时间窗有 365 天选项，空窗建议里说的拉长时间窗真能做到", async () => {
+    vi.mocked(getAdminStats).mockImplementation((days) =>
+      Promise.resolve(statsOf(days, days === 365 ? 9 : 3)),
+    )
+
+    renderPage()
+    await screen.findByText(/正式临床复核写入已关闭/)
+
+    fireEvent.click(screen.getByRole("button", { name: "365 天" }))
+    expect(await screen.findByText("9")).toBeTruthy()
+    expect(vi.mocked(getAdminStats)).toHaveBeenCalledWith(365)
   })
 })
 

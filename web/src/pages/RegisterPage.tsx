@@ -5,22 +5,23 @@ import { Eye, EyeOff, Lock, User } from "lucide-react"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 import { useFormSubmit } from "@/components/system/useFormSubmit"
 import { authFormMessage } from "@/lib/authForm"
+import { useAuthDraft } from "@/lib/authDraft"
 import { register } from "@/lib/api"
+import { useSession } from "@/lib/session"
 import { safeRedirect } from "@/lib/redirect"
 import { faultFromError, validationFault, type Fault } from "@/lib/faults"
 
 export function RegisterPage() {
+  const { signIn } = useSession()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const redirect = safeRedirect(params.get("redirect"))
+  // 账号和密码与登录表单共用草稿：切形态不丢输入。
+  const { account, password, setAccount, setPassword } = useAuthDraft()
 
-  const [account, setAccount] = useState("")
-  const [password, setPassword] = useState("")
-  const [confirm, setConfirm] = useState("")
   const [showPassword, setShowPassword] = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
   const [fault, setFault] = useState<Fault | null>(null)
-  const [field, setField] = useState<"account" | "password" | "confirm" | null>(null)
+  const [field, setField] = useState<"account" | "password" | null>(null)
   const [pending, setPending] = useState(false)
 
   const submit = useFormSubmit(async () => {
@@ -36,27 +37,29 @@ export function RegisterPage() {
       requestAnimationFrame(() => document.getElementById("password")?.focus())
       return
     }
-    if (password !== confirm) {
-      setFault(validationFault("两次输入的密码不一致"))
-      setField("confirm")
-      requestAnimationFrame(() => document.getElementById("confirm")?.focus())
-      return
-    }
 
     setPending(true)
     setFault(null)
     setField(null)
     try {
+      // 后端要求 checkPassword 与密码一致；「再输一遍」有显示密码的眼睛兜底，
+      // 核对这件事系统自己做，不让用户多打一遍。
       await register({
         userAccount: account.trim(),
         userPassword: password,
-        checkPassword: confirm,
+        checkPassword: password,
       })
-      navigate(`/login?redirect=${encodeURIComponent(redirect)}`, {
-        replace: true,
-        // 注册成功后要给出回执：登录页据此提示「账号已创建」并预填账号。
-        state: { created: true, account: account.trim() },
-      })
+      // 账号已经建好，手里这对凭据就是刚提交的：直接登录，不再把用户送回去重打。
+      try {
+        await signIn(account.trim(), password)
+        navigate(redirect, { replace: true })
+      } catch {
+        // 自动登录没成（多半是网络抖了一下）：回登录页，账号还在草稿里。
+        navigate(`/login?redirect=${encodeURIComponent(redirect)}`, {
+          replace: true,
+          state: { created: true },
+        })
+      }
     } catch (cause) {
       setFault(faultFromError(cause, { intent: "register" }))
       setField(null)
@@ -68,7 +71,7 @@ export function RegisterPage() {
   const message = fault ? authFormMessage(fault, "register") : null
 
   function onFieldChange(
-    name: "account" | "password" | "confirm",
+    name: "account" | "password",
     value: string,
     setter: (value: string) => void,
   ) {
@@ -103,7 +106,7 @@ export function RegisterPage() {
             value={account}
             onValueChange={(value) => onFieldChange("account", value, setAccount)}
             autoComplete="username"
-            placeholder="至少 4 位，字母或数字"
+            placeholder="至少 4 位"
             aria-invalid={field === "account" || undefined}
             aria-describedby={field === "account" ? "account-error" : undefined}
             size="lg"
@@ -143,39 +146,6 @@ export function RegisterPage() {
           />
           {field === "password" && message ? (
             <IrisFormAlert id="password-error" severity={message.tone} title={message.title} field />
-          ) : null}
-        </div>
-
-        <div className="field" data-fault={field === "confirm" ? fault?.severity : undefined}>
-          <label className="field__label" htmlFor="confirm">
-            确认密码
-          </label>
-          <Input
-            id="confirm"
-            className="auth-input"
-            icon={<Lock size={16} />}
-            type={showConfirm ? "text" : "password"}
-            value={confirm}
-            onValueChange={(value) => onFieldChange("confirm", value, setConfirm)}
-            trailing={
-              <button
-                type="button"
-                className="auth-eye"
-                aria-label={showConfirm ? "隐藏确认密码" : "显示确认密码"}
-                aria-pressed={showConfirm}
-                onClick={() => setShowConfirm((current) => !current)}
-              >
-                {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            }
-            autoComplete="new-password"
-            placeholder="再输入一次"
-            aria-invalid={field === "confirm" || undefined}
-            aria-describedby={field === "confirm" ? "confirm-error" : undefined}
-            size="lg"
-          />
-          {field === "confirm" && message ? (
-            <IrisFormAlert id="confirm-error" severity={message.tone} title={message.title} field />
           ) : null}
         </div>
 

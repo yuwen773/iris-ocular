@@ -16,13 +16,9 @@ import {
   ChevronRight,
   CircleUserRound,
   Database,
-  KeyRound,
-  Laptop,
-  Mail,
   MessageSquareText,
   Monitor,
   Moon,
-  ScanEye,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -30,7 +26,7 @@ import {
 } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, Glass, Input, Select } from "glisse"
+import { Button, Glass, Input } from "glisse"
 
 import { DisclaimerBar } from "@/components/DisclaimerBar"
 import { EmptyFrame } from "@/components/EmptyFrame"
@@ -205,6 +201,17 @@ export function ProfilePage() {
     setNameDraft(user.userName ?? "")
     setProfileDraft(user.userProfile ?? "")
   }, [user])
+
+  /** 收起编辑：改过东西却没保存时，先说清楚会丢什么。 */
+  function toggleEditing() {
+    if (editing) {
+      const dirty =
+        nameDraft !== (user?.userName ?? "") ||
+        profileDraft !== (user?.userProfile ?? "")
+      if (dirty && !window.confirm("资料还没保存，收起后这次修改会丢失。")) return
+    }
+    setEditing((value) => !value)
+  }
 
   async function saveProfile(event: FormEvent) {
     event.preventDefault()
@@ -484,7 +491,7 @@ export function ProfilePage() {
                       type="button"
                       variant="filled"
                       size="lg"
-                      onClick={() => setEditing((value) => !value)}
+                      onClick={toggleEditing}
                     >
                       {editing ? "收起编辑" : "编辑资料"}
                     </Button>
@@ -505,26 +512,6 @@ export function ProfilePage() {
                     <strong className="num">
                       {user.createTime ? formatTimestamp(user.createTime) : "—"}
                     </strong>
-                  </div>
-                  <div>
-                    <span>工号</span>
-                    <strong>待接入</strong>
-                  </div>
-                  <div>
-                    <span>执业证号</span>
-                    <strong>待接入</strong>
-                  </div>
-                  <div>
-                    <span>科室</span>
-                    <strong>待接入</strong>
-                  </div>
-                  <div>
-                    <span>职称</span>
-                    <strong>待接入</strong>
-                  </div>
-                  <div>
-                    <span>机构</span>
-                    <strong>待接入</strong>
                   </div>
                 </div>
                 <p className="profile-identity__stats profile__identity-stats">
@@ -606,58 +593,10 @@ export function ProfilePage() {
                       title="安全与登录"
                       sub="保障账号安全，管理登录方式与设备。"
                     />
-                    <div className="profile-list">
-                      <div className="profile-list__row is-muted">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <ShieldCheck size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>登录密码</strong>
-                          <span>当前版本没有开放自助改密接口。</span>
-                        </div>
-                        <span className="profile-chip">暂未开放</span>
-                      </div>
-                      <div className="profile-list__row is-muted">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <ScanEye size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>手机验证</strong>
-                          <span>用于安全验证与重要操作确认。</span>
-                        </div>
-                        <span className="profile-chip">待接入</span>
-                      </div>
-                      <div className="profile-list__row is-muted">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <Mail size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>邮箱验证</strong>
-                          <span>用于安全通知与账号验证。</span>
-                        </div>
-                        <span className="profile-chip">待接入</span>
-                      </div>
-                      <div className="profile-list__row is-muted">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <Laptop size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>登录设备管理</strong>
-                          <span>查看并管理当前账号的登录设备。</span>
-                        </div>
-                        <span className="profile-chip">待接入</span>
-                      </div>
-                      <div className="profile-list__row is-muted">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <KeyRound size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>两步验证（2FA）</strong>
-                          <span>需要服务端会话管理与二次验证能力。</span>
-                        </div>
-                        <span className="profile-chip">暂未开放</span>
-                      </div>
-                    </div>
+                    <p className="profile-note">
+                      当前版本不开放自助改密、手机/邮箱验证、登录设备管理与两步验证。
+                      需要重置密码请把账号发给管理员处理；退出登录可以用左侧的「退出登录」。
+                    </p>
                   </div>
                 </section>
               </div>
@@ -707,56 +646,6 @@ export function ProfilePage() {
                         </div>
                         <span className="profile-chip">跟随系统</span>
                       </div>
-                      <div className="profile-preference__row">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <UserRound size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>语言</strong>
-                          <span>选择界面显示语言。</span>
-                        </div>
-                        <Select
-                          className="profile-select"
-                          aria-label="界面语言"
-                          items={[{ value: "zh-CN", label: "简体中文" }]}
-                          defaultValue="zh-CN"
-                          size="lg"
-                        />
-                      </div>
-                      <div className="profile-preference__row">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <ScanEye size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>影像默认视图</strong>
-                          <span>原始影像在观片框中的默认缩放。</span>
-                        </div>
-                        <Select
-                          className="profile-select"
-                          aria-label="影像默认视图"
-                          items={[{ value: "fit", label: "适应视口" }]}
-                          defaultValue="fit"
-                          disabled
-                          size="lg"
-                        />
-                      </div>
-                      <div className="profile-preference__row">
-                        <span className="profile-list__icon" aria-hidden="true">
-                          <Monitor size={17} strokeWidth={1.7} />
-                        </span>
-                        <div>
-                          <strong>默认工作台</strong>
-                          <span>登录后优先进入的业务页面。</span>
-                        </div>
-                        <Select
-                          className="profile-select"
-                          aria-label="默认工作台"
-                          items={[{ value: "diagnosis", label: "影像判读" }]}
-                          defaultValue="diagnosis"
-                          disabled
-                          size="lg"
-                        />
-                      </div>
                     </div>
                   </div>
                 </section>
@@ -799,22 +688,6 @@ export function ProfilePage() {
                           aria-hidden="true"
                         />
                       </Link>
-                      <span className="is-muted">
-                        <ShieldCheck
-                          size={17}
-                          strokeWidth={1.7}
-                          aria-hidden="true"
-                        />
-                        隐私政策<span className="profile-chip">暂未开放</span>
-                      </span>
-                      <span className="is-muted">
-                        <ShieldCheck
-                          size={17}
-                          strokeWidth={1.7}
-                          aria-hidden="true"
-                        />
-                        服务条款<span className="profile-chip">暂未开放</span>
-                      </span>
                     </div>
                   </div>
                 </section>
@@ -921,7 +794,7 @@ export function ProfilePage() {
                             >
                               <span className="profile__recent-name">
                                 {item.aiRejected
-                                  ? "AI 拒识"
+                                  ? "未给出结论"
                                   : item.result || "未给出判读结果"}
                               </span>
                               <span className="profile__recent-meta">

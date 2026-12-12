@@ -12,6 +12,7 @@ import {
   type ChatHistoryVO,
 } from "@/lib/api"
 import { AgentSendError, type SendOutcome } from "@/lib/agentStream"
+import { setPendingAgentSend, takePendingAgentSend } from "@/lib/agentPendingSend"
 import { AGENT_INTRO_SEEN_KEY } from "@/lib/agentIntro"
 import { AgentPage } from "./AgentPage"
 
@@ -115,6 +116,7 @@ afterEach(() => {
   // 输入区草稿存在 sessionStorage：不清的话上一条用例的草稿会带进下一条，
   // 输入框一开场就有字，占位符查不到。
   sessionStorage.clear()
+  takePendingAgentSend()
   vi.mocked(getSessions).mockResolvedValue([])
   vi.mocked(getChatHistory).mockReset()
   Object.defineProperty(globalThis.crypto, "randomUUID", {
@@ -196,6 +198,25 @@ describe("AgentPage 未登录", () => {
     // 界面在，欢迎屏可见
     expect(screen.getByRole("heading", { name: "你好，我是 Iris" })).toBeTruthy()
     expect(screen.queryByText("登录页")).toBeNull()
+  })
+
+  it("登录回来后把登录前写的第一个问题还给输入框", async () => {
+    sessionState.status = "authed"
+    sessionState.user = { id: 1, userAccount: "tester" }
+    setPendingAgentSend({ text: "登录前写的问题", files: [] })
+    stubMatchMedia()
+
+    render(
+      <ThemeProvider>
+        <MemoryRouter initialEntries={["/agent"]}>
+          <Routes>
+            <Route path="/agent" element={<AgentPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>,
+    )
+
+    expect(await screen.findByDisplayValue("登录前写的问题")).toBeTruthy()
   })
 
   it("首次发送时切换会话，旧上传失败不回填到新会话", async () => {
@@ -433,8 +454,10 @@ describe("AgentPage 未登录", () => {
     )
     // 并且诚实地说「送达未确认」——不臆断成发出去了，也不假装没发生
     expect(await screen.findByText(/送达未确认/)).toBeTruthy()
-    // 输入框保留原文，方便用户自己决定要不要重发
-    expect(textarea.value).toBe("发不出去的话")
+    // 未确认不等于没送达：输入框不回填，避免一句话被发两次；
+    // 要重发必须先在气泡上「核对后重试」。
+    await waitFor(() => expect(textarea.value).toBe(""))
+    expect(await screen.findByRole("button", { name: "核对后重试" })).toBeTruthy()
   })
 
   it("回执未知时用历史接口核对：服务端已有这条就按已受理处理", async () => {
@@ -634,9 +657,10 @@ describe("AgentPage 未登录", () => {
     fireEvent.keyDown(textarea, { key: "Enter" })
 
     await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
-    expect(await screen.findByText(/服务端拒绝了这次请求/)).toBeTruthy()
-    // 明确被拒 = 服务端没有这条，不必（也不该）再查历史
+    // 明确被拒：气泡标「未送达」，原文放回输入框，且不再查历史。
+    expect(await screen.findByText(/未送达/)).toBeTruthy()
     expect(getChatHistory).not.toHaveBeenCalled()
+    await waitFor(() => expect(textarea.value).toBe("被拒绝的话"))
   })
 
   it("已受理后断流：保留用户气泡与半截回答，不制造「没有提问的回答」", async () => {

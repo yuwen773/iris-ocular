@@ -1,8 +1,11 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ChevronDown, ClipboardList, LogOut, ShieldCheck, UserRound } from "lucide-react"
 
+import { useFault } from "@/components/fault"
 import { Menu, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/menu"
+import { fault } from "@/lib/faults"
+import { requiresSession } from "@/lib/redirect"
 import { useSession } from "@/lib/session"
 
 /**
@@ -67,11 +70,20 @@ export function AccountMenu(props: {
   const { variant = "product", roleLabel } = props
   const adminVariant = variant === "admin"
   const { user, status, signOut } = useSession()
+  const { push } = useFault()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [signingOut, setSigningOut] = useState(false)
   const [canHover] = useState(
     () => window.matchMedia("(hover: hover) and (pointer: fine)").matches,
   )
   const authed = status === "authed" && user
+
+  // 会话还在核对：这一轮不知道是谁，就不画「登录」——已登录的人刷新时会先看到
+  // 一个点不动的登录按钮，匿名的人也会被带着犹豫一下。核对完再给真实入口。
+  if (status === "loading") {
+    return <div className={adminVariant ? "acct acct--admin" : "acct"} aria-hidden="true" />
+  }
 
   if (!authed) {
     return (
@@ -81,6 +93,28 @@ export function AccountMenu(props: {
         </Link>
       </div>
     )
+  }
+
+  async function onSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOut()
+      // 公开页退出后原地不动；只有离开就没内容的页面才回首页。
+      if (requiresSession(location.pathname)) navigate("/")
+    } catch {
+      // 登出失败时 signOut 保留登录态（服务端会话还在），不能谎称已退出。
+      push(
+        fault({
+          severity: "attention",
+          kind: "auth",
+          title: "退出没有成功",
+          detail: "你仍然处于登录状态，可以再试一次。",
+        }),
+      )
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   const name = user.userName || user.userAccount || "账号"
@@ -154,14 +188,11 @@ export function AccountMenu(props: {
         <MenuItem
           className="acct__item"
           render={<button type="button" />}
-          onClick={async () => {
-            // 登出失败时 signOut 保留登录态（服务端会话还在），不能谎称已退出。
-            await signOut()
-            navigate("/")
-          }}
+          disabled={signingOut}
+          onClick={() => void onSignOut()}
         >
           <LogOut className="acct__item-icon" aria-hidden="true" />
-          退出登录
+          {signingOut ? "正在退出…" : "退出登录"}
         </MenuItem>
       </Menu>
     </div>

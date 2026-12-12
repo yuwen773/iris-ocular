@@ -88,12 +88,6 @@
   margin: 0 0 16px;
 }
 
-.admin-feedback__note {
-  margin: 0 0 16px;
-  font-size: 12px;
-  color: var(--admin-text-muted);
-}
-
 /* ── 表格单元格 ───────────────────────────────────────── */
 
 .admin-feedback__table {
@@ -162,12 +156,6 @@
 .admin-feedback__detail-cat {
   font-size: 13px;
   color: var(--admin-text-muted);
-}
-
-.admin-feedback__detail-id {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--admin-text-faint);
 }
 
 .admin-feedback__facts {
@@ -253,4 +241,29 @@
     flex-basis: 100%;
     max-width: none;
   }
+}
+
+/* ── 结案确认 ──────────────────────────────────────────────
+   「标记为已忽略」不弹确认就等于一次误点静默结案。确认块直接嵌在
+   详情弹层里（不再叠一层弹窗），左缘一道分隔线、淡紫衬，深浅主题随令牌翻转。 */
+.admin-feedback__confirm {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--admin-line-strong);
+  border-radius: 0 var(--admin-radius-control) var(--admin-radius-control) 0;
+  background: var(--admin-surface-deep);
+}
+
+.admin-feedback__confirm-text {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.admin-feedback__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

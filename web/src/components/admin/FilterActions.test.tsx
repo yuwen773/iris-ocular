@@ -59,4 +59,11 @@ describe("FilterActions 未应用提示", () => {
 
     expect(screen.queryByRole("status")).toBeNull()
   })
+
+  it("清空入口统一叫「清空筛选」，不叫「重置」", () => {
+    renderActions({})
+
+    expect(screen.getByRole("button", { name: "清空筛选" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "重置" })).toBeNull()
+  })
 })

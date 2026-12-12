@@ -3,12 +3,9 @@ import { Link, useNavigate } from "react-router-dom"
 import { Glass } from "glisse"
 import {
   BookOpen,
-  Building2,
   ChevronRight,
   House,
   Image as ImageIcon,
-  Info,
-  QrCode,
   ShieldCheck,
   Users,
 } from "lucide-react"
@@ -377,46 +374,6 @@ export function AuthShell({
                 </div>
 
                 {children}
-
-                <button
-                  className="auth-secondary"
-                  type="button"
-                  onClick={() => switchMode(mode === "login" ? "register" : "login")}
-                >
-                  {mode === "login" ? "创建账号" : "已有账号，去登录"}
-                </button>
-
-                {mode === "login" ? (
-                  <div className="auth-methods">
-                    <p className="auth-methods__divider">
-                      <span>或使用其他方式登录</span>
-                    </p>
-                    <div className="auth-methods__list">
-                      <span className="auth-method" title="暂未开放">
-                        <i className="auth-method__chip">
-                          <QrCode size={20} aria-hidden="true" />
-                        </i>
-                        <span className="auth-method__label">扫码登录</span>
-                        <span className="auth-method__note">暂未开放</span>
-                      </span>
-                      <span className="auth-method" title="暂未开放">
-                        <i className="auth-method__chip">
-                          <Building2 size={20} aria-hidden="true" />
-                        </i>
-                        <span className="auth-method__label">机构账号登录</span>
-                        <span className="auth-method__note">暂未开放</span>
-                      </span>
-                    </div>
-                  </div>
-                ) : null}
-
-                <p className="auth-legal">
-                  <Info size={13} aria-hidden="true" />
-                  <span>
-                    {mode === "login" ? "登录" : "注册"}即表示你已阅读并同意
-                    <b>《Iris 用户协议》</b>与<b>《隐私政策》</b>
-                  </span>
-                </p>
               </div>
             </div>
           </main>

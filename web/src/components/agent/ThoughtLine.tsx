@@ -13,7 +13,7 @@ import {
 } from "lucide-react"
 
 import type { AgentStep } from "@/lib/agentSteps"
-import { processHeadline, stepStateLabel } from "@/lib/agentSteps"
+import { isKnownToolName, processHeadline, stepStateLabel } from "@/lib/agentSteps"
 import { renderMarkdown } from "@/lib/markdown"
 
 /** 折叠时输出预览的最大长度——原始内容默认不抢正文的阅读空间。 */
@@ -135,6 +135,9 @@ function StepDetail({ step }: { step: AgentStep }) {
   // 显式 received=false 仍然优先——空字符串结果不能靠 `!output` 判断。
   const received = step.received ?? step.output !== undefined
   const hasOutput = received && Boolean(step.output && step.output.length > 0)
+  // 未登记的外部工具没有中文动作名，原始标识只放在展开的技术细节里。
+  const showToolIdentifier = Boolean(step.toolName) && !isKnownToolName(step.toolName)
+  const hasToolDetails = hasArgs || showToolIdentifier
 
   return (
     <div className="thought__detail">
@@ -151,11 +154,14 @@ function StepDetail({ step }: { step: AgentStep }) {
       ) : null}
 
       {hasOutput ? (
-        <pre className="thought__output">
-          {step.output && step.output.length > PREVIEW_LIMIT
-            ? `${step.output.slice(0, PREVIEW_LIMIT)}…`
-            : step.output}
-        </pre>
+        <details className="thought__raw">
+          <summary className="thought__args-summary">查看工具原始返回（技术细节）</summary>
+          <pre className="thought__output">
+            {step.output && step.output.length > PREVIEW_LIMIT
+              ? `${step.output.slice(0, PREVIEW_LIMIT)}…`
+              : step.output}
+          </pre>
+        </details>
       ) : null}
       {received && !hasOutput && !failure ? (
         // 失败/超时/中断的正文本来就是空的（错误信息走 failureNote），
@@ -163,10 +169,16 @@ function StepDetail({ step }: { step: AgentStep }) {
         <p className="thought__empty">工具返回了空结果。</p>
       ) : null}
 
-      {hasArgs ? (
+      {hasToolDetails ? (
         <details className="thought__args-wrap">
-          <summary className="thought__args-summary">调用参数</summary>
+          <summary className="thought__args-summary">查看调用参数与技术细节</summary>
           <dl className="thought__args">
+            {showToolIdentifier ? (
+              <div className="thought__arg">
+                <dt className="thought__argkey">工具标识</dt>
+                <dd className="thought__argval num">{step.toolName}</dd>
+              </div>
+            ) : null}
             {step.args?.map((arg) => (
               <div className="thought__arg" key={arg.key}>
                 <dt className="thought__argkey">{arg.key}</dt>
@@ -242,9 +254,6 @@ export function ThoughtLine({ steps, active = false }: { steps: AgentStep[]; act
                 onClick={() => setOpenId(open ? null : step.id)}
               >
                 <span className="thought__label">{step.label}</span>
-                {step.toolName && step.toolName !== step.label ? (
-                  <span className="thought__toolname num">{step.toolName}</span>
-                ) : null}
                 {step.state === "running" ? <RunningElapsed /> : null}
                 <span className={`thought__state is-${step.state}`}>
                   {stepStateLabel(step.state)}
