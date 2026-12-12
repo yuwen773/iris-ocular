@@ -1,25 +1,39 @@
-import { BookOpen, CalendarDays, Search } from "lucide-react"
+import { BarChart3, BookOpen, CalendarDays, Layers, Search, Users } from "lucide-react"
 import { Glass } from "glisse"
 import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 
 import type { NewsItem } from "@/lib/api"
-import { newsDate } from "@/lib/news"
+import { newsDate, newsReadingMinutes } from "@/lib/news"
 
 import { GlareImage } from "./GlareImage"
 
+function pageNo(value: number): string {
+  return String(Math.max(1, value)).padStart(2, "0")
+}
+
 function RailPanel({
   title,
+  icon,
+  meta,
   children,
 }: {
   title: string
+  icon: ReactNode
+  meta?: string
   children: ReactNode
 }) {
   return (
     <section className="journal-rail__panel">
       <Glass className="journal-rail__glass" variant="regular" aria-hidden="true" />
       <div className="journal-rail__body">
-        <h2 className="journal-rail__title">{title}</h2>
+        <h2 className="journal-rail__title">
+          <span className="journal-rail__title-icon" aria-hidden="true">
+            {icon}
+          </span>
+          {title}
+          {meta ? <span className="journal-rail__count num">{meta}</span> : null}
+        </h2>
         {children}
       </div>
     </section>
@@ -32,7 +46,7 @@ function RailPanel({
  * <p>母版的三张卡（热门主题 / 本周精选 / 研究类型）依赖分类、精选标记
  * 与研究类型字段，当前接口没有。这里换成三张真实可用的卡：
  * 「最新发布」（当前结果集里的条目）、「更新统计」（总数 / 更新至 / 页码）
- * 与「阅读说明」（站点的实际浏览方式）。
+ * 与「本期作者」（当前结果集真实作者）。没有作者数据时退回「阅读说明」。
  */
 export function JournalRail({
   records,
@@ -59,16 +73,29 @@ export function JournalRail({
   const listHeading = isLatestView ? "最新发布" : searching ? "检索结果" : "本页条目"
   const dateLabel = isLatestView ? "更新至" : "本页最新"
 
+  const authors = Array.from(
+    new Set(records.map((item) => item.author?.trim()).filter((name): name is string => Boolean(name))),
+  )
+    .slice(0, 6)
+    .map((name) => ({
+      name,
+      count: records.filter((item) => item.author?.trim() === name).length,
+    }))
+
   return (
     <aside className="journal-rail" aria-label="资讯侧栏">
-      <RailPanel title={listHeading}>
+      <RailPanel title={listHeading} icon={<Layers size={14} strokeWidth={2} />} meta={String(latest.length)}>
         {latest.length > 0 ? (
           <ol className="journal-rail__latest">
-            {latest.map((item) => {
+            {latest.map((item, index) => {
               const date = item.publishTime ? newsDate(item.publishTime).date : ""
+              const minutes = newsReadingMinutes(item.content)
               return (
                 <li className="journal-rail__latest-item" key={item.id}>
                   <Link className="journal-rail__latest-link" to={`/news/${item.id}`}>
+                    <span className="journal-rail__latest-index num" aria-hidden="true">
+                      {pageNo(index + 1)}
+                    </span>
                     {item.coverImage ? (
                       <GlareImage
                         className="journal-rail__thumb"
@@ -76,10 +103,14 @@ export function JournalRail({
                         src={item.coverImage}
                         alt=""
                       />
-                    ) : null}
+                    ) : (
+                      <span className="journal-rail__thumb journal-rail__thumb--empty" aria-hidden="true" />
+                    )}
                     <span className="journal-rail__latest-text">
                       <span className="journal-rail__latest-title">{item.title || "未命名文章"}</span>
-                      {date ? <span className="journal-rail__latest-date num">{date}</span> : null}
+                      <span className="journal-rail__latest-date num">
+                        {[date, minutes ? `${minutes} 分钟` : ""].filter(Boolean).join(" · ")}
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -91,9 +122,9 @@ export function JournalRail({
         )}
       </RailPanel>
 
-      <RailPanel title="更新统计">
+      <RailPanel title="更新统计" icon={<BarChart3 size={14} strokeWidth={2} />}>
         <dl className="journal-rail__stats">
-          <div>
+          <div className="is-lead">
             <dt>总条目</dt>
             <dd className="num">{total}</dd>
           </div>
@@ -104,28 +135,45 @@ export function JournalRail({
           <div>
             <dt>当前页</dt>
             <dd className="num">
-              {String(page).padStart(2, "0")} / {String(pages).padStart(2, "0")}
+              {pageNo(page)} / {pageNo(pages)}
             </dd>
           </div>
         </dl>
       </RailPanel>
 
-      <RailPanel title="阅读说明">
-        <ul className="journal-rail__notes">
-          <li>
-            <CalendarDays size={15} strokeWidth={1.8} aria-hidden="true" />
-            <span>内容按发布时间排序</span>
-          </li>
-          <li>
-            <Search size={15} strokeWidth={1.8} aria-hidden="true" />
-            <span>支持按标题检索</span>
-          </li>
-          <li>
-            <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-            <span>打开条目即为全文</span>
-          </li>
-        </ul>
-      </RailPanel>
+      {authors.length > 0 ? (
+        <RailPanel
+          title={isLatestView ? "本期作者" : "本页作者"}
+          icon={<Users size={14} strokeWidth={2} />}
+          meta={String(authors.length)}
+        >
+          <ul className="journal-rail__authors">
+            {authors.map((author) => (
+              <li className="journal-rail__author" key={author.name}>
+                <span className="journal-rail__author-name">{author.name}</span>
+                <span className="journal-rail__author-count num">{author.count}</span>
+              </li>
+            ))}
+          </ul>
+        </RailPanel>
+      ) : (
+        <RailPanel title="阅读说明" icon={<BookOpen size={14} strokeWidth={2} />}>
+          <ul className="journal-rail__notes">
+            <li>
+              <CalendarDays size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>内容按发布时间排序</span>
+            </li>
+            <li>
+              <Search size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>支持按标题检索</span>
+            </li>
+            <li>
+              <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>打开条目即为全文</span>
+            </li>
+          </ul>
+        </RailPanel>
+      )}
     </aside>
   )
 }

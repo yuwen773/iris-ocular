@@ -8,12 +8,9 @@ export type NewsSort = "descend" | "ascend"
 /**
  * 科研资讯抬头。
  *
- * <p>版式取自 P05 母版的第一屏：刊名与副标题占满一行，检索与排序收在
- * 下面一条工具条里。分类胶囊没有接——后端 `NewsItem` 没有分类字段，
+ * <p>版式取自 P05 母版的报头：刊名与副标题占满一行，检索与排序落在下面
+ * 一条工具条里。母版的分类胶囊没有接——后端 `NewsItem` 没有分类字段，
  * 用标题关键词猜分类会把医学分类做成不可靠的推断。
- *
- * <p>检索与排序都是真实能力：检索走 `title` 参数，排序走
- * `sortField=publishTime` 的 `descend / ascend`。
  */
 export function JournalHeader({
   keyword,
@@ -34,9 +31,14 @@ export function JournalHeader({
 }) {
   return (
     <header className="journal">
+      <div className="journal__atmosphere" aria-hidden="true">
+        <span className="journal__aurora" />
+        <span className="journal__prism" />
+      </div>
+
       <div className="journal__top">
         <div className="journal__id">
-          <p className="journal__eyebrow num">IRIS JOURNAL</p>
+          <p className="journal__eyebrow num">IRIS JOURNAL · 科研资讯</p>
           <h1 className="journal__title">科研资讯</h1>
           <p className="journal__sub">聚焦眼科研究、循证综述与临床应用进展</p>
         </div>

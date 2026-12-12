@@ -16,40 +16,93 @@
 .news > .journal {
   max-width: none;
   padding-inline: 0;
-  margin-bottom: clamp(24px, 3.6vh, 38px);
+  margin-bottom: clamp(18px, 2.6vh, 28px);
 }
 
 /* ── 期刊抬头 ───────────────────────────────────────────────────
-   旧版是一整屏 hero：眉线、巨号刊名、副标题、检索各占一行，真正的资讯
-   要往下滚两屏才看得到。现在压成一条期刊抬头：刊名与检索同行，最新一条的
-   真实标题直接落在抬头里——读者第一眼看到的是内容，不是装饰。
-
-   横向留白与 .wrap 对齐，抬头与下面那张列表用的是同一条基准线。 */
+   报头按 P05 母版重排：左侧刊名与副标题，右侧「本期概览」用接口真实
+   读数填满母版悬浮文稿的位置；检索与排序收在下面一条工具条里。
+   光学弧带只做氛围，不承载信息，也不冒充影像。 */
 
 .journal {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   width: 100%;
   max-width: var(--maxw);
   margin-inline: auto;
   padding-inline: var(--gutter);
-  padding-block: clamp(30px, 4.6vh, 52px) clamp(18px, 2.6vh, 28px);
+  padding-block: clamp(22px, 3.2vh, 34px) clamp(16px, 2.2vh, 22px);
   border-bottom: 1px solid var(--brand-line);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--brand-primary) 5%, transparent),
-    transparent 78%
-  );
+  background:
+    radial-gradient(
+      120% 140% at 84% 4%,
+      color-mix(in srgb, var(--brand-primary) 11%, transparent),
+      transparent 58%
+    ),
+    linear-gradient(180deg, color-mix(in srgb, var(--brand-primary) 4%, transparent), transparent 82%);
 }
 
-/* 母版右侧那组光学弧带在真实页面里没有对应素材；这里用同心细弧做一层
-   极淡的纵深，不承载信息，也不冒充影像。 */
+.journal__atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 右上角的极光带：母版顶部那道青蓝光弧的代码近似。 */
+.journal__aurora {
+  position: absolute;
+  top: -68%;
+  right: -8%;
+  width: min(900px, 70%);
+  aspect-ratio: 1.25;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 214deg at 50% 50%,
+    transparent 0deg 16deg,
+    color-mix(in srgb, var(--brand-cyan) 62%, transparent) 28deg,
+    color-mix(in srgb, var(--brand-primary) 76%, transparent) 48deg,
+    color-mix(in srgb, var(--brand-spark) 58%, transparent) 62deg,
+    color-mix(in srgb, var(--brand-aurora) 48%, transparent) 78deg,
+    transparent 96deg 360deg
+  );
+  filter: blur(44px) saturate(1.15);
+  opacity: 0.42;
+  transform: rotate(-7deg);
+}
+
+/* 一道细亮边压在极光带上，像母版里穿过报头的棱镜高光。 */
+.journal__prism {
+  position: absolute;
+  top: 27%;
+  right: -4%;
+  width: min(720px, 58%);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--brand-cyan) 70%, transparent),
+    color-mix(in srgb, var(--brand-primary) 82%, transparent),
+    color-mix(in srgb, var(--brand-aurora) 64%, transparent),
+    transparent
+  );
+  box-shadow: 0 0 22px color-mix(in srgb, var(--brand-primary) 46%, transparent);
+  filter: blur(0.5px);
+  opacity: 0.58;
+  transform: rotate(-8deg);
+}
+
+/* 同心细弧做第二层纵深，不承载信息。 */
 .journal::after {
   content: "";
   position: absolute;
-  top: -46%;
-  right: -8%;
-  width: min(620px, 52vw);
+  z-index: 0;
+  top: -52%;
+  right: -12%;
+  width: min(680px, 56vw);
   aspect-ratio: 1;
   border-radius: 50%;
   background: repeating-radial-gradient(
@@ -58,43 +111,42 @@
     color-mix(in srgb, var(--brand-primary) 14%, transparent) 39px 40px,
     transparent 41px 76px
   );
-  opacity: 0.42;
+  opacity: 0.3;
   pointer-events: none;
 }
 
 .journal__top {
   position: relative;
   z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: block;
 }
 
 .journal__id {
   max-width: 46em;
+  min-width: 0;
 }
 
 .journal__eyebrow {
   margin: 0;
   font-size: 11px;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.2em;
   color: var(--brand-primary);
 }
 
 .journal__title {
-  margin: 10px 0 0;
+  margin: 7px 0 0;
   font-family: var(--font-brand);
-  font-size: clamp(32px, 3.4vw, 46px);
+  font-size: clamp(32px, 3vw, 40px);
   font-weight: 700;
-  line-height: 1.08;
+  line-height: 1.06;
   letter-spacing: -0.02em;
   color: var(--brand-text);
 }
 
 .journal__sub {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   max-width: 38em;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.7;
   color: var(--brand-muted);
 }
@@ -102,7 +154,7 @@
 .journal__tools {
   position: relative;
   z-index: 1;
-  margin-top: clamp(20px, 3vh, 30px);
+  margin-top: clamp(14px, 1.8vh, 20px);
 }
 
 .journal__tools .lg-toolbar-slot:first-child {
@@ -176,8 +228,23 @@
 
 .journal-feature {
   position: relative;
-  margin-bottom: clamp(22px, 3.4vh, 34px);
+  isolation: isolate;
+  margin-bottom: clamp(18px, 2.6vh, 26px);
   border-radius: var(--radius-xl);
+}
+
+.journal-feature::before {
+  content: "";
+  position: absolute;
+  inset: 8% -3% -10%;
+  z-index: -1;
+  background: radial-gradient(
+    58% 56% at 48% 46%,
+    color-mix(in srgb, var(--brand-primary) 12%, transparent),
+    transparent 74%
+  );
+  filter: blur(12px);
+  pointer-events: none;
 }
 
 .journal-feature > .journal-feature__glass {
@@ -186,18 +253,25 @@
   z-index: 0;
   border: 1px solid var(--brand-line);
   border-radius: inherit;
-  background: var(--brand-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.14);
-  backdrop-filter: blur(14px) saturate(1.14);
+  background: linear-gradient(
+    150deg,
+    var(--brand-glass-strong),
+    color-mix(in srgb, var(--brand-primary) 6%, var(--brand-glass))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--brand-hairline),
+    var(--brand-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.16);
+  backdrop-filter: blur(18px) saturate(1.16);
 }
 
 .journal-feature__link {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
-  gap: clamp(20px, 3vw, 36px);
-  padding: clamp(14px, 1.8vw, 20px);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(20px, 2.6vw, 32px);
+  padding: clamp(12px, 1.5vw, 16px);
   border-radius: inherit;
   color: inherit;
   text-decoration: none;
@@ -216,17 +290,25 @@
   position: relative;
   overflow: hidden;
   align-self: stretch;
-  border-radius: calc(var(--radius-xl) - 6px);
+  border-radius: calc(var(--radius-xl) - 7px);
   background: var(--brand-canvas);
+  box-shadow:
+    inset 0 0 0 1px var(--brand-hairline),
+    0 18px 40px color-mix(in srgb, var(--brand-text) 10%, transparent);
 }
 
 .journal-feature__img {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: clamp(240px, 28vw, 360px);
-  max-height: 400px;
+  min-height: clamp(230px, 23vw, 290px);
+  max-height: 320px;
   object-fit: cover;
+  transition: transform 600ms var(--ease);
+}
+
+.journal-feature__link:hover .journal-feature__img {
+  transform: scale(1.025);
 }
 
 .journal-feature__body {
@@ -234,28 +316,42 @@
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  padding: clamp(4px, 1.2vw, 14px);
+  padding: clamp(4px, 0.9vw, 10px) clamp(10px, 1.8vw, 22px) clamp(6px, 1.2vw, 12px) 0;
 }
 
-.journal-feature__eyebrow {
+.journal-feature__kicker {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 12px;
-  margin: 0;
-  color: var(--brand-primary);
+  align-items: center;
+  gap: 10px 14px;
 }
 
-.journal-feature__meta {
-  color: var(--brand-muted);
+.journal-feature__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 32%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-primary) 11%, transparent);
+  color: var(--brand-primary);
+  font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.06em;
 }
 
+.journal-feature__meta {
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  color: var(--brand-muted);
+}
+
 .journal-feature__title {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   max-width: 18em;
   font-family: var(--font-brand);
-  font-size: clamp(24px, 2.5vw, 34px);
+  font-size: clamp(23px, 2.15vw, 29px);
   font-weight: 700;
   line-height: 1.26;
   letter-spacing: -0.02em;
@@ -271,21 +367,45 @@
 
 .journal-feature__excerpt {
   display: -webkit-box;
-  margin: 12px 0 0;
-  font-size: 13.5px;
-  line-height: 1.8;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.72;
   color: var(--brand-muted);
   overflow: hidden;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+
+.journal-feature__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--brand-line);
+  list-style: none;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--brand-muted);
+}
+
+.journal-feature__facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.journal-feature__facts svg {
+  flex: none;
+  color: var(--brand-primary);
 }
 
 .journal-feature__more {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-top: 18px;
+  margin-top: 12px;
   color: var(--brand-primary);
   font-size: 12.5px;
   font-weight: 600;
@@ -297,6 +417,50 @@
 
 .journal-feature__link:hover .journal-feature__more svg {
   transform: translateX(3px);
+}
+
+/* 复制链接：母版书签/分享位的真实替代。按钮在链接之外，避免交互嵌套。 */
+.journal-feature__copy {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 3;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-circle);
+  background: var(--brand-glass-strong);
+  color: var(--brand-muted);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.1);
+  transition:
+    color var(--fast),
+    border-color var(--fast),
+    background-color var(--fast),
+    transform var(--press);
+}
+
+.journal-feature__copy:hover {
+  border-color: color-mix(in srgb, var(--brand-primary) 48%, var(--brand-line));
+  color: var(--brand-primary);
+}
+
+.journal-feature__copy:active {
+  transform: scale(0.94);
+}
+
+.journal-feature__copy:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journal-feature__img {
+    transition: none;
+  }
 }
 
 .news__clear {
@@ -325,11 +489,12 @@
   position: sticky;
   top: calc(var(--nav-h) + 18px);
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .journal-rail__panel {
   position: relative;
+  isolation: isolate;
   border-radius: var(--radius-xl);
 }
 
@@ -339,19 +504,29 @@
   z-index: 0;
   border: 1px solid var(--brand-line);
   border-radius: inherit;
-  background: var(--brand-glass);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
-  backdrop-filter: blur(14px) saturate(1.1);
+  background: linear-gradient(
+    155deg,
+    var(--brand-glass-strong),
+    color-mix(in srgb, var(--brand-primary) 5%, var(--brand-glass))
+  );
+  box-shadow:
+    inset 0 1px 0 var(--brand-hairline),
+    var(--brand-shadow);
+  -webkit-backdrop-filter: blur(16px) saturate(1.12);
+  backdrop-filter: blur(16px) saturate(1.12);
 }
 
 .journal-rail__body {
   position: relative;
   z-index: 1;
-  padding: 18px;
+  padding: 16px 16px 17px;
 }
 
 .journal-rail__title {
-  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
   font-family: var(--font-brand);
   font-size: 13px;
   font-weight: 700;
@@ -359,9 +534,27 @@
   color: var(--brand-text);
 }
 
+.journal-rail__title-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 24%, var(--brand-line));
+  border-radius: var(--radius-chip-sm);
+  background: color-mix(in srgb, var(--brand-primary) 10%, transparent);
+  color: var(--brand-primary);
+}
+
+.journal-rail__count {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--brand-muted);
+}
+
 .journal-rail__latest {
   display: grid;
-  gap: 12px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -369,19 +562,40 @@
 
 .journal-rail__latest-link {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 20px 54px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-inline: -6px;
+  padding: 5px 6px;
+  border-radius: var(--radius-lg);
   color: inherit;
   text-decoration: none;
+  transition: background-color var(--fast);
+}
+
+.journal-rail__latest-link:hover {
+  background: color-mix(in srgb, var(--brand-primary) 7%, transparent);
+}
+
+.journal-rail__latest-index {
+  align-self: start;
+  padding-top: 3px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--brand-muted);
 }
 
 .journal-rail__thumb {
-  width: 64px;
-  aspect-ratio: 1;
+  width: 54px;
+  aspect-ratio: 1.06;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--brand-canvas);
+  box-shadow: inset 0 0 0 1px var(--brand-hairline);
+}
+
+.journal-rail__thumb--empty {
+  background: color-mix(in srgb, var(--brand-primary) 7%, var(--brand-surface));
 }
 
 .journal-rail__thumb-img {
@@ -399,8 +613,8 @@
 
 .journal-rail__latest-title {
   display: -webkit-box;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--brand-text);
   overflow: hidden;
   -webkit-line-clamp: 2;
@@ -410,8 +624,8 @@
 }
 
 .journal-rail__latest-date {
-  font-size: 11px;
-  letter-spacing: 0.06em;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
   color: var(--brand-muted);
 }
 
@@ -435,17 +649,21 @@
 
 .journal-rail__stats {
   display: grid;
-  gap: 10px;
+  gap: 0;
   margin: 0;
 }
 
 .journal-rail__stats > div {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 9px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--brand-line);
+}
+
+.journal-rail__stats > div:first-child {
+  padding-top: 0;
 }
 
 .journal-rail__stats > div:last-child {
@@ -460,8 +678,43 @@
 
 .journal-rail__stats dd {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
   color: var(--brand-text);
+}
+
+.journal-rail__stats > div.is-lead dd {
+  font-size: clamp(22px, 1.8vw, 25px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--brand-primary);
+}
+
+.journal-rail__authors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-rail__author {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand-primary) 5%, transparent);
+  font-size: 12px;
+  color: var(--brand-text);
+}
+
+.journal-rail__author-count {
+  font-size: 10px;
+  color: var(--brand-primary);
 }
 
 .journal-rail__notes {
@@ -485,21 +738,6 @@
   color: var(--brand-primary);
 }
 
-/* ── 编辑口径的一行元信息（不是四列 KPI）────────────────────── */
-
-.news__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0 0 clamp(22px, 3.2vh, 32px);
-  padding: 14px 0;
-  border-block: 1px solid var(--brand-line);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--brand-muted);
-}
-
 /* ── 编辑式网格 ─────────────────────────────────────────────────
    发丝线行换成内容卡：卡里只有接口给的字段——发布时间、标题、摘要、
    真实封面。没有分类、没有阅读数、没有「编辑精选」，那些后端没有，
@@ -509,7 +747,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: clamp(16px, 1.8vw, 24px);
+  gap: clamp(16px, 1.6vw, 22px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -526,29 +764,41 @@
 /* 纯文字卡：没有照片可上，用一层极淡的底色标出它是另一种排版，
    而不是「图没加载出来」的空卡。 */
 .journal-card--text .journal-card__link {
-  background: color-mix(in srgb, var(--brand-primary) 5%, var(--brand-surface));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--brand-primary) 7%, var(--brand-surface)),
+    var(--brand-surface)
+  );
 }
 
 .journal-card__link {
   position: relative;
   display: grid;
   grid-template-rows: auto 1fr;
-  gap: 13px;
+  gap: 0;
   height: 100%;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--brand-line);
   border-radius: var(--radius-xl);
-  background: var(--brand-surface);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--brand-surface) 92%, var(--brand-primary)),
+    var(--brand-surface) 48%
+  );
+  box-shadow: inset 0 1px 0 var(--brand-hairline);
   color: var(--brand-text);
   transition:
     border-color var(--fast),
-    transform var(--fast);
+    transform var(--fast),
+    box-shadow var(--fast);
 }
 
 .journal-card__link:hover {
-  border-color: color-mix(in srgb, var(--brand-primary) 40%, var(--brand-line));
-  transform: translateY(-2px);
-  box-shadow: var(--brand-shadow);
+  border-color: color-mix(in srgb, var(--brand-primary) 42%, var(--brand-line));
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 1px 0 var(--brand-hairline),
+    0 24px 52px color-mix(in srgb, var(--brand-text) 12%, transparent);
 }
 
 .journal-card__link:active {
@@ -566,27 +816,52 @@
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--brand-canvas);
+  box-shadow: inset 0 0 0 1px var(--brand-hairline);
 }
 
 .journal-card__img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
+  transition: transform 520ms var(--ease);
+}
+
+.journal-card__link:hover .journal-card__img {
+  transform: scale(1.035);
 }
 
 .journal-card__body {
   position: relative;
-  display: grid;
-  gap: 7px;
-  align-content: start;
-  padding: 0 3px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 13px 8px 5px;
+}
+
+.journal-card--text .journal-card__body {
+  padding-top: 16px;
+}
+
+.journal-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 16px;
 }
 
 .journal-card__date {
   margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.06em;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  color: var(--brand-muted);
+}
+
+.journal-card__read {
+  margin-left: auto;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
   color: var(--brand-muted);
 }
 
@@ -607,18 +882,38 @@
   line-height: 1.7;
   color: var(--brand-muted);
   overflow: hidden;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
-.journal-card__more {
-  position: absolute;
-  right: 2px;
-  bottom: 0;
-  display: grid;
-  place-items: center;
+.journal-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid var(--brand-line);
+}
+
+.journal-card__author {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
   color: var(--brand-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.journal-card__more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--brand-muted);
+  font-size: 11px;
+  letter-spacing: 0.03em;
   transition:
     color var(--fast),
     transform var(--fast);
@@ -626,7 +921,7 @@
 
 .journal-card__link:hover .journal-card__more {
   color: var(--brand-primary);
-  transform: translateX(3px);
+  transform: translateX(2px);
 }
 
 /* ── 聚光（Glare Hover）─────────────────────────────────────────
@@ -662,6 +957,10 @@
     display: none;
   }
 
+  .journal-feature__img,
+  .journal-card__img,
+  .journal-feature__link:hover .journal-feature__img,
+  .journal-card__link:hover .journal-card__img,
   .journal-feature__link:hover .journal-feature__more svg,
   .journal-card__link:hover,
   .journal-card__link:active,
@@ -690,6 +989,25 @@
   gap: clamp(16px, 1.8vw, 24px);
 }
 
+.news-skeleton__feature {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(22px, 3vw, 38px);
+  padding: 14px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-xl);
+  background: var(--brand-surface);
+}
+
+.news-skeleton__feature-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 13px;
+  padding: 10px 18px 10px 0;
+}
+
 .news-skeleton__card {
   display: grid;
   gap: 10px;
@@ -709,6 +1027,12 @@
 .news-skeleton__plate {
   aspect-ratio: 16 / 9;
   border-radius: var(--radius-md);
+}
+
+.news-skeleton__plate.is-feature {
+  aspect-ratio: auto;
+  min-height: 260px;
+  height: 100%;
 }
 
 .news-skeleton__line {
@@ -1217,12 +1541,17 @@
   }
 
   .journal-feature__img {
-    min-height: 220px;
-    max-height: 300px;
+    min-height: 200px;
+    max-height: 260px;
   }
 
   .journal-feature__body {
     padding: 2px 4px 8px;
+  }
+
+  .journal-feature__copy {
+    top: 14px;
+    right: 14px;
   }
 
   .journal-rail {
@@ -1232,6 +1561,19 @@
   .journal-grid,
   .news-skeleton {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .news-skeleton__feature {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .news-skeleton__feature-body {
+    padding: 0 2px 6px;
+  }
+
+  .news-skeleton__plate.is-feature {
+    min-height: 210px;
   }
 
   .news-toc {
@@ -1251,6 +1593,20 @@
 
   .journal__title {
     font-size: clamp(30px, 9vw, 38px);
+  }
+
+  .journal__aurora {
+    top: -36%;
+    right: -46%;
+    width: 150vw;
+    opacity: 0.3;
+  }
+
+  .journal__prism {
+    top: 30%;
+    right: -18%;
+    width: 92vw;
+    opacity: 0.4;
   }
 
   .journal::after {
@@ -1278,6 +1634,13 @@
   .journal-feature__title {
     max-width: none;
     font-size: clamp(23px, 6.4vw, 30px);
+  }
+
+  .journal-feature__copy {
+    top: 12px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
   }
 
   /* 触控目标 ≥ 44×44（DESIGN.md §2.1.2）：翻页、目录、返回都按手指尺寸来。 */

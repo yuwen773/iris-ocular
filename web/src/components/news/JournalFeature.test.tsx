@@ -34,6 +34,7 @@ describe("JournalFeature", () => {
     expect(link.getAttribute("href")).toBe("/news/9001")
     expect(screen.getByText(/2026-11-02/)).toBeTruthy()
     expect(screen.getByText(/编辑部/)).toBeTruthy()
+    expect(screen.getByText(/约 1 分钟/)).toBeTruthy()
   })
 
   it("没有封面就整块走纯文字排版，不拿占位图补位", () => {

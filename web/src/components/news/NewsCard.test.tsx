@@ -33,6 +33,7 @@ describe("NewsCard", () => {
 
     expect(screen.getByRole("heading", { name: BASE.title })).toBeTruthy()
     expect(screen.getByText("2026-11-05")).toBeTruthy()
+    expect(screen.getByText(/约 1 分钟/)).toBeTruthy()
     // 摘要取的是正文开头，不是后端那条常常是标题回声的 summary。
     expect(container.querySelector(".journal-card__excerpt")?.textContent).toContain("泪膜不稳定")
   })
