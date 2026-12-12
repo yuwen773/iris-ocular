@@ -22,6 +22,10 @@ class ClassifyTest(unittest.TestCase):
             ".mvn/maven.config",
             "scripts/postgresql/bootstrap-roles.sql",
             "scripts/migration/chroma_vector_drill.py",
+            "web/eslint.config.js",
+            "web/scripts/audit/css-boundary-audit.mjs",
+            "web/scripts/gate-checks.node.mjs",
+            "web/src/styles/outline-none-baseline.json",
             "src/main/resources/db/postgresql/V1__baseline.sql",
         ]
         found = dict(classify(paths))

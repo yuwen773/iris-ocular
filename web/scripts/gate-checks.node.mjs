@@ -116,3 +116,21 @@ test("css-boundary-audit --fail-on-mixed blocks mixed utility + semantic classNa
   write("web/src/Mixed.tsx", 'export const Mixed = () => <div className="iris-card__body p-4" />')
   assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 1)
 })
+
+test("css-boundary-audit checks CSS-defined classes and composed className arguments", () => {
+  const { write, run } = fixture()
+  write("web/src/styles.css", ".admin-btn { padding-inline: 16px }")
+  for (const className of [
+    'className="admin-btn px-8"',
+    'className={"admin-btn px-8"}',
+    'className={cn("admin-btn", "px-8")}',
+    'className={cn("admin-btn", active && "px-8")}',
+  ]) {
+    write("web/src/Fixture.tsx", 'export const Fixture = () => <div ' + className + ' />')
+    const result = run("audit/css-boundary-audit.mjs", "--fail-on-mixed")
+    assert.equal(result.status, 1, className)
+    assert.match(result.stdout, /Fixture[.]tsx:1/)
+  }
+  write("web/src/Fixture.tsx", 'export const Fixture = () => <div className={cn(active ? "admin-btn" : "px-8")} />')
+  assert.equal(run("audit/css-boundary-audit.mjs", "--fail-on-mixed").status, 0)
+})

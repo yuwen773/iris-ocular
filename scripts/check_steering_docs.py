@@ -19,26 +19,30 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
+
+if __package__:
+    from .check_pg_contracts import LEGACY_MIGRATIONS, active_migrations
+else:
+    from check_pg_contracts import LEGACY_MIGRATIONS, active_migrations
 
 STEERING = (Path("CLAUDE.md"), Path("AGENTS.md"))
 TRUTH_SOURCE = Path("CLAUDE.md")
-RESOURCES = Path("src/main/resources")
-APPLICATION = RESOURCES / "application.yml"
-LEGACY_MIGRATIONS = RESOURCES / "db/migration"
-
 HEAD_PATTERN = re.compile(r"Current head is\s+V?([0-9]+)")
-FLYWAY_LOCATION = re.compile(
-    r"^    locations: *(?:\$\{SPRING_FLYWAY_LOCATIONS:classpath:(db/[\w/-]+)\}"
-    r"|classpath:(db/[\w/-]+)) *$",
-    re.M,
-)
 SCHEMA_REFERENCE = re.compile(r"^Schema: `([^\n`]+)/V\*\.sql`", re.M)
 DATABASE_NAVIGATION = re.compile(r"^- 改数据库 →[^\n]+$", re.M)
 DOC_PATH_LINK = re.compile(
     r"`((?:docs|scripts|web|miniapp|frontend|algorithm|contracts|src)/[A-Za-z0-9._/-]+\.(?:md|sh|py|sql|css|ts|tsx|json|yml|proto)|"
     r"(?:CLAUDE|AGENTS|CODING_STANDARDS|GLOSSARY|DESIGN|README)\.md)`"
 )
-MARKDOWN_PATH_LINK = re.compile(r"\]\((?![A-Za-z][\w+.-]*:|/)([A-Za-z0-9._/-]+\.[A-Za-z0-9]+)(?:#[^\s)]+)?\)")
+MARKDOWN_DESTINATION = r"(?:<([^<>\r\n]+)>|((?:\\[()]|\([^()\s]*\)|[^()<>\s])+))"
+MARKDOWN_TITLE = r"""(?:"[^"\r\n]*"|'[^'\r\n]*'|\([^)\r\n]*\))"""
+MARKDOWN_PATH_LINK = re.compile(r"\]\(\s*" + MARKDOWN_DESTINATION + r"(?:\s+" + MARKDOWN_TITLE + r")?\s*\)")
+MARKDOWN_REFERENCE = re.compile(
+    r"^ {0,3}\[[^\]\r\n]+\]:[ \t]*(?:\r?\n[ \t]*)?"
+    + MARKDOWN_DESTINATION + r"(?:[ \t]+" + MARKDOWN_TITLE + r")?[ \t]*$", re.M,
+)
+EXTERNAL_OR_ANCHOR = re.compile(r"^(?:[A-Za-z][\w+.-]*:|/|#)")
 LOCAL_UNTRACKED_ALLOWLIST = {
     "src/main/resources/application-dev.yml",
     "src/main/resources/application-local.yml",
@@ -55,29 +59,6 @@ def migration_head(root: Path, directory: Path):
     if not versions:
         return None, f"{directory}: no versioned migrations found"
     return max(versions), None
-
-
-def active_migrations(root: Path):
-    config = root / APPLICATION
-    if not config.is_file():
-        return None, f"{APPLICATION}: missing Spring configuration"
-    text = "\n".join(line for line in config.read_text(encoding="utf-8").splitlines()
-                     if not line.lstrip().startswith("#")) + "\n"
-    if (re.search(r"^---(?:\s|$)|^\s*(?:spring\.flyway|flyway\.locations)\b", text, re.M)
-            or len(re.findall(r"^spring:", text, re.M)) != 1
-            or len(re.findall(r"^  flyway:", text, re.M)) != 1):
-        return None, f"{APPLICATION}: expected single-document nested spring.flyway configuration"
-    block = re.search(r"^spring:\n((?:^[ \t]+[^\n]*\n|^\n)*)", text, re.M)
-    flyway = re.search(r"^  flyway:\n((?:^    [^\n]*\n|^\n)*)", block.group(1), re.M) if block else None
-    matches = FLYWAY_LOCATION.findall(flyway.group(1)) if flyway else []
-    if len(matches) != 1:
-        return None, f"{APPLICATION}: expected one spring.flyway.locations default"
-    placeholder, literal = matches[0]
-    path = RESOURCES / (placeholder or literal)
-    if path == LEGACY_MIGRATIONS:
-        return None, f"{APPLICATION}: Flyway defaults to the frozen MySQL migrations"
-    _, error = migration_head(root, path)
-    return path, error
 
 
 def check(root: Path):
@@ -115,7 +96,14 @@ def check(root: Path):
             if any("(#database-postgresql-18--pgvector)" not in link or "db/" in link
                    for link in navigation):
                 errors.append(f"{doc}: database navigation must point to the Database section")
-        refs = set(DOC_PATH_LINK.findall(text)) | set(MARKDOWN_PATH_LINK.findall(text))
+        refs = set(DOC_PATH_LINK.findall(text))
+        for links in (MARKDOWN_PATH_LINK, MARKDOWN_REFERENCE):
+            for angle, bare in links.findall(text):
+                target = angle or bare
+                if not EXTERNAL_OR_ANCHOR.match(target):
+                    path = re.split(r"[?#]", target, maxsplit=1)[0]
+                    if path:
+                        refs.add(unquote(re.sub(r"\\([()])", r"\1", path)))
         for ref in sorted(refs):
             if ref in LOCAL_UNTRACKED_ALLOWLIST:
                 continue

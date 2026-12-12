@@ -17,8 +17,8 @@ steps, or the required check name.  Two controls actually hold:
    name.  It exists so that the change is never silent and so that an honest
    author is stopped before merging.
 
-What counts as sensitive is data, not policy: see SENSITIVE_PREFIXES /
-SENSITIVE_FILES.  Adding a file to that list is itself a change to this file,
+What counts as sensitive is data, not policy: see SENSITIVE_PREFIXES and
+SENSITIVE_WEB_GATE_FILES. Adding a file to either list changes this file,
 so it goes through the same gate.
 
 Usage:
@@ -50,7 +50,12 @@ SENSITIVE_PREFIXES = (
     ("src/main/resources/db/postgresql/", "PostgreSQL schema"),
 )
 
-SENSITIVE_FILES = ("pom.xml",)
+SENSITIVE_WEB_GATE_FILES = {
+    "web/eslint.config.js",
+    "web/scripts/audit/css-boundary-audit.mjs",
+    "web/scripts/gate-checks.node.mjs",
+    "web/src/styles/outline-none-baseline.json",
+}
 
 # A pom change is only gated when it can change *how tests run*.
 POM_EXECUTION_PATTERN = re.compile(
@@ -65,7 +70,9 @@ def matches_sensitive(path, pom_diff=""):
     for prefix, reason in SENSITIVE_PREFIXES:
         if path.startswith(prefix):
             return reason
-    if path in SENSITIVE_FILES:
+    if path in SENSITIVE_WEB_GATE_FILES:
+        return "web gate implementation, self-tests or baseline"
+    if path == "pom.xml":
         return "test execution configuration" if POM_EXECUTION_PATTERN.search(pom_diff) else None
     return None
 

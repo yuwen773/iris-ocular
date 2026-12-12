@@ -103,6 +103,41 @@ class PgContractsTest(unittest.TestCase):
         self.assertTrue(any("applied PostgreSQL migration cannot change" in error for error in errors))
         self.assertTrue(any("frozen MySQL migration history cannot change" in error for error in errors))
 
+    def test_new_pg_versions_must_follow_the_base_head(self):
+        self.write("src/main/resources/db/postgresql/V11__latest.sql", "SELECT 1;")
+        self.git("init", "--quiet")
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline")
+        self.write("src/main/resources/db/postgresql/V12_1__new.sql", "SELECT 1;")
+        self.git("add", ".")
+        self.assertEqual([], check(self.root, "HEAD"))
+        self.write("src/main/resources/db/postgresql/V10_5__late.sql", "SELECT 1;")
+        self.git("add", ".")
+        self.assertTrue(any("V10_5__late.sql" in error and "greater than" in error
+                            for error in check(self.root, "HEAD")))
+
+    def test_equivalent_flyway_versions_are_duplicates(self):
+        self.write("src/main/resources/db/postgresql/V1_0__same_version.sql", "SELECT 1;")
+        self.assertTrue(any("duplicate migration version" in error for error in check(self.root)))
+
+    def test_only_flyway_locations_are_interpreted_as_migrations(self):
+        path = self.root / "src/main/resources/application.yml"
+        self.write("src/main/resources/application.yml",
+                   path.read_text(encoding="utf-8") + "another:\n  fixtures:\n    locations: classpath:db/migration\n")
+        self.assertEqual([], check(self.root))
+        self.write("src/main/resources/application.yml", path.read_text(encoding="utf-8").replace(
+            "${SPRING_FLYWAY_LOCATIONS:classpath:db/postgresql}", "classpath:db/migration"))
+        self.assertTrue(any("frozen MySQL" in error for error in check(self.root)))
+
+    def test_multiline_function_reports_the_line_that_starts_the_call(self):
+        self.write("src/main/resources/db/postgresql/V2__function.sql",
+                   "-- LAST_INSERT_ID() is a comment\nSELECT LAST_INSERT_ID\n  ();\n")
+        self.assertEqual(
+            ["src/main/resources/db/postgresql/V2__function.sql:2: "
+             "forbidden MySQL function LAST_INSERT_ID() in PostgreSQL backend"],
+            check(self.root),
+        )
+
     def test_history_comparison_fails_for_unresolvable_base(self):
         self.assertTrue(any("could not compare migration history" in error
                             for error in check(self.root, "invalid-base")))
