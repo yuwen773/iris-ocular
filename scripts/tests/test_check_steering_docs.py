@@ -66,6 +66,18 @@ class SteeringDocsTest(unittest.TestCase):
         self.write("CLAUDE.md", "[Missing](docs/missing.md#verify) [External](https://example.org/readme.md)\n")
         self.assertEqual(["CLAUDE.md: broken path reference `docs/missing.md`"], check(self.root))
 
+    def test_markdown_checks_titled_angle_and_reference_links(self):
+        self.write("docs/Real Guide.md", "# Guide")
+        self.write("CLAUDE.md",
+                   '[Title](docs/missing.md "title") [Angle](<docs/Missing Guide.md#verify>)\n'
+                   '[Present](<docs/Real Guide.md> "guide") [Reference][notes]\n\n'
+                   '[notes]: docs/reference.md "Notes"\n')
+        self.assertEqual(
+            [f"CLAUDE.md: broken path reference `{path}`"
+             for path in ("docs/Missing Guide.md", "docs/missing.md", "docs/reference.md")],
+            check(self.root),
+        )
+
     def test_retired_origin_ui_reference_fails(self):
         self.write("CLAUDE.md", "Compare against origin/ui.\n")
         self.assertTrue(any("origin/ui" in error for error in check(self.root)))

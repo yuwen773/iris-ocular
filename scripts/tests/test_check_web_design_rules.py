@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,6 +31,33 @@ class WebDesignRulesTest(unittest.TestCase):
     def test_scrollbar_outside_allowlist_fails(self):
         self.write("web/src/styles/page.css", ".x::-webkit-scrollbar { width: 4px; }\n")
         self.assertTrue(any("custom scrollbar rule forbidden" in e for e in check(self.root)))
+
+    def test_only_scroll_expand_can_hide_the_scrollbar(self):
+        for path in ("web/src/styles/page.css", "web/src/styles/app.css"):
+            with self.subTest(path=path):
+                original = self.root / path
+                content = original.read_text(encoding="utf-8") if original.exists() else ""
+                self.write(path, content + ".panel { scrollbar-width: none !important; }\n")
+                self.assertTrue(any("custom scrollbar rule forbidden" in error for error in check(self.root)))
+                self.write(path, content)
+        self.write("web/src/components/ScrollExpand.css", ".pane { scrollbar-width: none; }\n")
+        self.assertEqual([], check(self.root))
+
+    def test_outline_budget_cannot_increase_or_add_a_file(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True, capture_output=True)
+        subprocess.run(["git", "add", "."], cwd=self.root, check=True, capture_output=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "baseline"], cwd=self.root, check=True, capture_output=True)
+        baseline = "web/src/styles/outline-none-baseline.json"
+        self.write(baseline, '{"counts": {}}')
+        self.write("web/src/styles/legacy.css", ".a { outline: 1px solid; }\n")
+        self.assertEqual([], check(self.root, "HEAD"))
+        self.write(baseline, json.dumps({"counts": {"web/src/styles/legacy.css": 2, "web/src/styles/new.css": 1}}))
+        self.write("web/src/styles/legacy.css", ".a { outline: none; } .b { outline: 0; }\n")
+        self.write("web/src/styles/new.css", ".c { outline: none; }\n")
+        errors = check(self.root, "HEAD")
+        self.assertTrue(any("legacy.css" in error and "budget" in error for error in errors), errors)
+        self.assertTrue(any("new.css" in error and "budget" in error for error in errors), errors)
 
     def test_signal_as_text_color_fails(self):
         self.write("web/src/styles/page.css", ".x { color: var(--signal); }\n")
