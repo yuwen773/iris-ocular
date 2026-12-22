@@ -13,7 +13,7 @@ Rules enforced:
 5. Single top header: retired `BrandHeader.*` / `SiteHeader.*` components must not exist.
 
 Usage:
-    python3 scripts/check_web_design_rules.py [repo_root]
+    python3 scripts/check_web_design_rules.py [repo_root] [--base GIT_REF]
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,6 +37,7 @@ ALLOWED_SCROLLBAR_FILES = {
 RETIRED_HEADERS = {"BrandHeader", "SiteHeader"}
 
 SCROLLBAR_RE = re.compile(r"::-webkit-scrollbar|(?:^|[;{])\s*scrollbar-color\s*:", re.I)
+HIDDEN_SCROLLBAR_RE = re.compile(r"(?:^|[;{])\s*(scrollbar-width\s*:\s*none)\b", re.I)
 SIGNAL_TEXT_RE = re.compile(r"(?:^|[;{])\s*(color\s*:\s*var\(\s*--signal\s*\))\s*(?:!important\s*)?(?=[;}]|$)")
 OUTLINE_NONE_RE = re.compile(r"(?:^|[;{])\s*outline\s*:\s*(?:none\b|0(?:\.0+)?(?:[a-z]+|%)?(?=\s|[;}!]|$))", re.I)
 
@@ -44,7 +46,7 @@ def strip_css_comments(text: str) -> str:
     return re.sub(r"/\*[\s\S]*?\*/", lambda m: " " + "\n" * m.group(0).count("\n"), text)
 
 
-def check(root: Path) -> list[str]:
+def check(root: Path, base: str = "") -> list[str]:
     src = root / WEB_SRC
     if not src.is_dir():
         return [f"{WEB_SRC}: missing web source tree"]
@@ -55,6 +57,19 @@ def check(root: Path) -> list[str]:
     baseline_counts: dict[str, int] = json.loads(baseline_path.read_text(encoding="utf-8")).get("counts", {})
 
     errors: list[str] = []
+    if base:
+        try:
+            previous = subprocess.check_output(
+                ["git", "show", f"{base}:{OUTLINE_BASELINE.as_posix()}"],
+                cwd=root, stderr=subprocess.STDOUT, encoding="utf-8",
+            )
+            previous_counts = json.loads(previous).get("counts", {})
+        except (subprocess.CalledProcessError, ValueError):
+            return [f"{OUTLINE_BASELINE}: could not read the outline budget at {base}"]
+        for path, count in sorted(baseline_counts.items()):
+            previous_count = previous_counts.get(path, 0)
+            if count > previous_count:
+                errors.append(f"{path}: outline budget must not increase from {previous_count} to {count}")
 
     for css in sorted(src.rglob("*.css")):
         rel = css.relative_to(root).as_posix()
@@ -63,6 +78,10 @@ def check(root: Path) -> list[str]:
             for match in SCROLLBAR_RE.finditer(stripped):
                 lineno = stripped.count("\n", 0, match.end()) + 1
                 errors.append(f"{rel}:{lineno}: custom scrollbar rule forbidden outside app.css / ScrollExpand.css")
+        if rel != "web/src/components/ScrollExpand.css":
+            for match in HIDDEN_SCROLLBAR_RE.finditer(stripped):
+                lineno = stripped.count("\n", 0, match.start(1)) + 1
+                errors.append(f"{rel}:{lineno}: custom scrollbar rule forbidden: only ScrollExpand can hide it")
         for match in SIGNAL_TEXT_RE.finditer(stripped):
             lineno = stripped.count("\n", 0, match.start(1)) + 1
             errors.append(f"{rel}:{lineno}: do not use var(--signal) as text color; use var(--signal-text)")
@@ -97,8 +116,9 @@ def check(root: Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=".", type=Path)
+    parser.add_argument("--base", default="", help="check the outline budget against this Git ref")
     args = parser.parse_args()
-    errors = check(args.root.resolve())
+    errors = check(args.root.resolve(), args.base)
     if errors:
         for error in errors:
             print(f"web design rules gate failed: {error}", file=sys.stderr)
