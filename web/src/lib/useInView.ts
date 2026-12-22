@@ -15,14 +15,13 @@ export function useInView<T extends Element>(
   const [inView, setInView] = useState(
     () => typeof IntersectionObserver === "undefined" || prefersReducedMotion(),
   )
-  // 运行期切换系统「减少动态效果」时立即视为到位（订阅，而非只在挂载时读一次）
+  // 运行期切换系统「减少动态效果」时立即视为到位（订阅，而非只在挂载时读一次）。
+  // 用派生值而不是在 effect 里 setState，避免级联渲染。
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
-  useEffect(() => {
-    if (reducedMotion) setInView(true)
-  }, [reducedMotion])
+  const visible = inView || reducedMotion
 
   useEffect(() => {
-    if (!node || inView) return
+    if (!node || visible) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -34,9 +33,9 @@ export function useInView<T extends Element>(
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [node, rootMargin, inView])
+  }, [node, rootMargin, visible])
 
-  return [setNode, inView]
+  return [setNode, visible]
 }
 
 /**
