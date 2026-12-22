@@ -23,7 +23,7 @@ export function ClassScale({
       role="table"
       aria-label="判读类别概率"
     >
-      <div className="scale__row sr-only" role="row">
+      <div className="sr-only" role="row">
         <span role="columnheader">代码</span>
         <span role="columnheader">类别名称</span>
         <span role="columnheader">概率</span>
