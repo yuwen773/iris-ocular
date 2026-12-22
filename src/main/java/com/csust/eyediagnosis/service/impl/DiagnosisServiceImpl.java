@@ -122,11 +122,11 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
 
         //上传图片
         //用户Id作为每个用户的图库前缀
-        String uploadPrefix = String.format("public/%s",loginUser.getId());
+        String uploadPrefix = String.format("private/%s",loginUser.getId());
         UploadPictureDetail uploadPictureDetail = fileManager.uploadPicture(multipartFile, uploadPrefix);
-        //构造要入库的图片基本信息
+        //构造要入库的图片基本信息：库里只存对象 key，对外读时换预签名（见 getDiagnosisManageVO）
         Diagnosis diagnosis = new Diagnosis();
-        diagnosis.setUrl(uploadPictureDetail.getUrl());
+        diagnosis.setUrl(uploadPictureDetail.getObjectKey());
         diagnosis.setPicSize(uploadPictureDetail.getPicSize());
         diagnosis.setPicWidth(uploadPictureDetail.getPicWidth());
         diagnosis.setPicHeight(uploadPictureDetail.getPicHeight());
@@ -142,8 +142,8 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
             // 与 doDiagnosis 同一类「提交结果未知」：不删（可能已经提交，删了不可逆）。
             // 但这条日志是事后最容易找回这个对象的线索：public/ 的只读审计只列「无引用」
             // 对象，分不清「提交结果未知」，不记就查不到这张原图去了哪里。
-            log.warn("影像已上传但落库结果未知，保留对象待人工排查, objectKey={}",
-                    uploadPictureDetail.getObjectKey(), e);
+            log.warn("影像已上传但落库结果未知，保留对象待人工排查, objectKeyHash={}",
+                    com.csust.eyediagnosis.common.LogAnonymizer.objectKey(uploadPictureDetail.getObjectKey()), e);
             throw e;
         }
         if (!result) {
@@ -154,7 +154,9 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
             fileManager.deleteUploadedPictureQuietly(uploadPictureDetail.getObjectKey());
             throw new BusinessException(ErrorCode.OPERATION_ERROR, PICTURE_FAIL_UPLOAD);
         }
-        return DiagnosisManageVO.objToVo(diagnosis);
+        DiagnosisManageVO uploadedVo = DiagnosisManageVO.objToVo(diagnosis);
+        uploadedVo.setUrl(fileManager.presignedViewUrl(diagnosis.getUrl(), java.time.Duration.ofHours(2)));
+        return uploadedVo;
     }
 
     /**
@@ -248,6 +250,8 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
     @Override
     public DiagnosisManageVO getDiagnosisManageVO(Diagnosis Diagnosis) {
         DiagnosisManageVO diagnosisManageVO = DiagnosisManageVO.objToVo(Diagnosis);
+        // 库里存对象 key（存量为旧公开 URL）：对外一律换限时预签名，裸地址不再出服务
+        diagnosisManageVO.setUrl(fileManager.presignedViewUrl(Diagnosis.getUrl(), java.time.Duration.ofHours(2)));
         //获取当前诊断的用户（孤儿 userId 会查不到，兜底避免管理端列表 NPE → 500）
         User user = userMapper.selectUserNameAndUserAvatarByUserId(Diagnosis.getUserId());
         //设置作者名；作者查不到时用「未知用户」兜底
@@ -320,9 +324,9 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
             String imageUrl;
             String imageKey;
             try {
-                String uploadPrefix = String.format("public/%s", loginUser.getId());
+                String uploadPrefix = String.format("private/%s", loginUser.getId());
                 UploadPictureDetail detail = fileManager.uploadPicture(file, uploadPrefix);
-                imageUrl = detail.getUrl();
+                imageUrl = detail.getObjectKey();
                 imageKey = detail.getObjectKey();
             } catch (BusinessException e) {
                 if (e.getCode() == ErrorCode.SYSTEM_ERROR.getCode()) {
@@ -345,7 +349,7 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
             boolean saved;
             try {
                 vo = buildDiagnosisResult(grpcResponse, evidence);
-                vo.setUrl(imageUrl);
+                vo.setUrl(fileManager.presignedViewUrl(imageKey, java.time.Duration.ofHours(2)));
 
                 // 仅写入用户字段，绝不复用旧记录
                 diagnosis = DiagnosisResultVO.voToObj(vo);
@@ -355,6 +359,7 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
                 }
                 // 医疗可靠性字段与 VO 来自同一份证据快照，不再各写一遍
                 evidence.applyTo(diagnosis);
+                diagnosis.setImageHash(imageHash);
                 saved = commitDiagnosis(diagnosis, runId);
             } catch (DiagnosisCancelledException cancelled) {
                 // 取消赢了：事务已回滚，库里没有这一次判读；原图也没有任何记录引用它。
@@ -370,8 +375,8 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
                     // 无引用对象并告警，UploadCompensationService 只扫 agent-chat/ 并自动删），
                     // 这里留下的对象需要人工核对后清理。
                     // 仍然选择保留：删掉一张可能被正式记录引用的原图不可逆。
-                    log.warn("诊断记录落库结果未知，保留已上传影像以免误删被引用对象（public/ 暂无常驻对账）, diagnosisId={}, objectKey={}",
-                            diagnosis.getId(), imageKey);
+                    log.warn("诊断记录落库结果未知，保留已上传影像以免误删被引用对象, diagnosisId={}, objectKeyHash={}",
+                            diagnosis.getId(), com.csust.eyediagnosis.common.LogAnonymizer.objectKey(imageKey));
                 } else {
                     fileManager.deleteUploadedPictureQuietly(imageKey);
                 }
@@ -526,8 +531,11 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
                 reasons.add(id + "：记录不存在");
                 continue;
             }
-            if (this.removeById(id)) {
+            if (diagnosisMapper.softDeleteById(id) > 0) {
                 succeeded++;
+                // 记录删了对象不能留：按库内引用删 COS 对象（删不存在的 key 幂等成功）
+                fileManager.deleteUploadedPictureQuietly(FileManager.objectKeyOf(target.getUrl()));
+                invalidateInferenceCacheIfUnreferenced(target.getImageHash());
             } else {
                 failedIds.add(String.valueOf(id));
                 reasons.add(id + "：删除失败");
@@ -537,6 +545,25 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
                 ? "已删除 " + succeeded + " 条判读记录"
                 : String.join("；", reasons);
         return new BatchResultVO(targets.size(), succeeded, failedIds, message);
+    }
+
+    /**
+     * 判读删除时失效推理缓存：同一图片哈希不再被任何未删判读引用时删缓存行，
+     * 否则「删了记录证据还在」的口子会让行使删除权的用户无法真正擦除（跨用户共享缓存的代价）。
+     */
+    private void invalidateInferenceCacheIfUnreferenced(String imageHash) {
+        if (imageHash == null || imageHash.isBlank()) {
+            return;
+        }
+        try {
+            long remaining = this.count(new QueryWrapper<Diagnosis>().eq("imageHash", imageHash));
+            if (remaining == 0) {
+                inferenceCacheMapper.delete(new QueryWrapper<com.csust.eyediagnosis.model.entity.InferenceCache>()
+                        .eq("imageHash", imageHash));
+            }
+        } catch (RuntimeException e) {
+            log.warn("判读删除后失效推理缓存失败, imageHashPrefix={}", imageHash.substring(0, Math.min(12, imageHash.length())));
+        }
     }
 
     private static String auditPayload(DiagnosisResultDTO dto) {
@@ -677,6 +704,11 @@ public class DiagnosisServiceImpl extends ServiceImpl<DiagnosisMapper, Diagnosis
         evidence.applyTo(vo);
         vo.setCreateTime(now());
         if (grpcResponse.getRejected()) {
+            return vo;
+        }
+        if (evidence.isPatientConclusionBlocked()) {
+            // 后端直接拦：不填病种/概率/建议/Top 预测，只留证据字段让前端呈现「不作患者结论」。
+            // 不再依赖前端对 patientConclusionAllowed 换文案（同步主入口不得绕过结论门）。
             return vo;
         }
         vo.setResult(DiagnosisCategoryEnum.getChineseLabelByEnglishLabel(predictedLabel));

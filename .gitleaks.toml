@@ -1,0 +1,12 @@
+# Secret scanning allowlist: only clearly-fake test fixtures (marked FAKE/not-a-real-key).
+[allowlist]
+description = "Fake test fixtures only"
+paths = [
+  '''DiagnosisAgentToolEventTest\.java''',
+  '''agentSteps\.test\.ts''',
+  '''DiagnosisPrivacyTest\.java''',
+  '''ControlCenterAcceptanceTest\.java''',
+]
+regexes = [
+  '''(FAKE|not-a-real-key)''',
+]

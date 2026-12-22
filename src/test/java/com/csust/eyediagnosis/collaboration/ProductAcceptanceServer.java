@@ -112,7 +112,7 @@ public class ProductAcceptanceServer {
         runs = new CollaborationRunService(jdbc, events, new CollaborationCursor("05".repeat(32)), coordinator);
         CollaborationRunTest.enableFixture(runs); runs.setGraphEnabled(true);
         var streams = new CollaborationStreams(runs);
-        var reviews = new DoctorReviewService(jdbc, retriever);
+        var reviews = new DoctorReviewService(jdbc, retriever, true);
         try (var context = new AnnotationConfigServletWebServerApplicationContext()) {
             // This deliberately assembled vertical slice has its @Resource fields wired above;
             // do not pull unrelated COS/AI beans into this test-only application.

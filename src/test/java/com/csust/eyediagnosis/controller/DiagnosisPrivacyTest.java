@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.controller;
 
+import com.csust.eyediagnosis.manager.FileManager;
 import com.csust.eyediagnosis.model.entity.Diagnosis;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.service.DiagnosisService;
@@ -40,6 +41,7 @@ class DiagnosisPrivacyTest {
     private DiagnosisService diagnosisService;
     private DiagnosisSourceProjectionService sourceProjectionService;
     private UserService userService;
+    private FileManager fileManager;
     private MockMvc diagnosisMvc;
     private MockMvc userMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -50,11 +52,14 @@ class DiagnosisPrivacyTest {
         // 来源投影是只读旁路：这里不关心它返回什么，但 controller 依赖它，缺了就是 NPE。
         sourceProjectionService = mock(DiagnosisSourceProjectionService.class);
         userService = mock(UserService.class);
+        fileManager = mock(FileManager.class);
+        when(fileManager.presignedViewUrl(any(), any())).thenAnswer(inv -> inv.getArgument(0));
 
         DiagnosisController diagnosisController = new DiagnosisController();
         ReflectionTestUtils.setField(diagnosisController, "diagnosisService", diagnosisService);
         ReflectionTestUtils.setField(diagnosisController, "sourceProjectionService", sourceProjectionService);
         ReflectionTestUtils.setField(diagnosisController, "userService", userService);
+        ReflectionTestUtils.setField(diagnosisController, "fileManager", fileManager);
         diagnosisMvc = MockMvcBuilders.standaloneSetup(diagnosisController).build();
 
         UserController userController = new UserController();
@@ -88,6 +93,24 @@ class DiagnosisPrivacyTest {
                 .andExpect(jsonPath("$.data.userAccount").value("patient01"))
                 .andExpect(jsonPath("$.data.userPassword").doesNotExist())
                 .andExpect(content().string(not(containsString("$2a$"))));
+    }
+
+    @Test
+    void diagnosisDetailPresignsPrivateImageKey() throws Exception {
+        User loginUser = new User();
+        loginUser.setId(7L);
+        when(userService.getLoginUser(any(HttpServletRequest.class))).thenReturn(loginUser);
+        Diagnosis diagnosis = new Diagnosis();
+        diagnosis.setId(9L);
+        diagnosis.setUserId(7L);
+        diagnosis.setUrl("private/7/a.png");
+        diagnosis.setResult("normal");
+        when(diagnosisService.getOwnedDiagnosis(anyLong(), any(User.class))).thenReturn(diagnosis);
+        when(fileManager.presignedViewUrl(any(), any())).thenReturn("https://signed.example/a.png");
+
+        diagnosisMvc.perform(get("/diagnosis/get/9"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.url").value("https://signed.example/a.png"));
     }
 
     @Test

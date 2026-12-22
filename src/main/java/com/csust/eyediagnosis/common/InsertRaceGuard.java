@@ -17,9 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 这条幂等路径会在 SELECT 处炸掉，异常类型还从预期的 409 变成数据库错误。
  *
  * <p>这里把插入放进 savepoint（{@code PROPAGATION_NESTED}）：撞键只回滚到 savepoint，
- * 外层事务继续可用，语义与 MySQL 上的 try/catch 完全一致。SQL 仍是原来的方言
- * （PG 侧靠函数补丁兼容 MySQL 函数），不引入 {@code ON CONFLICT} 这类单引擎语法，
- * 所以两种数据库上行为相同。
+ * 外层事务继续可用。生产已是纯 PostgreSQL 线：需要原子 upsert 的新代码可用 PG 的
+ * {@code ON CONFLICT}（如 NewsCurationService），但「插完回读赢家」这类两段式幂等
+ * 仍必须走本守卫或让冲突逸出事务后在新事务回读（见 MiniAppAuthService）。
  *
  * <p>没有活动事务时（例如单测直接调 service、或 controller 里的一次性写入），
  * savepoint 无处可挂，直接执行——此时 PG 的单语句隐式事务已经保证了

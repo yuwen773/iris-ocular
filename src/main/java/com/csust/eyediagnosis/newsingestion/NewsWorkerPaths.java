@@ -1,6 +1,7 @@
 package com.csust.eyediagnosis.newsingestion;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Shared path matching for the internal News Engine worker endpoints.
@@ -16,22 +17,27 @@ public final class NewsWorkerPaths {
     private NewsWorkerPaths() {
     }
 
+    /** 与 MVC lookup path 同源：解码、去矩阵参数、剥 context-path，杜绝编码/矩阵参数解释差。 */
+    private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();
+
     public static String withinApp(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        if (uri == null) {
+        try {
+            String path = PATH_HELPER.getPathWithinApplication(request);
+            return path == null ? "" : path;
+        } catch (RuntimeException ex) {
             return "";
         }
-        String contextPath = request.getContextPath();
-        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
-            return uri.substring(contextPath.length());
-        }
-        return uri;
     }
 
     public static boolean isInternalLeasePath(HttpServletRequest request) {
         String path = withinApp(request);
-        if (path.contains("..") || path.contains(";") || path.contains("\\") || path.contains("//")) {
+        if (path.contains("\\")) {
             return false;
+        }
+        for (String segment : path.split("/")) {
+            if ("..".equals(segment)) {
+                return false;
+            }
         }
         return path.equals(INTERNAL_LEASE_PREFIX) || path.startsWith(INTERNAL_LEASE_PREFIX + "/");
     }

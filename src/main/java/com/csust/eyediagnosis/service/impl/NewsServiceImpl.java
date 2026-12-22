@@ -120,7 +120,8 @@ public class NewsServiceImpl extends ServiceImpl<NewsMapper, News>
         User user = userMapper.selectUserNameAndUserAvatarByUserId(news.getUserId());
         //设置作者名和作者头像；作者查不到时用「未知用户」+ null 头像兜底
         String Username = user == null ? "未知用户" : user.getUserName();
-        String UserAvatar = user == null ? null : user.getUserAvatar();
+        String UserAvatar = user == null ? null
+                : fileManager.presignedViewUrl(user.getUserAvatar(), java.time.Duration.ofHours(24));
 
         // 实体→VO 的字段拷贝（含 status）统一收拢到 toNewsVO
         NewsVO newsVO = toNewsVO(news);

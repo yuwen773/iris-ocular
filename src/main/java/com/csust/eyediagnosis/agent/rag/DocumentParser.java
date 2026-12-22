@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.agent.rag;
 
+import com.csust.eyediagnosis.common.LogAnonymizer;
 import com.csust.eyediagnosis.common.Sha256;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
@@ -38,16 +39,16 @@ public class DocumentParser {
             }
             return paragraphs.isEmpty() ? List.of(content) : paragraphs;
         } catch (Exception e) {
-            log.error("文档解析失败: {}", fileUrl, e);
+            log.error("文档解析失败: fileHash={}", LogAnonymizer.objectKey(fileUrl), e);
             return List.of();
         }
     }
 
     public String fetchContent(String fileUrl) throws IOException, TikaException {
-        if (fileUrl.startsWith("http")) {
-            try (InputStream is = new java.net.URL(fileUrl).openStream()) {
-                return tika.parseToString(is);
-            }
+        if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+            // 远程 URL 获取已禁用：无白名单/超时/大小限制的 openStream 是 SSRF 面。
+            // 现有调用方都传本地文件路径；确需远程文档应先下载到受控临时文件再走本地分支。
+            throw new IOException("远程 URL 文档获取已禁用，请先以受控方式下载到本地文件");
         }
         try (InputStream is = Files.newInputStream(Path.of(fileUrl))) {
             return tika.parseToString(is);

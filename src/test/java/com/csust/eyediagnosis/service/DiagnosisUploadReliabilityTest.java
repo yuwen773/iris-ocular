@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -59,6 +60,8 @@ class DiagnosisUploadReliabilityTest {
         cacheMapper = mock(InferenceCacheMapper.class);
         grpcClient = mock(DiagnosisGrpcClient.class);
         fileManager = mock(FileManager.class);
+        // 对外读的预签名地址由 FileManager 生成；单测里回显为固定签名地址以便断言
+        when(fileManager.presignedViewUrl(anyString(), any())).thenReturn("https://cdn/signed/x.png");
         baseMapper = mock(DiagnosisMapper.class);
 
         setField("inferenceCacheMapper", cacheMapper);
@@ -136,7 +139,7 @@ class DiagnosisUploadReliabilityTest {
         // 失败的第一次不落库，重试只产生一条记录。
         verify(baseMapper).insert(any(Diagnosis.class));
         assertEquals(1L, retried.getId());
-        assertEquals("https://cdn/x.png", retried.getUrl());
+        assertEquals("https://cdn/signed/x.png", retried.getUrl()); // 返回 VO 给预签名地址（库内行存的是对象 key）
     }
 
     @Test
@@ -237,7 +240,8 @@ class DiagnosisUploadReliabilityTest {
         DiagnosisResultVO vo = service.doDiagnosis(imageFile(), user(7L));
 
         assertNotNull(vo.getId());
-        assertEquals("https://cdn/x.png", vo.getUrl());
+        assertEquals("https://cdn/signed/x.png", vo.getUrl());
+        verify(fileManager).uploadPicture(any(), eq("private/7"));
         verify(fileManager, never()).deleteUploadedPictureQuietly(anyString());
     }
 

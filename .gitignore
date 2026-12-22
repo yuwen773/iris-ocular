@@ -1,7 +1,7 @@
 ### custom
-application-local.yml
-application-dev.yml
-application-server.yml
+src/main/resources/application-local.yml
+src/main/resources/application-dev.yml
+src/main/resources/application-server.yml
 /src/main/resources/application-server.yml
 /tmp/
 
@@ -85,9 +85,19 @@ algorithm/*_pb2_grpc.py
 
 # 本地密钥与环境变量：禁止提交
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
+# 本地/生产配置（含口令）与密钥文件：禁止提交（误入库拦截）
+application-*.yml
+!application.yml
+!application-*.example.yml
+*.pem
+*.key
+*.p12
+*.jks
+credentials.json
+id_rsa*
+keys/
 
 # 本地个人记忆（Claude Code / 其它工具的 per-project 覆盖）
 CLAUDE.local.md

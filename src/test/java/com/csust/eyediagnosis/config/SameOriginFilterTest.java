@@ -113,6 +113,29 @@ class SameOriginFilterTest {
     }
 
     @Test
+    void legacyPathHonoursForwardedProtoWhenProxyTrustEnabled() throws Exception {
+        // 反代终止 TLS：浏览器 Origin 是 https，后端 request.getScheme() 仍是 http；
+        // 开启 trust-proxy-headers 时普通写接口必须与控制中心严格路径同口径放行。
+        ControlCenterProperties properties = new ControlCenterProperties();
+        properties.setTrustProxyHeaders(true);
+        SameOriginFilter proxied = new SameOriginFilter(properties, (request, action, reason) -> { });
+        ReflectionTestUtils.setField(proxied, "additionalHosts", List.of());
+        MockHttpServletRequest request = request("POST", "https://localhost:8081", null);
+        request.addHeader("X-Forwarded-Proto", "https");
+        proxied.doFilter(request, response, chain);
+        verify(chain).doFilter(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void legacyPathIgnoresForwardedProtoWhenProxyTrustDisabled() throws Exception {
+        MockHttpServletRequest request = request("POST", "https://localhost:8081", null);
+        request.addHeader("X-Forwarded-Proto", "https");
+        filter.doFilter(request, response, chain);
+        assertEquals(403, response.getStatus());
+        verify(chain, never()).doFilter(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void proxiedPortMismatchIsStillRejected() throws Exception {
         // 若 dev server 换端口而代理头没有跟着改（Origin: 8081 vs Host 5199），
         // 过滤器必须拒绝——端口混淆不能因为代理而放行。

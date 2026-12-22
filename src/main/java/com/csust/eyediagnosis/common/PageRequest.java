@@ -31,4 +31,23 @@ public class PageRequest {
      * 排序顺序（默认降序）
      */
     private String sortOrder = "descend";
+
+    /** 分页上限： clamp 而非拒绝——旧客户端传大 pageSize 不应直接 500，但单次拉取量必须封顶。 */
+    public static final int MAX_PAGE_SIZE = 100;
+
+    public int getCurrent() {
+        return Math.max(1, current);
+    }
+
+    public void setCurrent(int current) {
+        this.current = Math.max(1, current);
+    }
+
+    public int getPageSize() {
+        return Math.min(MAX_PAGE_SIZE, Math.max(1, pageSize));
+    }
+
+    public void setPageSize(int pageSize) {
+        this.pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, pageSize));
+    }
 }

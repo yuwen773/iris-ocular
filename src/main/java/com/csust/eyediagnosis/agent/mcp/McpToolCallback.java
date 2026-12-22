@@ -91,7 +91,8 @@ public class McpToolCallback implements ToolCallback {
                     ToolStepContract.tagError(ToolStepContract.ErrorCategory.TOOL_EXCEPTION,
                             "MCP 工具返回错误：" + formatResponse(response)));
         }
-        return formatResponse(response);
+        // 外部 MCP 文本是不可信数据：显式包界，与系统提示的不可信数据规则呼应，防止文本冒充指令。
+        return "<untrusted_tool_data>\n" + formatResponse(response) + "\n</untrusted_tool_data>";
     }
 
     /**

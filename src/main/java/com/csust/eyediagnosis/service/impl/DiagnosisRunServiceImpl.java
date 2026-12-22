@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.service.impl;
 
+import com.csust.eyediagnosis.common.InsertRaceGuard;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.mapper.DiagnosisRunMapper;
@@ -17,17 +18,29 @@ public class DiagnosisRunServiceImpl implements DiagnosisRunService {
 
     private final DiagnosisRunMapper diagnosisRunMapper;
 
+    /** Spring 装配时注入；手工构造时为 null，走无事务直插分支。 */
+    @jakarta.annotation.Resource
+    private InsertRaceGuard insertRaceGuard;
+
     @Override
     public void begin(String runId, Long userId) {
         DiagnosisRun run = new DiagnosisRun();
         run.setRunId(runId);
         run.setUserId(userId);
         run.setStatus(DiagnosisRun.PENDING);
-        try {
-            diagnosisRunMapper.insert(run);
-        } catch (DuplicateKeyException duplicate) {
-            // 同 DiagnosisTaskService.create：这里没有事务，撞键后的回读安全。
-            // 若将来包进事务，改用 common/InsertRaceGuard，避免 PG 的 25P02。
+        boolean inserted;
+        if (insertRaceGuard != null) {
+            inserted = insertRaceGuard.tryInsert(() -> diagnosisRunMapper.insert(run));
+        } else {
+            try {
+                diagnosisRunMapper.insert(run);
+                inserted = true;
+            } catch (DuplicateKeyException dup) {
+                inserted = false;
+            }
+        }
+        if (!inserted) {
+            // 撞键回读：守卫已把冲突约束在 savepoint 内（无事务时为单语句），回读安全、不触发 25P02
             // 同一 runId 再次进来：要么上一次还在跑，要么已经结束。
             // 两种都不能再落一条记录，也不该覆盖已有状态。
             DiagnosisRun existing = diagnosisRunMapper.selectByRunId(runId);

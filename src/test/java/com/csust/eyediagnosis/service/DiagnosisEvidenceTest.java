@@ -5,9 +5,11 @@ import com.csust.eyediagnosis.model.entity.Diagnosis;
 import com.csust.eyediagnosis.model.entity.InferenceCache;
 import com.csust.eyediagnosis.model.vo.diagnosis.DiagnosisManageVO;
 import com.csust.eyediagnosis.model.vo.diagnosis.DiagnosisResultVO;
+import com.csust.eyediagnosis.service.impl.DiagnosisServiceImpl;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -250,5 +252,27 @@ class DiagnosisEvidenceTest {
                 DiagnosisProto.ImageQualityState.QUALITY_NOT_EVALUATED));
         assertNull(DiagnosisEvidence.imageQualityStateOf(
                 DiagnosisProto.ImageQualityState.QUALITY_UNSPECIFIED));
+    }
+
+    @Test
+    void blockedPatientConclusionDropsThePatientFacingResultEvenWhenNotRejected() {
+        DiagnosisProto.DiagnosisResponse response = DiagnosisProto.DiagnosisResponse.newBuilder()
+                .setPredictedLabel("normal")
+                .setProbability(82.0)
+                .setDescription("must not be shown")
+                .setRejected(false)
+                .setPatientConclusionAllowed(false)
+                .addTopPredictions(DiagnosisProto.DiseasePrediction.newBuilder()
+                        .setLabel("normal").setProbability(82.0))
+                .build();
+
+        DiagnosisResultVO vo = DiagnosisServiceImpl.buildDiagnosisResult(response);
+
+        assertFalse(vo.getPatientConclusionAllowed());
+        assertNull(vo.getResult());
+        assertNull(vo.getDetails());
+        assertNull(vo.getProbability());
+        assertNull(vo.getRecommendations());
+        assertNull(vo.getOtherDisease());
     }
 }

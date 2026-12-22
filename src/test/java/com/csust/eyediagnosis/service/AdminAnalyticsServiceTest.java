@@ -308,6 +308,22 @@ class AdminAnalyticsServiceTest {
         assertEquals(3, service.analytics(30).getDataQuality().getReviewedWithoutTime());
     }
 
+    @Test
+    void 复核量不足五的复核人不下发而达到五的保留() {
+        ReviewerStatVO below = new ReviewerStatVO();
+        below.setReviewerId(1L);
+        below.setReviewed(4);
+        ReviewerStatVO atThreshold = new ReviewerStatVO();
+        atThreshold.setReviewerId(2L);
+        atThreshold.setReviewed(5);
+        when(mapper.reviewerStats(any(), any())).thenReturn(List.of(below, atThreshold));
+
+        AdminAnalyticsVO vo = service.analytics(30);
+
+        assertEquals(1, vo.getReview().getReviewers().size());
+        assertEquals(2L, vo.getReview().getReviewers().get(0).getReviewerId());
+    }
+
     private static ReasonStatVO find(List<ReasonStatVO> rows, String reason) {
         return rows.stream()
                 .filter(row -> reason.equals(row.getReason()))

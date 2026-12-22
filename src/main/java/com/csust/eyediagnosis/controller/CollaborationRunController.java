@@ -75,8 +75,11 @@ public class CollaborationRunController {
         return () -> {
             var current = repository.findById(id);
             Object attribute = current == null || current.isExpired() ? null : current.getAttribute(UserConstant.USER_LOGIN_STATE);
-            if (!(attribute instanceof User user) || user.getId() == null) throw new CollaborationRunService.Fault(403, "ACCESS_DENIED");
-            return user.getId();
+            // 会话新存量为 Long userId；旧 User 存量只取 id 过渡，角色一律由服务层查库
+            Long userId = attribute instanceof Long uid ? uid
+                    : attribute instanceof User legacy ? legacy.getId() : null;
+            if (userId == null) throw new CollaborationRunService.Fault(403, "ACCESS_DENIED");
+            return userId;
         };
     }
 

@@ -85,7 +85,7 @@ class DoctorReviewApiTest {
         actor.set(user(1, "admin"));
         var users = mock(UserService.class);
         when(users.getLoginUser(any())).thenAnswer(inv -> actor.get());
-        mvc = MockMvcBuilders.standaloneSetup(new DoctorReviewController(new DoctorReviewService(jdbc, new ControlledEvidenceRetriever(jdbc)), users, tasks = mock(DiagnosisTaskService.class)),
+        mvc = MockMvcBuilders.standaloneSetup(new DoctorReviewController(new DoctorReviewService(jdbc, new ControlledEvidenceRetriever(jdbc), true), users, tasks = mock(DiagnosisTaskService.class)),
                         new DiagnosisTaskController(new DiagnosisTaskService(jdbc, mock(DiagnosisTaskStorage.class)), users))
                 .setMessageConverters(new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
                         new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
@@ -109,7 +109,7 @@ class DoctorReviewApiTest {
                 .andExpect(jsonPath("$.data.decidedBy").value("2"));
         var users = mock(UserService.class);
         when(users.getLoginUser(any())).thenAnswer(inv -> actor.get());
-        mvc = MockMvcBuilders.standaloneSetup(new DoctorReviewController(new DoctorReviewService(jdbc, new ControlledEvidenceRetriever(jdbc)), users, mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService.class)))
+        mvc = MockMvcBuilders.standaloneSetup(new DoctorReviewController(new DoctorReviewService(jdbc, new ControlledEvidenceRetriever(jdbc), true), users, mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService.class)))
                 .setMessageConverters(new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
                         new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
                         new com.csust.eyediagnosis.config.JsonConfig().jacksonObjectMapper(new org.springframework.http.converter.json.Jackson2ObjectMapperBuilder())))

@@ -363,12 +363,15 @@ jobs:
           reports = glob.glob("target/surefire-reports/TEST-com.csust.eyediagnosis.postgres.*.xml")
           if len(reports) < 4:
               sys.exit(f"expected >=4 postgres suites, found {len(reports)}")
+          EXPECTED_MIN = {"PgDiagnosisTaskConcurrencyIntegrationTest": 3, "PgPersistenceIntegrationTest": 9, "PgPrivilegeIntegrationTest": 4, "PgVectorStoreIntegrationTest": 11}
           for report in reports:
               root = ElementTree.parse(report).getroot()
               tests = int(root.get("tests", "0")); skipped = int(root.get("skipped", "0"))
               failures = int(root.get("failures", "0")); errors = int(root.get("errors", "0"))
-              if tests == 0 or skipped or failures or errors:
-                  sys.exit(f"{report}: tests={tests} skipped={skipped} failures={failures} errors={errors}")
+              suite = root.get("name", report).rsplit(".", 1)[-1]
+              minimum = EXPECTED_MIN.get(suite, 1)
+              if tests < minimum or skipped or failures or errors:
+                  sys.exit(f"{report}: tests={tests} (min {minimum}) skipped={skipped} failures={failures} errors={errors}")
           print(f"postgres_gates={len(reports)} all ran")
           PY
       - name: Run the business regression suites on PostgreSQL

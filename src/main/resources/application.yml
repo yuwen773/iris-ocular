@@ -40,7 +40,10 @@ spring:
       # MySQL 的 innodb_lock_wait_timeout 默认 50s；PostgreSQL 默认无限等待。
       # 配置中心的发布/回滚靠 SELECT … FOR UPDATE 串行化，没有这个上限时争用会
       # 永久挂起，而不是像 MySQL 那样超时并映射成可重试的 CONFIG_CONCURRENT_CONFLICT。
-      connection-init-sql: SET lock_timeout = '50s'
+      maximum-pool-size: 10
+      connection-timeout: 30000
+      max-lifetime: 1800000
+      connection-init-sql: SET lock_timeout = '50s'; SET statement_timeout = '120s'
   flyway:
     enabled: true
     # 历史 MySQL 迁移链（db/migration）保持原样、不再改写；PostgreSQL 线是独立
@@ -130,7 +133,7 @@ agent:
     # 结构化工具调用审计：SSE 状态事件始终可用，但默认完全不落库。
     # 启用前必须部署 V28 表，并通过部署环境变量提供独立 HMAC 密钥。
     enabled: false
-    digest-key: ${AGENT_TOOL_AUDIT_DIGEST_KEY:iris-tool-audit-dev-only-key}
+    digest-key: ${AGENT_TOOL_AUDIT_DIGEST_KEY:}
 eye-diagnosis:
   # 数据分析（/api/stats/admin/analytics）使用 CTE + 窗口函数；RAG 使用 pgvector，
   # 历史 MySQL 线已退役。启动基线要求连接的是 PostgreSQL 18+ 且 vector 扩展已安装，
@@ -154,6 +157,9 @@ eye-diagnosis:
     # 开启控制中心不会顺带给出发布能力。
     publisher-user-ids: []
   collaboration:
+    # 医生资质已在系统外核验（执业注册名册）后由部署方置真；未置真时协作批准 fail-closed。
+    # 账号角色 doctor 本身不构成资质证明，与正式临床复核 D-01b 同口径。
+    qualification-attested: ${CLINICAL_REVIEW_QUALIFICATION_ATTESTED:false}
     enabled: false
     admission-enabled: false
     graph-enabled: false
@@ -167,6 +173,14 @@ eye-diagnosis:
     enabled: true
     # 每用户每分钟最多提交条数；Redis 不可用时放行（限流是防刷手段，不是业务前提）。
     rate-limit-per-minute: 5
+  retention:
+    # 逻辑删的数据保留期到期后物理清理（患者数据地图见 docs/privacy-data-map.md）。<=0 关闭该类清理。
+    # 物理删除不可逆，默认关闭；部署方确认保留期口径后再显式置 true。
+    enabled: ${RETENTION_ENABLED:false}
+    deleted-session-days: ${RETENTION_DELETED_SESSION_DAYS:30}
+    deleted-diagnosis-days: ${RETENTION_DELETED_DIAGNOSIS_DAYS:90}
+    expired-authorization-days: ${RETENTION_EXPIRED_AUTHORIZATION_DAYS:30}
+    batch-size: 500
   notification:
     # 已读通知保留天数（物理删除）；未读通知永不清理。<=0 表示关闭清理。
     # 没有开关：通知是主流程的旁路，写失败只记日志，不需要单独关停。

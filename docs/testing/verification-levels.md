@@ -19,7 +19,7 @@
 |---|---|---|---|
 | **L0** | git 差异摘要 + 受影响语言的编译/类型检查（`mvn test-compile`、`tsc -b`），**不执行任何用例** | 十几秒到 1 分钟（增量） | 只改了注释、文档、重命名；想先确认「它能不能编译」 |
 | **L1**（默认） | 你显式点名的 Java 用例与/或 Vitest 文件 | 单个类 20–60s；web 单文件 5–15s | 绝大多数改动：改了一个类 / 一个组件，语义边界没跨出去 |
-| **L2** | L1 + 一次性 MySQL 8 + Redis + Chroma（隔离端口） | 集成套件 1–5 分钟 | 改动涉及**数据库状态、schema/迁移、权限与角色、RAG 证据、Spring 上下文装配** |
+| **L2** | L1 + 一次性 PostgreSQL(pgvector) + Redis（`verify-fast.sh --db` 起 `iris_verify`/`business_test`/`coordination_poc` 并导出 `PG_IT_*`/`BUSINESS_TEST_*`，与 `verify-pg.sh` 同口径） | 集成套件 1–5 分钟 | 改动涉及**数据库状态、schema/迁移、权限与角色、RAG 证据、Spring 上下文装配** |
 | **L3** | 本分支 = `scripts/verify-pg.sh --full`：全量 `mvn test`（一次性 pgvector/pg18 + Redis，随机端口、命名卷、退出断言无残留）+ 4 个 `Pg*` 套件门禁 + `check_surefire_skips.py … business`。（退役 MySQL 线的 `scripts/verify.sh` 三遍编排已 fail-fast。） | 10 分钟以上 | 准备合并、准备交付、或 L1/L2 结果无法解释时 |
 
 `--level` 不变时也可以叠加：`--static` 在任何级别前加一段 L0，`--db` 把 L1 升成 L2。
@@ -77,9 +77,9 @@ scripts/verify-fast.sh --level L3
 | Agent 流式输出（后端） | `controller/AgentControllerHistoryTest` | 终态帧落库、断连复用 → L2 |
 | 工具执行与持久化 | `tools/DocumentSearchToolOwnershipTest`、`service/ChatMessageWriterTest` | 真的写库（`t_agent_message`、`t_agent_tool_audit`）→ L2 |
 | 消息队列 / 恢复 | `queue/SessionMessageQueueTest`、`service/ChatHistoryServiceOwnershipTest`、`SessionPinExposureTest` | 涉及真实事务与租约 → L2 |
-| RAG 检索与来源 | `rag/Bm25SegmenterTest`、`TextChunkerServiceTest`、`RrfFusionRankResetTest`、`tools/DocumentSearchToolOwnershipTest` | 连真实 Chroma / 改 embedding 口径 → L2（`--db` 会起 Chroma） |
+| RAG 检索与来源 | `rag/Bm25SegmenterTest`、`TextChunkerServiceTest`、`RrfFusionRankResetTest`、`tools/DocumentSearchToolOwnershipTest` | 连真实 pgvector / 改 embedding 口径 → L2（`--db`） |
 | RAG 评估 | `rag/RAGEvaluationTest` | 阈值与题目集变更 → 记录前后数字，不只求绿 |
-| Flyway 迁移 `src/main/resources/db/migration/V*.sql` | —— | **一律 L2**：`migration/FlywayMySqlIntegrationTest`（空库 migrate）。已应用过的迁移不可改，只能加新的 |
+| Flyway 迁移 `src/main/resources/db/postgresql/V*.sql` | —— | **一律 L2/verify-pg**：`scripts/verify-pg.sh`（4 个 `Pg*IntegrationTest`，空库 migrate + 漂移/缺号拒绝）。已应用过的迁移不可改，只能加新的；MySQL 线 `FlywayMySqlIntegrationTest` 已删除（2026-11-28） |
 | 患者权限 / 医生复核 | `service/DiagnosisOwnershipTest`、`DiagnosisHumanReviewTest`、`DiagnosisHumanReviewAuditTest`、`DiagnosisEvidenceTest`、`DiagnosisAuthorFallbackTest` | 真实角色矩阵与跨用户可见性 → L2 |
 | 认证与账号 | `security/PasswordServiceTest`、`controller/UserControllerOwnershipTest` | 会话存储、Redis → L2 |
 | 会话与流式鉴权 | `service/UserSessionLifecycleTest`、`service/UserAdminProtectionTest`、`agent/service/AccountStreamGuardTest` | 改 `@AuthCheck` 语义、SSE 终态或封禁联动 → L2 |
@@ -87,14 +87,14 @@ scripts/verify-fast.sh --level L3
 | MCP 准入与影像引用 | `agent/service/ImageReferenceSignerTest`、`AgentImageReferenceResolverTest`、`AgentAttachmentTrustTest` | 改密钥、有效期或 URL 白名单 → 同步算法侧 `mcp_server` 用例 |
 | 判读证据 / 概率口径 | `service/DiagnosisEvidenceTest`、`service/InferenceCacheTest` | 改 proto 字段、落库列或校准门控 → L2 + 前端 `web/src/lib/domain.test.ts` |
 | 小程序客户端 `miniapp/src/lib/**` | `cd miniapp && npm run typecheck && npm test`（纯函数改动要补 `tests/*.test.ts`） | 改请求/错误口径、SSE 解析或历史回放 → 同时跑后端对应 Java 用例；改令牌文件 → `npm run gen:tokens` 后核对生成物 |
-| 小程序令牌通道 `src/main/java/**/miniapp/**`、`MiniAppConstant` | `miniapp/MiniAppAuthServiceTest`、`MiniAppTokenFilterTest`、`MiniAppTokenServiceTest`、`WeChatCode2SessionClientTest`、`config/SameOriginFilterTest` | 改过滤器顺序、同源豁免或 `getLoginUser` 分支 → **一律 L2**（`--db`），并重跑 `FlywayMySqlIntegrationTest` |
+| 小程序令牌通道 `src/main/java/**/miniapp/**`、`MiniAppConstant` | `miniapp/MiniAppAuthServiceTest`、`MiniAppTokenFilterTest`、`MiniAppTokenServiceTest`、`WeChatCode2SessionClientTest`、`config/SameOriginFilterTest` | 改过滤器顺序、同源豁免或 `getLoginUser` 分支 → **一律 L2**（`--db`），并重跑 `scripts/verify-pg.sh` |
 | 小程序页面 `miniapp/src/pages/**`、`components/**`、`styles/**` | 无对应单测时至少 `npm run typecheck && npm run build:weapp` | 视觉改动按 `DESIGN.md` 跑**双主题人工验收**；改 `base.scss` 令牌引用 → 确认 `tokens.scss` 仍是生成物 |
 | 公开影像孤儿审计 | `upload/audit/PublicImageOrphanAuditorTest` | 改前缀或归一规则 → 用例必须用**真实写入形态**的 key（`/public/…`，带前导斜杠） |
 | 新闻 / 管理端可见性 | `controller/News*Test`、`service/News*Test`、`AdminScopeVisibilityTest` | 发布生命周期涉及真实状态列 → L2 |
-| 用户反馈（`t_user_feedback`、`/feedback`、`/admin/feedback`） | `constant/UserFeedbackStatusTest`、`service/UserFeedbackLifecycleServiceTest`、`controller/UserFeedbackOwnershipTest`、`lib/userFeedbackDomain.test.ts`、`pages/FeedbackPage.test.tsx`、`pages/admin/AdminFeedbackPage.test.tsx` | 新增迁移 + 写库 + 状态机 + 归属/越权 + 截图上传归属 → **L2**（`FlywayMySqlIntegrationTest --db`） |
-| 站内通知（`t_user_notification`、`/notifications`、顶栏铃铛） | `service/NotificationServiceTest`、`controller/NotificationOwnershipTest`、`service/UserFeedbackLifecycleServiceTest`（通知触发）、`lib/notificationDomain.test.ts`、`components/NotificationBell.test.tsx`、`pages/NotificationsPage.test.tsx` | 新增迁移 + 写库 + 事务提交后写入 + 接收人归属 → **L2**（`FlywayMySqlIntegrationTest --db`、`EyeDiagnosisApplicationTests --db`） |
+| 用户反馈（`t_user_feedback`、`/feedback`、`/admin/feedback`） | `constant/UserFeedbackStatusTest`、`service/UserFeedbackLifecycleServiceTest`、`controller/UserFeedbackOwnershipTest`、`lib/userFeedbackDomain.test.ts`、`pages/FeedbackPage.test.tsx`、`pages/admin/AdminFeedbackPage.test.tsx` | 新增迁移 + 写库 + 状态机 + 归属/越权 + 截图上传归属 → **L2**（`--db`，PG 线） |
+| 站内通知（`t_user_notification`、`/notifications`、顶栏铃铛） | `service/NotificationServiceTest`、`controller/NotificationOwnershipTest`、`service/UserFeedbackLifecycleServiceTest`（通知触发）、`lib/notificationDomain.test.ts`、`components/NotificationBell.test.tsx`、`pages/NotificationsPage.test.tsx` | 新增迁移 + 写库 + 事务提交后写入 + 接收人归属 → **L2**（`--db`、`EyeDiagnosisApplicationTests --db`） |
 | 上传状态机 | `upload/state/UploadStateMachineTest`、`UploadStatusTest`、`UploadCompensationServiceTest` | 真实表 + 补偿任务 → L2 |
-| 应用装配 / 配置 | `EyeDiagnosisApplicationTests`（`contextLoads`）——**它需要 DB + Redis + Chroma** | 直接 L2 |
+| 应用装配 / 配置 | `EyeDiagnosisApplicationTests`（`contextLoads`）——**它需要 DB + Redis** | 直接 L2 |
 | Python 算法服务 | `algorithm/` 下 `python -m pytest ... -m "not slow"`（CI 的 `python` job 同口径） | 含子进程/watchdog → 那几条在 Linux 上跑（CI `watchdog` job） |
 | 工作树与运维脚本 `scripts/**` | `python -m unittest discover -s scripts/tests`；shell 改动先 `bash -n` | 会动 Docker 资源 → 只跑 dry-run，别在共享主机上做真实回收 |
 
@@ -129,8 +129,8 @@ RESULT: TIMEOUT — 未通过：java(TIMEOUT)
   而且它会一直占着会话。要等就盯**进程本身**（`scripts/verify-fast.sh` 里 `run_bounded` 就是这么做的）。
 - **每个阶段都有上限**：默认 900s，`--timeout` 可调。超时先 TERM 再 KILL，
   只杀本次运行自己的进程树。
-- **只清理自己创建的资源**：`--db` 起的容器名带本次 run id，退出即删；
-  复用到 :8000 上已有的 Chroma 时不删它。
+- **只清理自己创建的资源**：`--db` 起的容器名带本次 run id，退出即删并断言无残留；
+  L2 只起一次性 PG + Redis，不复用外部服务。
 - **同一时间只允许一个 Agent 监督全量运行**。两个 Agent 同时跑 L3 会抢端口和 `.m2`、`target/`，
   得到的失败没有诊断价值。
 - **不许为了变绿改业务代码**：测试红了先判断是「代码错」还是「用例错」还是「环境错」，

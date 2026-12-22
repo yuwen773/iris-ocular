@@ -3,6 +3,7 @@ package com.csust.eyediagnosis.service;
 import com.csust.eyediagnosis.constant.AuthConstant;
 import com.csust.eyediagnosis.constant.UserConstant;
 import com.csust.eyediagnosis.exception.BusinessException;
+import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.mapper.UserMapper;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.security.PasswordService;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -21,6 +23,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -111,5 +114,22 @@ class UserSessionLifecycleTest {
         assertThrows(BusinessException.class, () -> userService.userLogin("doctor-7", "password1", request));
         // 封禁账号连会话标识都不该轮换。
         verify(request, never()).changeSessionId();
+    }
+
+    @Test
+    void repeatedLoginFailuresLockTheAccountAfterFiveAttempts() {
+        when(userMapper.selectOne(any())).thenReturn(null);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        for (int i = 0; i < 5; i++) {
+            assertThrows(BusinessException.class,
+                    () -> userService.userLogin("doctor-7", "wrong-pass", request));
+        }
+
+        BusinessException locked = assertThrows(BusinessException.class,
+                () -> userService.userLogin("doctor-7", "wrong-pass", request));
+
+        assertEquals(ErrorCode.FORBIDDEN_ERROR.getCode(), locked.getCode());
+        // 第 6 次在查库前就被拦下，不再消耗一次账号查询
+        verify(userMapper, times(5)).selectOne(any());
     }
 }

@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.doctorreview;
 
+import com.csust.eyediagnosis.common.JsonTexts;
 import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.controlledreference.ControlledEvidenceRetriever;
 import com.csust.eyediagnosis.controlledreference.ControlledEvidenceRetriever.Citation;
@@ -9,6 +10,7 @@ import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.grpc.DiagnosisProto;
 import com.csust.eyediagnosis.model.entity.User;
+import com.csust.eyediagnosis.service.ClinicalReviewQualification;
 import com.csust.eyediagnosis.service.NotificationService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -31,18 +33,35 @@ public class DoctorReviewService {
     /** 通知是旁路：为 null 时（纯单元测试）不发送。 */
     private final NotificationService notifications;
     private final TransactionTemplate transactions;
+    /**
+     * 部署方证明「医生资质已在系统外核验」后才置真（CLINICAL_REVIEW_QUALIFICATION_ATTESTED）。
+     * 账号角色 doctor 本身不构成资质；未证明前批准 fail-closed，与正式临床复核 D-01b 同口径。
+     */
+    private final boolean qualificationAttested;
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     @org.springframework.beans.factory.annotation.Autowired
     public DoctorReviewService(JdbcTemplate jdbc, ControlledEvidenceRetriever evidence,
-                               NotificationService notifications) {
+                               NotificationService notifications,
+                               @org.springframework.beans.factory.annotation.Value("${eye-diagnosis.collaboration.qualification-attested:false}") boolean qualificationAttested) {
         this.jdbc = jdbc; this.evidence = evidence; this.notifications = notifications;
+        this.qualificationAttested = qualificationAttested;
         transactions = new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
     }
 
-    /** 测试用：不接通知服务。 */
+    public DoctorReviewService(JdbcTemplate jdbc, ControlledEvidenceRetriever evidence,
+                               NotificationService notifications) {
+        this(jdbc, evidence, notifications, false);
+    }
+
+    /** 测试用：不接通知服务，资质未证明（批准 fail-closed）。 */
     public DoctorReviewService(JdbcTemplate jdbc, ControlledEvidenceRetriever evidence) {
-        this(jdbc, evidence, null);
+        this(jdbc, evidence, null, false);
+    }
+
+    /** 测试用显式构造：合成资质名册场景。 */
+    public DoctorReviewService(JdbcTemplate jdbc, ControlledEvidenceRetriever evidence, boolean qualificationAttested) {
+        this(jdbc, evidence, null, qualificationAttested);
     }
 
     public record Summary(String reviewId, String taskId, String status, Instant assignedAt) {}
@@ -88,6 +107,12 @@ public class DoctorReviewService {
         requireRole(doctor, "doctor");
         Detail review = find(id);
         authorize(doctor, review);
+        // 已决复核只在决定后 7 天内保留材料/影像可读窗口，过期不可再读冻结材料
+        if (review.decidedAt() != null
+                && Set.of("APPROVED", "REJECTED", "INVALIDATED").contains(review.status())
+                && review.decidedAt().plusSeconds(7L * 24 * 3600).isBefore(Instant.now())) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "复核材料已过可读窗口");
+        }
         return review;
     }
 
@@ -96,6 +121,10 @@ public class DoctorReviewService {
         validate(decision);
         match(review, decision);
         if (!"PENDING".equals(review.status())) return replay(review, decision);
+        if ("APPROVED".equals(decision.decision()) && !qualificationAttested) {
+            // 与 D-01b 同口径：无资质核验数据源时，role=doctor 不能批准出正式患者结论
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, ClinicalReviewQualification.SAFE_OFF_REASON);
+        }
         Detail result;
         try {
             result = "REJECTED".equals(decision.decision())
@@ -237,7 +266,7 @@ public class DoctorReviewService {
         var runs = jdbc.queryForList("SELECT * FROM t_patient_draft_run WHERE taskId=? FOR UPDATE", id);
         if (!"WAITING_REVIEW".equals(task.get("status")) || runs.size() != 1 || !"REVIEW_READY".equals(runs.getFirst().get("status")))
             throw new ReviewConflict("草稿尚不可复核");
-        String snapshot = Objects.toString(task.get("inferenceSnapshot"), "");
+        String snapshot = JsonTexts.of(task.get("inferenceSnapshot"));
         String inferenceDigest = InferenceSnapshot.digest(snapshot);
         if (!inferenceDigest.equals(runs.getFirst().get("inferenceDigest"))) throw new ReviewConflict("推理快照已变化");
         var drafts = jdbc.queryForList("SELECT version,evidenceVersion,draft FROM t_patient_draft_version WHERE taskId=? ORDER BY version DESC LIMIT 1 FOR UPDATE", id);
@@ -257,7 +286,7 @@ public class DoctorReviewService {
         } catch (Exception e) { throw new ReviewConflict("推理快照无效"); }
         return new Frozen(id, ((Number) task.get("userId")).longValue(), ((Number) task.get("version")).longValue(),
                 ((Number) draft.get("version")).intValue(), evidenceVersion,
-                new Materials(inferenceDigest, Sha256.hexUtf8(encode(input)), disease, tree(Objects.toString(draft.get("draft"))), citations.getFirst(), messages));
+                new Materials(inferenceDigest, Sha256.hexUtf8(encode(input)), disease, tree(JsonTexts.of(draft.get("draft"))), citations.getFirst(), messages));
     }
 
     private void authorize(User doctor, Detail review) {
@@ -289,7 +318,7 @@ public class DoctorReviewService {
     /** 快照不可读是数据冲突，不是服务故障：复核动作返回 409 语义而不是 500。 */
     private static InferenceSnapshot parseSnapshot(Map<String, Object> task) {
         try {
-            return InferenceSnapshot.parse(Objects.toString(task.get("inferenceSnapshot"), ""));
+            return InferenceSnapshot.parse(JsonTexts.of(task.get("inferenceSnapshot")));
         } catch (InferenceSnapshot.InvalidSnapshotException e) {
             throw new ReviewConflict("推理快照无效");
         }

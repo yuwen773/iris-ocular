@@ -1,4 +1,5 @@
 """Read the sealed synthetic live experiment; never calls the provider."""
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -31,7 +32,7 @@ def main():
     mysql = 'D:/Work/Backend/MySQL-8.0.26/mysql-8.0.26-winx64/bin/mysql.exe'
     def query(sql):
         result = subprocess.check_output([mysql, '--no-defaults', '--protocol=TCP', '--host=127.0.0.1', '--port=3322',
-                                          '--user=product_provider', '--password=product_provider', '--batch', '--raw',
+                                          '--user=product_provider', '--password=' + os.environ['PRODUCT_PROVIDER_DB_PASSWORD'], '--batch', '--raw',
                                           'product_provider_test', '--execute=' + sql], stderr=subprocess.DEVNULL).decode().splitlines()
         return [dict(zip(result[0].split('\t'), row.split('\t'))) for row in result[1:]]
     audit = {

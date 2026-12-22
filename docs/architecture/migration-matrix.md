@@ -1,7 +1,7 @@
 # Flyway 迁移矩阵（Java 线 · 历史 MySQL 线）
 
 > **2026-11-28 起 Java 线已迁到 PostgreSQL 18 + pgvector**，独立迁移历史在
-> `src/main/resources/db/postgresql/V*.sql`（当前 V7），入口 `scripts/verify-pg.sh`。
+> `src/main/resources/db/postgresql/V*.sql`（当前 V11，下一个可用号 **V12**），入口 `scripts/verify-pg.sh`。
 > `db/migration/V*.sql` 只保留为历史记录，本文件描述的 MySQL 版本与升级路径**仅对迁移前的
 > 旧库有效**；新部署与升级不要按本文件操作，见
 > `docs/architecture/postgresql-pgvector-migration-report-2026-11-28.md`。
@@ -205,7 +205,23 @@ mvn -o -B -Dtest=FlywayMySqlIntegrationTest test
 ## 5. 约束
 
 - 已应用迁移的内容不得修改；只能追加更高版本。
-- 新迁移必须大于 V47。跨分支编号协调见 §1.1。
+- **MySQL 历史线（`db/migration`）**新迁移必须大于 V47，跨分支编号协调见 §1.1。
+- **PostgreSQL 线（`db/postgresql`）编号独立登记**（与上行无关，不要把 V48 之类放进 PG 目录）：
+
+  | 版本 | 内容 | 状态 |
+  | --- | --- | --- |
+  | V1–V7 | PG 基线与初始结构（2026-11-28 M0–M7） | 已合入 |
+  | V8 | 新闻精选日批 `V8__news_curation_daily_batch.sql`（#212） | 已合入 |
+  | V9 | 新闻确认撤稿 `V9__news_confirmed_retraction.sql` | 已合入 |
+  | V10 | 撤稿通知对象 `V10__news_retraction_notice_targets.sql` | 已合入 |
+  | V11 | 撤稿资料 `V11__news_retracted_material.sql`（资讯首发前置） | 已合入 |
+  | V12 | 判读原图哈希 `V12__diagnosis_image_hash.sql`（审查整改） | 本分支 |
+  | V13 | 判读逻辑删除时间 `V13__diagnosis_deleted_time.sql`（审查整改） | 本分支 |
+  | **V14+** | **下一个可用号从 V14 起**，新增迁移必须先在本表登记再取号 | 待分配 |
+
+- 增量索引规则：作用于已填充表的索引必须 `CREATE INDEX CONCURRENTLY` 并放在迁移事务之外
+  （或在迁移内用 `SET LOCAL lock_timeout/statement_timeout` 给出明确预算并记录）；已应用的
+  V8/V9 普通索引不得回改（checksum 会变），规则只约束 V12 起的新迁移。
 - 不得删除或手工编辑 `flyway_schema_history` 来绕过冲突。
 - **改过迁移文件名后必须 `mvn clean` 再跑门禁。** Maven 的 resources 插件只复制、不清除，
   `target/classes/db/migration/` 会留下改名前的旧脚本（例如改名前的

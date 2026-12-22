@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.controller;
 
+import com.csust.eyediagnosis.manager.FileManager;
 import com.csust.eyediagnosis.model.entity.Diagnosis;
 import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.model.vo.diagnosis.DiagnosisManageVO;
@@ -52,9 +53,12 @@ class DiagnosisSourceProjectionApiTest {
         projectionService = mock(DiagnosisSourceProjectionService.class);
 
         DiagnosisController controller = new DiagnosisController();
+        FileManager fileManager = mock(FileManager.class);
+        when(fileManager.presignedViewUrl(any(), any())).thenAnswer(inv -> inv.getArgument(0));
         ReflectionTestUtils.setField(controller, "diagnosisService", diagnosisService);
         ReflectionTestUtils.setField(controller, "userService", userService);
         ReflectionTestUtils.setField(controller, "sourceProjectionService", projectionService);
+        ReflectionTestUtils.setField(controller, "fileManager", fileManager);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 

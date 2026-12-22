@@ -125,7 +125,11 @@ public class AdminAnalyticsServiceImpl implements AdminAnalyticsService {
         vo.setP90Minutes(minutes(latency.getP90Minutes()));
         vo.setMaxMinutes(minutes(latency.getMaxMinutes()));
 
-        List<ReviewerStatVO> reviewers = adminAnalyticsMapper.reviewerStats(from, to);
+        // 小样本抑制：复核量不足 5 的复核人行不下发——单日单例即可反推出
+        // 「哪名复核人处理了哪天的哪种结论」。总量口径在上方各计数里，不受此过滤影响。
+        List<ReviewerStatVO> reviewers = adminAnalyticsMapper.reviewerStats(from, to).stream()
+                .filter(reviewer -> reviewer.getReviewed() >= 5)
+                .toList();
         for (ReviewerStatVO reviewer : reviewers) {
             // 名称为空时保持 null：前端显示「复核人 #id（未记录名称）」，
             // 不编一个名字，也不把 id 当姓名。

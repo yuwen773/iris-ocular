@@ -23,6 +23,7 @@ spring:
     user: ${IRIS_FLYWAY_USER:iris_migrator}
     password: ${IRIS_FLYWAY_PASSWORD:ci-migrator-password}
   ai:
+    # 下方全部 ci-* 字面口令/占位键仅供一次性 CI 容器，禁止复制到常驻环境（见审查 F-11）。
     openai:
       api-key: ci-placeholder-openai-api-key
     dashscope:
@@ -40,6 +41,9 @@ spring.autoconfigure.exclude: com.alibaba.cloud.ai.agent.studio.SaaStudioWebModu
 # 基础层 application.yml 的视觉模型密钥改为 ${DASHSCOPE_API_KEY}（无默认值）以强制
 # 启动期失败；CI 不需要真密钥，这里给占位符把它盖掉，避免 CI 依赖外部环境变量。
 eye-diagnosis:
+  collaboration:
+    # CI 合成名册：仅测试夹具里模拟「资质已在系统外核验」，生产默认 false
+    qualification-attested: true
   vision-recognition:
     api-key: ci-placeholder-dashscope-api-key
   database:

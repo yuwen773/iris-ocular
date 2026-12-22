@@ -9,7 +9,8 @@
  * （`components/PrivacyDialog`）讲清用途，用户点「同意并继续」后再调
  * {@link requirePrivacyAuthorize} 走平台确认。
  *
- * <p>基础库低于 2.32.3 没有这组接口——此时视为无需授权，不阻塞功能；
+ * <p>基础库低于 2.32.3 没有这组接口——此时仍先走自建弹层拿到同意再放行
+ * （fail-closed 到本地同意层，而不是直接视为已授权）。
  * 真机上是否合规以公众平台的《用户隐私保护指引》声明为准。
  */
 export interface PrivacyStatus {
@@ -36,7 +37,8 @@ export function getPrivacyStatus(): Promise<PrivacyStatus> {
   return new Promise((resolve) => {
     const api = privacyApi()
     if (!api.getPrivacySetting) {
-      resolve({ needAuthorization: false })
+      // 查不到平台授权状态按「需要授权」处理：先走自建弹层，不直接放行相机/相册。
+      resolve({ needAuthorization: true })
       return
     }
     api.getPrivacySetting({
@@ -45,8 +47,8 @@ export function getPrivacyStatus(): Promise<PrivacyStatus> {
           needAuthorization: Boolean(res.needAuthorization),
           contractName: res.privacyContractName,
         }),
-      // 查不到状态不挡功能：真机上平台仍会在调用相机时自行拦截。
-      fail: () => resolve({ needAuthorization: false }),
+      // 查询失败 fail-closed：要求先走授权弹层；真机平台拦截只是兜底，不是本地放行的理由。
+      fail: () => resolve({ needAuthorization: true }),
     })
   })
 }
@@ -56,6 +58,7 @@ export function requirePrivacyAuthorize(): Promise<boolean> {
   return new Promise((resolve) => {
     const api = privacyApi()
     if (!api.requirePrivacyAuthorize) {
+      // 旧基础库没有平台接口：自建弹层的同意即为本地授权门的结果。
       resolve(true)
       return
     }

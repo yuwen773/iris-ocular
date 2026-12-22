@@ -184,6 +184,11 @@ public final class DiagnosisEvidence {
         return StrUtil.isBlank(weightSha256) ? "" : weightSha256.trim().toLowerCase(Locale.ROOT);
     }
 
+    /** 算法明确不允许作为患者结论时（显式 false）拦截下发；字段缺失（null）不拦，避免误伤未带该字段的存量响应。 */
+    public boolean isPatientConclusionBlocked() {
+        return Boolean.FALSE.equals(patientConclusionAllowed);
+    }
+
     /** 写入诊断记录：历史证据自带，不引用共享缓存。 */
     public void applyTo(Diagnosis diagnosis) {
         // t_diagnosis.confidence 的口径是「模型自评概率百分数」（top1 × 100，
