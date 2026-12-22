@@ -81,23 +81,23 @@ V29 的 `indexVersion` 对旧文档为 NULL：旧向量不会自动获准作为�
 
 合并后冒烟仍按 §3.5–§3.6；失败时保留证据与源库，执行上述停写及前向修复/新库恢复流程。合并不授权部署。
 
-## 6. PostgreSQL 线回滚与恢复（2026-11-28 起，当前 V11）
+## 6. PostgreSQL 线回滚与恢复（2026-11-28 起，当前 V13）
 
-PG 线是独立迁移历史（`db/postgresql/V1–V11`，下一个可用号 V12，登记见 migration-matrix）。
+PG 线是独立迁移历史（`db/postgresql/V1–V13`，下一个可用号 V14，登记见 migration-matrix）。
 本节为准，上面 MySQL 口径的表格只对迁移前旧库有效。
 
 ### 6.1 旧 jar 连高版本库的行为（写死，不靠默认值猜）
 
 `application.yml` 未配置 `ignoreMigrationPatterns` 且 `validate-on-migrate=true`：
-高于本地迁移集合的历史行（例如 V7 时代的 jar 连上已迁到 V11 的库）会被 Flyway
+高于本地迁移集合的历史行（例如 V7 时代的 jar 连上已迁到 V13 的库）会被 Flyway
 **拒绝启动**（applied migration not resolved locally）。CI 的「未知版本被拒」用例
 （`verify.yml` postgres-integration）与漂移拒绝、幂等二次 migrate 一起钉住该行为。
-结论：**禁止旧 jar 直连新库降级**；V8–V11 虽是加表/加视图/加索引，旧代码「大概率能跑」
+结论：**禁止旧 jar 直连新库降级**；V8–V13 虽是加表/加视图/加索引/加列，旧代码「大概率能跑」
 不等于已认证兼容。
 
 ### 6.2 回退路径（按序）
 
-1. **前向修复优先**：出问题先停写、定位、发修补迁移（新版本号 ≥ V12，先在矩阵登记）。
+1. **前向修复优先**：出问题先停写、定位、发修补迁移（新版本号 ≥ V14，先在矩阵登记）。
 2. **备份恢复到新库**：用升级前 `pg_dump -Fc` 备份恢复到独立新库（见 6.3），在新库上
    用与该备份匹配的产物验收后切流；原库只读保留，不就地删表/删 history 行降级。
 3. 旧产物只有登记了完整 SHA、摘要、支持的 schema 版本、数据差异处置与验收记录，
@@ -124,5 +124,5 @@ psql -h "$PGHOST" -U postgres -d iris_restore -c "SELECT count(*) FROM diagnosis
 ### 6.4 升级前检查（标题级，置于任何演练/升级第一步）
 
 先查 `SELECT version, checksum, success FROM flyway_schema_history ORDER BY installed_rank;`
-确认版本集属于预期线（PG 线 V1–V11 或 MySQL 历史线），再谈升级/回退；
+确认版本集属于预期线（PG 线 V1–V13 或 MySQL 历史线），再谈升级/回退；
 含 V10–V14 MySQL 历史的旧库按 migration-matrix 第 2 节重建，不得 repair。
