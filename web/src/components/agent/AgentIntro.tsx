@@ -99,7 +99,7 @@ export function AgentIntro({
               </h2>
             </div>
 
-            <div className="agent-sample" aria-label="示意问答，非真实患者">
+            <div className="agent-sample" role="group" aria-label="示意问答，非真实患者">
               <span className="agent-sample__badge">示意 · 非真实患者</span>
               <div className="agent-sample__turn is-user">
                 <span className="agent-sample__who">你</span>

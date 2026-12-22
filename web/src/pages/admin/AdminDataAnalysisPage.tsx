@@ -274,7 +274,7 @@ export function AdminDataAnalysisPage(): ReactElement {
             </section>
           ) : null}
 
-          <p className="admin-analytics__scope num" aria-label="统计口径">
+          <p className="admin-analytics__scope num" role="group" aria-label="统计口径">
             <b>统计窗口</b> {data.rangeStart} ~ {data.rangeEnd}（{data.days} 天）· 判读 / 拒识 /
             模型 / 质量按判读创建时间 · 复核按复核完成时间 · 复核数据状态：
             {reviewStatus?.label ?? "无法确认"}

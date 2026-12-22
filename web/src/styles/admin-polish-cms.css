@@ -830,7 +830,13 @@
 
   .admin-news .admin-news__table thead,
   .admin-knowledge .admin-knowledge__table thead {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .admin-news .admin-news__table tbody,

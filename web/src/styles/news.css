@@ -547,7 +547,7 @@
 
 .journal-rail__count {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--brand-muted);
 }
@@ -580,7 +580,7 @@
 .journal-rail__latest-index {
   align-self: start;
   padding-top: 3px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--brand-muted);
 }
@@ -624,7 +624,7 @@
 }
 
 .journal-rail__latest-date {
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--brand-muted);
 }
@@ -713,7 +713,7 @@
 }
 
 .journal-rail__author-count {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--brand-primary);
 }
 
@@ -853,14 +853,14 @@
 
 .journal-card__date {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.05em;
   color: var(--brand-muted);
 }
 
 .journal-card__read {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--brand-muted);
 }

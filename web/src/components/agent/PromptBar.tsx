@@ -94,6 +94,7 @@ export function PromptBar({
         <textarea
           ref={textareaRef}
           className="prompt__input"
+          aria-label="向诊断 Agent 提问"
           placeholder={placeholder}
           rows={1}
           value={text}

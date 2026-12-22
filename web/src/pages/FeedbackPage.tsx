@@ -377,6 +377,8 @@ export function FeedbackPage() {
                 <input
                   ref={fileRef}
                   type="file"
+                  tabIndex={-1}
+                  aria-hidden="true"
                   accept="image/jpeg,image/png"
                   className="sr-only"
                   onChange={(event) => void onPickFile(event)}

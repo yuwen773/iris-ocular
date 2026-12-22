@@ -80,7 +80,7 @@ export function EvidenceInspector({
               <Icon size={15} aria-hidden="true" />
               {label}
               {id === "evidence" && unreadEvidence && (
-                <span className="roundtable-new-dot" aria-label="证据有更新" />
+                <span className="roundtable-new-dot" role="img" aria-label="证据有更新" />
               )}
             </Tabs.Tab>
           ))}

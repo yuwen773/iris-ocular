@@ -344,7 +344,7 @@ export function LandingPage() {
                 </span>
               </div>
 
-              <div className="home-triptych" aria-label="示意画面：影像、证据与协作">
+              <div className="home-triptych" role="group" aria-label="示意画面：影像、证据与协作">
                 <figure className="home-tri home-tri--image">
                   <div className="home-tri__stage">
                     <img

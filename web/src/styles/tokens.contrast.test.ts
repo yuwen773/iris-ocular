@@ -221,6 +221,15 @@ describe("Agent 状态药丸 · 抬升面上的文字", () => {
     ).toBeGreaterThanOrEqual(4.5)
   })
 
+  it("暗色：危急风险文字在品牌面与品牌 surface-2 上 ≥ 4.5", () => {
+    const ink = value("--risk-critical-lit") // html.dark 里 --risk-critical-ink 跟随 lit
+    expect(contrast(ink, darkValue("--brand-surface"))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(ink, darkValue("--brand-canvas"))).toBeGreaterThanOrEqual(4.5)
+    // .is-brand-page 的 --surface-2 = brand-surface 92% + brand-text 8%（color-mix）
+    const surface2 = mix(darkValue("--brand-text"), 0.08, darkValue("--brand-surface"))
+    expect(contrast(ink, surface2)).toBeGreaterThanOrEqual(4.5)
+  })
+
   it("超时圆点是图形元素：琥珀在画布上 ≥ 3:1（文字走中性）", () => {
     expect(contrast(value("--paper-risk-attention"), value("--brand-canvas"))).toBeGreaterThanOrEqual(3)
     expect(contrast(value("--risk-attention-lit"), darkValue("--brand-canvas"))).toBeGreaterThanOrEqual(3)

@@ -4005,3 +4005,9 @@ html.dark .feature-card__cta {
     transform: none;
   }
 }
+
+/* 侧栏菜单键盘焦点：admin-redesign.css 已冻结，新增焦点规则落在本文件。 */
+.admin-menu__item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}

@@ -23,6 +23,12 @@ export function ClassScale({
       role="table"
       aria-label="判读类别概率"
     >
+      <div className="sr-only" role="row">
+        <span role="columnheader">代码</span>
+        <span role="columnheader">类别名称</span>
+        <span role="columnheader">概率</span>
+        <span role="columnheader" aria-hidden="true" />
+      </div>
       {rows.map((row, index) => (
         <div
           key={`${row.code}-${row.name}`}

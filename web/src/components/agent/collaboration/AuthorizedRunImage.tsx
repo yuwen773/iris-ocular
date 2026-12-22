@@ -110,6 +110,7 @@ export function AuthorizedRunImage({ runId }: { runId: string }) {
             </button>
           </header>
           <div
+            role="region"
             className="roundtable-image-viewer__canvas"
             data-fit={scale === minimum}
             tabIndex={0}

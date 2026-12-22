@@ -423,7 +423,7 @@ export function RecordsPage() {
                 />
               </div>
               <p className="records-preview__note">
-                这里是判读当时的原始影像；诊断结论与读数以报告页为准。
+                这里是判读当时的原始影像；判读结论与读数以报告页为准。
               </p>
             </>
           ) : null}
@@ -556,8 +556,8 @@ function RecordsTools({
         <SearchField
           value={keyword}
           onValueChange={onKeywordChange}
-          placeholder="搜索诊断结果或记录"
-          aria-label="搜索诊断结果"
+          placeholder="搜索判读结果或记录"
+          aria-label="搜索判读结果"
           size="lg"
           clearable
         />
@@ -830,7 +830,7 @@ function RecordsLedger({
           <thead>
             <tr>
               <th scope="col">眼底影像</th>
-              <th scope="col">诊断结果</th>
+              <th scope="col">判读结果</th>
               <th scope="col">读数</th>
               <th scope="col">人工复核 · 复诊</th>
               <th scope="col">记录编号</th>

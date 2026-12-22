@@ -516,7 +516,14 @@
 
   .admin-diagnosis__table thead,
   .admin-users__table thead {
-    display: none;
+    /* 不 display:none：列头必须留在无障碍树里，否则读屏表格丢失列关联与 aria-sort */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .admin-diagnosis__table tbody,

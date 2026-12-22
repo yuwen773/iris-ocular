@@ -2170,7 +2170,7 @@ html.dark .is-brand-page .composer__send:not(:disabled):hover {
 
 .home-specimen__reading-code {
   color: var(--brand-scrim-fg-2);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
 }
 
@@ -2328,7 +2328,7 @@ html.dark .is-brand-page .composer__send:not(:disabled):hover {
 
 .home-steps__readout {
   color: var(--brand-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   white-space: nowrap;
 }
@@ -2475,7 +2475,7 @@ html.dark .is-brand-page .composer__send:not(:disabled):hover {
 
 .home-agent__mock-tag {
   color: var(--brand-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
 }
 
@@ -2528,7 +2528,7 @@ html.dark .is-brand-page .composer__send:not(:disabled):hover {
   border: 1px solid var(--brand-line);
   border-radius: var(--radius-pill);
   color: var(--brand-muted);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 /* ── 06 开始判读 ────────────────────────────────────────────── */

@@ -6,6 +6,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.card-swap:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 .card-swap-sizer {
   max-height: 100%;
   overflow: hidden;

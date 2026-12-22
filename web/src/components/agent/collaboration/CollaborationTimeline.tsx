@@ -179,7 +179,7 @@ export function CollaborationTimeline({
               }}
             >
               {lastId !== pausedAt && (
-                <span className="roundtable-new-dot" aria-label="有新进展" />
+                <span className="roundtable-new-dot" role="img" aria-label="有新进展" />
               )}
               回到最新进展
             </button>

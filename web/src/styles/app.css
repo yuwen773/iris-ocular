@@ -1547,7 +1547,7 @@ html:not(.dark) .pitch__glass.auth__glass::before {
 .empty-frame__label {
   font-size: 11px;
   letter-spacing: 0.04em;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 /* 故障面板：左一道故障色竖线，中间说清发生了什么，底下摆状态码与端点。 */

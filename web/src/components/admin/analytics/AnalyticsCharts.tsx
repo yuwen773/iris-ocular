@@ -159,7 +159,7 @@ export function ConfidenceHistogram(props: {
               <CartesianGrid vertical={false} stroke={VIZ.rule} />
               <XAxis
                 dataKey="bucket"
-                tick={{ ...VIZ_AXIS_TICK, fontSize: 10 }}
+                tick={{ ...VIZ_AXIS_TICK, fontSize: 11 }}
                 axisLine={{ stroke: VIZ.rule }}
                 tickLine={false}
                 interval={compact ? 1 : 0}
@@ -219,7 +219,7 @@ export function QualityBuckets(props: {
               <CartesianGrid vertical={false} stroke={VIZ.rule} />
               <XAxis
                 dataKey="label"
-                tick={{ ...VIZ_AXIS_TICK, fontSize: 10 }}
+                tick={{ ...VIZ_AXIS_TICK, fontSize: 11 }}
                 axisLine={{ stroke: VIZ.rule }}
                 tickLine={false}
                 interval={compact ? 1 : 0}

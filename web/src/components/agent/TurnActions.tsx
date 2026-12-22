@@ -40,7 +40,7 @@ export function TurnActions({
   if (!canRegenerate && total < 2) return null
 
   return (
-    <div className="agent-turnbar" aria-label="回答版本">
+    <div className="agent-turnbar" role="group" aria-label="回答版本">
       {canRegenerate ? (
         <button
           type="button"

@@ -177,7 +177,7 @@ describe("RecordsPage 统计与服务端筛选", () => {
     renderPage()
     await screen.findAllByText("青光眼")
 
-    fireEvent.change(screen.getByLabelText("搜索诊断结果"), {
+    fireEvent.change(screen.getByLabelText("搜索判读结果"), {
       target: { value: "青光眼" },
     })
     fireEvent.click(screen.getByRole("button", { name: "检索" }))

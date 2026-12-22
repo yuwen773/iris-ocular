@@ -747,7 +747,7 @@
 
 .auth-demo__rear-note {
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--aa-muted);
@@ -873,7 +873,7 @@
 .auth-demo__progress em {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--aa-muted);
   text-transform: uppercase;
@@ -882,7 +882,7 @@
 .auth-demo__caption {
   margin: 8px 0 0;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--aa-muted);
@@ -1315,7 +1315,7 @@
 
 .auth-method__note {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--aa-muted);
   opacity: 0.8;
@@ -1473,7 +1473,7 @@
 
   .auth-legal {
     margin-top: 14px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
 }
 

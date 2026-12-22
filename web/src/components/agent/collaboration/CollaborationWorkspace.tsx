@@ -165,6 +165,7 @@ export function CollaborationWorkspace({ onClose }: { onClose: () => void }) {
                 影像与证据
                 {unreadEvidence && (
                   <span
+                    role="img"
                     className="roundtable-new-dot"
                     aria-label="证据有更新"
                   />
