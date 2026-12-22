@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.service;
 
+import com.csust.eyediagnosis.manager.FileManager;
 import com.csust.eyediagnosis.mapper.UserMapper;
 import com.csust.eyediagnosis.model.entity.Diagnosis;
 import com.csust.eyediagnosis.model.vo.diagnosis.DiagnosisManageVO;
@@ -33,6 +34,9 @@ class DiagnosisAuthorFallbackTest {
 
         DiagnosisServiceImpl service = new DiagnosisServiceImpl();
         ReflectionTestUtils.setField(service, "userMapper", userMapper);
+        FileManager fileManager = mock(FileManager.class);
+        when(fileManager.presignedViewUrl(any(), any())).thenAnswer(inv -> inv.getArgument(0));
+        ReflectionTestUtils.setField(service, "fileManager", fileManager);
 
         Diagnosis diagnosis = new Diagnosis();
         diagnosis.setId(1L);

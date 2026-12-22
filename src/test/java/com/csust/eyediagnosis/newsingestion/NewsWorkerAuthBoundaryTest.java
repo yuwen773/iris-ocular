@@ -22,6 +22,7 @@ import java.util.Optional;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -147,13 +148,21 @@ class NewsWorkerAuthBoundaryTest {
                 .andExpect(status().isForbidden())
                 .andExpect(content().string(containsString("CROSS_ORIGIN_BLOCKED")));
 
+        verifyNoInteractions(ingestionService);
+    }
+
+    @Test
+    void workerPathWithMatrixParametersUsesMvcLookupPathAndStillRequiresWorkerKey() throws Exception {
+        // MVC 会剥掉矩阵参数并路由到内部 claim；过滤器必须按同一路径判定，
+        // 既不能跳过机器鉴权，也不能把它误放成公开写接口。
+        mockMvc.perform(post("/api/internal/news/v1/leases;bypass=1/claim").contextPath("/api"))
+                .andExpect(status().isUnauthorized());
+
         mockMvc.perform(post("/api/internal/news/v1/leases;bypass=1/claim")
                         .contextPath("/api")
                         .header(NewsWorkerAuthFilter.WORKER_KEY_HEADER, VALID_WORKER_KEY))
-                .andExpect(status().isForbidden())
-                .andExpect(content().string(containsString("CROSS_ORIGIN_BLOCKED")));
-
-        verifyNoInteractions(ingestionService);
+                .andExpect(status().isNoContent());
+        verify(ingestionService).claim(any());
     }
 
     @Test
