@@ -137,7 +137,7 @@ export function DocumentReader({ detail }: { detail: KnowledgeDetail }): ReactEl
             ) : (
               <>
                 <LoaderCircle size={12} strokeWidth={2} className="admin-doc__spin" aria-hidden="true" />
-                PDF 载入中…
+                PDF 加载中…
               </>
             )}
           </span>

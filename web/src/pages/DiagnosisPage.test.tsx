@@ -188,7 +188,9 @@ describe("DiagnosisPage 口径与结果语义", () => {
     })
 
     expect(await screen.findByText("模型未给出结论")).toBeTruthy()
-    expect(screen.getByText(/已转入人工复核队列/)).toBeTruthy()
+    expect(
+      screen.getByText("需要人工复核，复核结论出来前不构成诊断"),
+    ).toBeTruthy()
   })
 
   it("有记录但没有影像地址：明确说原图未保存，不把记录存在当成完整归档", async () => {

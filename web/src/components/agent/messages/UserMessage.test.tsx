@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 import { UserMessage } from "./UserMessage"
 import type { StreamMessage } from "@/lib/agentStream"
@@ -20,9 +20,32 @@ function user(over: Partial<StreamMessage> = {}): StreamMessage {
 }
 
 /**
- * P1-03 第二道闸：真相别处已经决定了（信封标记），这里保证即便消息体
- * 带着不该有的地址，也不会真的被渲染成图片去拉取。
+ * 送达状态只按真实观察说话：未确认不等于失败，也不诱导盲目重发。
  */
+describe("UserMessage 送达状态", () => {
+  it("未确认不说「失败」，只给「核对后重试」", () => {
+    const onRetry = vi.fn()
+    render(
+      <UserMessage
+        msg={user({ delivery: "unconfirmed" })}
+        canRetryDelivery
+        onRetry={onRetry}
+      />,
+    )
+    expect(screen.getByText("送达未确认 · 可能已经送达")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "核对后重试" }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  it("明确未送达时可以移除本地气泡", () => {
+    const onDismiss = vi.fn()
+    render(<UserMessage msg={user({ delivery: "failed" })} onDismiss={onDismiss} />)
+    expect(screen.getByText("未送达 · 内容已放回输入框")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "移除这条" }))
+    expect(onDismiss).toHaveBeenCalled()
+  })
+})
+
 describe("UserMessage 附件闸", () => {
   it("上传命名空间里的地址正常渲染", () => {
     const { container } = render(

@@ -15,13 +15,18 @@ import {
 } from "lucide-react"
 import { Link } from "react-router-dom"
 import { Button, Glass } from "glisse"
+import { useQuery } from "@tanstack/react-query"
 
 import { DoctorReviewImage } from "@/components/agent/collaboration/DoctorReviewImage"
 import {
   ClinicalClaims,
   ClinicalSource,
 } from "@/components/agent/collaboration/ClinicalContent"
+import { Dialog } from "@/components/ui/dialog"
 import { SegmentedKeyboard } from "@/components/ui/segmented"
+import { listUsers } from "@/lib/adminApi"
+import { diagnosisTaskApi } from "@/lib/diagnosisTaskApi"
+import { imageTaskStatusLabel } from "@/lib/userFeedbackDomain"
 import { useSession } from "@/lib/session"
 import {
   reviewApi,
@@ -30,6 +35,27 @@ import {
 } from "@/lib/reviewApi"
 
 type QueueFilter = "all" | "pending" | "decided"
+type Operation = "list" | "open" | "assign" | "APPROVED" | "REJECTED"
+type Decision = "APPROVED" | "REJECTED"
+
+/** 每一步失败都说清是哪一步、下一步做什么；不把「读取失败」和「提交没确认」混成一句。 */
+const FAILURE_MESSAGES: Record<Operation, string> = {
+  list: "复核队列没有加载出来。请确认网络与登录状态后重试；不要沿用旧队列继续决定。",
+  open: "这份材料没有打开。它可能已失效，或不再分配给你；请刷新队列后重新打开，不要沿用旧材料。",
+  assign: "分配没有获得确认。请核对任务和医生是否仍然有效后重试；不要重复提交。",
+  APPROVED:
+    "批准没有获得确认。材料可能已失效或被其他人处理；请刷新队列并重新打开，再决定是否重新批准。",
+  REJECTED:
+    "不通过没有获得确认。材料可能已失效或被其他人处理；请刷新队列并重新打开，再决定是否重新提交。",
+}
+
+const BUSY_LABEL: Record<Operation, string> = {
+  list: "正在加载复核队列…",
+  open: "正在打开冻结材料…",
+  assign: "正在提交分配…",
+  APPROVED: "正在提交批准决定…",
+  REJECTED: "正在提交不通过决定…",
+}
 
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {}
@@ -160,10 +186,25 @@ function ReviewWorkspace({ role }: { role: string }) {
   const [doctorId, setDoctorId] = useState("")
   const [note, setNote] = useState("")
   const [error, setError] = useState("")
+  const [failedKind, setFailedKind] = useState<Operation | null>(null)
   const [notice, setNotice] = useState("")
-  const [busy, setBusy] = useState(false)
+  const [busyKind, setBusyKind] = useState<Operation | null>(null)
+  const [confirmDecision, setConfirmDecision] = useState<Decision | null>(null)
   const request = useRef<AbortController | null>(null)
   const pending = useRef(false)
+  const busy = busyKind !== null
+
+  /** 分配工作台的两个下拉：选项全部来自接口，管理员不再手输 id。 */
+  const doctorsQuery = useQuery({
+    queryKey: ["doctor-review", "assignable-doctors"],
+    queryFn: () => listUsers({ current: 1, pageSize: 100, userRole: "doctor" }),
+    enabled: role === "admin",
+  })
+  const assignTasksQuery = useQuery({
+    queryKey: ["doctor-review", "assignable-tasks"],
+    queryFn: ({ signal }) => diagnosisTaskApi.list(signal),
+    enabled: role === "admin",
+  })
 
   useEffect(() => {
     return () => {
@@ -173,7 +214,7 @@ function ReviewWorkspace({ role }: { role: string }) {
   }, [])
 
   async function perform(
-    kind: "list" | "open" | "assign" | "APPROVED" | "REJECTED",
+    kind: Operation,
     id = selected
   ) {
     if (pending.current) return
@@ -182,8 +223,9 @@ function ReviewWorkspace({ role }: { role: string }) {
     const controller = new AbortController()
     request.current = controller
     const frozen = detail
-    setBusy(true)
+    setBusyKind(kind)
     setError("")
+    setFailedKind(null)
     setNotice("")
     if (kind === "open" || kind === "list") setDetail(null)
     if (kind === "open") setNote("")
@@ -202,6 +244,8 @@ function ReviewWorkspace({ role }: { role: string }) {
           setNotice(
             `任务已明确分配，复核标识 ${next.reviewId}。请由该医生登录处理。`
           )
+          setTaskId("")
+          setDoctorId("")
         }
       } else {
         const next =
@@ -225,9 +269,8 @@ function ReviewWorkspace({ role }: { role: string }) {
       }
     } catch {
       if (!controller.signal.aborted) {
-        setError(
-          "本次操作未获确认。请刷新队列并重新打开材料；不要沿用先前的冻结表单。"
-        )
+        setError(FAILURE_MESSAGES[kind])
+        setFailedKind(kind)
         if (kind === "list") setList([])
         // 决定失败可能意味着后端已把任务置为失效（INVALIDATED）后返回冲突。
         // 继续保留旧 PENDING 详情会让按钮看起来还能提交，必须清掉重新打开。
@@ -240,7 +283,7 @@ function ReviewWorkspace({ role }: { role: string }) {
     } finally {
       if (request.current === controller) {
         pending.current = false
-        if (!controller.signal.aborted) setBusy(false)
+        if (!controller.signal.aborted) setBusyKind(null)
       }
     }
   }
@@ -269,6 +312,8 @@ function ReviewWorkspace({ role }: { role: string }) {
     if (filter === "decided") return item.status !== "PENDING"
     return true
   })
+  const doctors = doctorsQuery.data?.records ?? []
+  const assignTasks = assignTasksQuery.data ?? []
 
   return (
     <section className="doctor-review" aria-label="医疗复核工作台">
@@ -339,39 +384,101 @@ function ReviewWorkspace({ role }: { role: string }) {
             className="doctor-review__assign"
             onSubmit={(event) => {
               event.preventDefault()
+              if (!taskId || !doctorId) {
+                setError("先选择要分配的任务和医生，再提交。")
+                setFailedKind("assign")
+                return
+              }
               void perform("assign")
             }}
           >
             <label>
-              待复核任务标识
-              <input
+              待复核任务
+              <select
                 required
-                maxLength={36}
                 value={taskId}
+                disabled={busy || assignTasksQuery.isPending}
                 onChange={(event) => setTaskId(event.target.value)}
-              />
+              >
+                <option value="">
+                  {assignTasksQuery.isPending
+                    ? "加载中…"
+                    : assignTasksQuery.isError
+                      ? "判读任务没有加载出来"
+                      : assignTasks.length === 0
+                        ? "没有可分配的任务"
+                        : "选择一条待复核任务"}
+                </option>
+                {assignTasks.map((task) => (
+                  <option key={task.taskId} value={task.taskId}>
+                    {`任务 ${shortId(task.taskId)} · ${imageTaskStatusLabel(task.status)}`}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
-              医生账号标识
-              <input
+              医生账号
+              <select
                 required
-                inputMode="numeric"
-                pattern="[0-9]+"
                 value={doctorId}
+                disabled={busy || doctorsQuery.isPending}
                 onChange={(event) => setDoctorId(event.target.value)}
-              />
+              >
+                <option value="">
+                  {doctorsQuery.isPending
+                    ? "加载中…"
+                    : doctorsQuery.isError
+                      ? "医生列表没有加载出来"
+                      : doctors.length === 0
+                        ? "没有可分配的医生账号"
+                        : "选择一位医生"}
+                </option>
+                {doctors.map((doctor) => {
+                  const name = doctor.userName || doctor.userAccount || "未命名账号"
+                  const account = doctor.userAccount
+                    ? `账号 ${doctor.userAccount}`
+                    : `编号 ${shortId(doctor.id)}`
+                  return (
+                    <option key={doctor.id} value={doctor.id}>
+                      {`${name} · ${account}`}
+                    </option>
+                  )
+                })}
+              </select>
             </label>
             <Button
               type="submit"
               variant="filled"
               size="lg"
-              loading={busy}
+              loading={busyKind === "assign"}
+              disabled={busy && busyKind !== "assign"}
             >
               明确分配复核
             </Button>
           </form>
+          {failedKind === "assign" ? (
+            <p className="doctor-review__error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {assignTasksQuery.isError || doctorsQuery.isError ? (
+            <p className="dr-note">
+              任务或医生列表没有加载出来，下拉里不会列出对应选项。
+              <button
+                type="button"
+                className="doctor-review__text-button"
+                onClick={() => {
+                  void assignTasksQuery.refetch()
+                  void doctorsQuery.refetch()
+                }}
+              >
+                重试
+              </button>
+            </p>
+          ) : null}
           <p className="dr-note">
-            管理员不能读取完整材料或代替医生批准。医生不能是患者本人，已有分配不能覆盖。
+            选项来自当前接口返回的任务与医生账号；管理员不能读取完整材料或代替医生批准。
+            医生不能是患者本人，已有分配不能覆盖。
           </p>
         </section>
       ) : (
@@ -406,7 +513,8 @@ function ReviewWorkspace({ role }: { role: string }) {
                 variant="glass"
                 size="md"
                 icon={<RefreshCw size={15} strokeWidth={1.8} aria-hidden="true" />}
-                loading={busy}
+                loading={busyKind === "list"}
+                disabled={busy && busyKind !== "list"}
                 onClick={() => void perform("list")}
               >
                 刷新我的复核任务
@@ -417,17 +525,27 @@ function ReviewWorkspace({ role }: { role: string }) {
               <div className="doctor-review__queue-empty">
                 <FileLock2 size={24} strokeWidth={1.4} aria-hidden="true" />
                 <p>
-                  {list.length === 0
-                    ? "还没有读到分配给你的冻结任务。"
-                    : "当前筛选没有任务。"}
+                  {list.length > 0
+                    ? "没有符合筛选条件的复核任务。"
+                    : failedKind === "list"
+                      ? "复核队列没有加载出来。"
+                      : "还没有分配给你的冻结任务。"}
                 </p>
-                {error ? (
+                {list.length > 0 ? (
+                  <button
+                    type="button"
+                    className="doctor-review__text-button"
+                    onClick={() => setFilter("all")}
+                  >
+                    清空筛选
+                  </button>
+                ) : failedKind === "list" ? (
                   <button
                     type="button"
                     className="doctor-review__text-button"
                     onClick={() => void perform("list")}
                   >
-                    重新读取
+                    重试
                   </button>
                 ) : null}
               </div>
@@ -549,42 +667,13 @@ function ReviewWorkspace({ role }: { role: string }) {
 
                 <ReviewMessages messages={detail.materials.agentMessages} />
 
-                <section className="doctor-review__closed">
-                  <div className="doctor-review__closed-head">
-                    <ShieldAlert size={17} strokeWidth={1.8} aria-hidden="true" />
-                    <div>
-                      <strong>正式复核提交区</strong>
-                      <span>安全关闭 · 不写入临床记录</span>
-                    </div>
-                  </div>
-                  <textarea
-                    disabled
-                    rows={3}
-                    placeholder="正式复核写入已安全关闭：系统没有可核验的执业资质数据源。"
-                    aria-label="正式复核意见（已关闭）"
-                  />
-                  <div className="doctor-review__closed-actions">
-                    <Button type="button" variant="glass" size="md" disabled>
-                      通过
-                    </Button>
-                    <Button type="button" variant="glass" size="md" disabled>
-                      修改结论
-                    </Button>
-                    <Button type="button" variant="filled" size="md" disabled>
-                      提交复核
-                    </Button>
-                  </div>
-                  <p>
-                    这是产品能力的安全边界，不是网络错误，也不是权限临时抖动。
-                  </p>
-                </section>
-
                 {detail.status === "PENDING" ? (
                   <details className="dr-details doctor-review__separate-path">
                     <summary>冻结材料审核 · 独立路径</summary>
                     <div className="dr-details__body">
                       <p className="dr-note">
                         这条路径只决定当前冻结材料版本是否通过，不生成正式临床复核结论。
+                        决定不可覆盖、不可撤回，提交前会再确认一次。
                       </p>
                       <label className="doctor-review__note-field">
                         <span>复核意见</span>
@@ -602,7 +691,7 @@ function ReviewWorkspace({ role }: { role: string }) {
                           variant="filled"
                           size="md"
                           disabled={busy || !note.trim()}
-                          onClick={() => void perform("APPROVED")}
+                          onClick={() => setConfirmDecision("APPROVED")}
                         >
                           批准当前冻结版本
                         </Button>
@@ -611,7 +700,7 @@ function ReviewWorkspace({ role }: { role: string }) {
                           variant="glass"
                           size="md"
                           disabled={busy || !note.trim()}
-                          onClick={() => void perform("REJECTED")}
+                          onClick={() => setConfirmDecision("REJECTED")}
                         >
                           不通过当前冻结版本
                         </Button>
@@ -639,9 +728,9 @@ function ReviewWorkspace({ role }: { role: string }) {
         </div>
       )}
 
-      {busy ? (
+      {busyKind ? (
         <p className="doctor-review__live" role="status">
-          正在核对授权与冻结版本…
+          {BUSY_LABEL[busyKind]}
         </p>
       ) : null}
       {notice ? (
@@ -649,11 +738,69 @@ function ReviewWorkspace({ role }: { role: string }) {
           {notice}
         </p>
       ) : null}
-      {error ? (
+      {error && failedKind !== "assign" ? (
         <p className="doctor-review__error" role="alert">
           {error}
         </p>
       ) : null}
+
+      <Dialog
+        open={confirmDecision !== null}
+        title="确认复核决定"
+        onClose={() => setConfirmDecision(null)}
+        className="doctor-review__confirm is-field"
+      >
+        <header className="doctor-review__confirm-head">
+          <span className="doctor-review__confirm-icon" aria-hidden="true">
+            <ShieldAlert size={18} strokeWidth={1.8} />
+          </span>
+          <div>
+            <p className="doctor-review__confirm-eyebrow">DECISION IS FINAL</p>
+            <h2>
+              {confirmDecision === "APPROVED"
+                ? "确认批准这份冻结版本？"
+                : "确认不通过这份冻结版本？"}
+            </h2>
+          </div>
+        </header>
+        <div className="doctor-review__confirm-body">
+          <p>
+            决定只作用于当前冻结材料版本，提交后
+            <strong>不可覆盖、不可撤回</strong>。
+          </p>
+          <ul>
+            <li>
+              这份版本会被记为「
+              {confirmDecision === "APPROVED" ? "已批准" : "未通过"}」。
+            </li>
+            <li>不会生成正式临床复核结论。</li>
+            <li>若材料已失效或被他人处理，提交会失败，并明确提示。</li>
+          </ul>
+          <p className="dr-note">复核意见：{note.trim()}</p>
+        </div>
+        <div className="doctor-review__confirm-actions">
+          <Button
+            type="button"
+            variant="glass"
+            size="md"
+            onClick={() => setConfirmDecision(null)}
+          >
+            返回核对
+          </Button>
+          <Button
+            type="button"
+            variant="filled"
+            size="md"
+            onClick={() => {
+              const decision = confirmDecision
+              setConfirmDecision(null)
+              if (decision) void perform(decision)
+            }}
+          >
+            {confirmDecision === "APPROVED" ? "确认批准" : "确认不通过"}
+          </Button>
+        </div>
+      </Dialog>
     </section>
   )
 }

@@ -66,10 +66,33 @@ describe("ThoughtLine", () => {
     expect(screen.getByText("完成")).toBeTruthy()
   })
 
-  it("工具给中文说法，同时留出原始函数名", () => {
+  it("工具给中文说法，原始函数名不进入正文", () => {
     render(<ThoughtLine steps={[runningToolStep]} />)
     expect(screen.getByText("检索知识库文档")).toBeTruthy()
-    expect(screen.getByText("searchDocuments")).toBeTruthy()
+    expect(screen.queryByText("searchDocuments")).toBeNull()
+
+    // 已知工具的调用参数仍可展开，但不再把函数名摆出来。
+    fireEvent.click(screen.getByRole("button", { expanded: false }))
+    fireEvent.click(screen.getByText("查看调用参数与技术细节"))
+    expect(screen.getByText("白内障")).toBeTruthy()
+    expect(screen.queryByText("searchDocuments")).toBeNull()
+  })
+
+  it("未知工具的技术标识只收在展开的详情里", () => {
+    const external: AgentStep = {
+      id: "t3",
+      kind: "tool",
+      label: "正在执行工具…",
+      toolName: "mcp__weather__forecast",
+      state: "pending",
+    }
+    render(<ThoughtLine steps={[external]} />)
+    expect(screen.queryByText("mcp__weather__forecast")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { expanded: false }))
+    fireEvent.click(screen.getByText("查看调用参数与技术细节"))
+    expect(screen.getByText("工具标识")).toBeTruthy()
+    expect(screen.getByText("mcp__weather__forecast")).toBeTruthy()
   })
 
   it("默认折叠：原始参数与返回不抢正文位置，展开才出现", () => {

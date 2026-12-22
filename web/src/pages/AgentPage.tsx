@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom"
 import {
   batchDeleteSessions,
   deleteSession,
+  describeError,
   exportSession,
   generateTitle,
   getChatHistory,
@@ -29,7 +30,7 @@ import {
   reconcileAcceptedUser,
 } from "@/lib/conversationHistory"
 import { createAgentUploader } from "@/lib/agentUpload"
-import { saveDraft } from "@/lib/agentDraft"
+import { setPendingAgentSend, takePendingAgentSend } from "@/lib/agentPendingSend"
 import { countResources, type AgentResource } from "@/lib/agentResources"
 import { useSession } from "@/lib/session"
 import { downloadText, exportDescriptor } from "@/lib/sessionExport"
@@ -37,7 +38,7 @@ import { loadThreadId, saveThreadId } from "@/lib/threadStorage"
 import { newId } from "@/lib/id"
 import { formatClock } from "@/lib/time"
 import { useMediaQuery } from "@/lib/useMediaQuery"
-import { faultFromError, fault } from "@/lib/faults"
+import { faultFromError, fault, infoFault } from "@/lib/faults"
 import { useFault } from "@/components/fault"
 import { Dialog } from "@/components/ui/dialog"
 import { MessageList } from "@/components/agent/MessageList"
@@ -62,6 +63,9 @@ import { prefersReducedMotion, scrollBehavior, useLastNonNull } from "@/lib/moti
  * 侧栏。
  */
 const COMPACT_QUERY = "(max-width: 1279px)"
+
+/** 会话列表每页条数：接口按 `beforeId` 向前翻页，加载更早的会话靠它。 */
+const SESSIONS_PAGE_SIZE = 20
 
 export function AgentPage() {
   const { status, user } = useSession()
@@ -117,6 +121,11 @@ export function AgentPage() {
   const lastUserKeyRef = useRef<string | null | undefined>(undefined)
   const [currentThreadId, setCurrentThreadId] = useState("")
   const [sessions, setSessions] = useState<AgentSessionVO[]>([])
+  // 会话列表的三态：读取中 / 读取失败 / 真的没有。失败不能装成「还没有对话」。
+  const [sessionsLoading, setSessionsLoading] = useState(false)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
+  const [sessionsHasMore, setSessionsHasMore] = useState(false)
+  const [sessionsLoadingMore, setSessionsLoadingMore] = useState(false)
   // 紧凑档（平板与手机）：会话导航与资源面板都是抽屉，不占正文宽度。
   const compact = useMediaQuery(COMPACT_QUERY)
   // 桌面档：导航栏可以自己收起（正文更宽）；紧凑档不再有这个状态。
@@ -141,6 +150,8 @@ export function AgentPage() {
     else setPanelOpen(false)
   }, [compact])
   const [historyLoading, setHistoryLoading] = useState<"latest" | "older" | null>(null)
+  // 首屏历史读取失败：必须显示错误态与重试，不能把空消息表渲染成欢迎页。
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [olderHistory, setOlderHistory] = useState<{ threadId: string; cursor: string } | null>(null)
   const [previewUrl, setPreviewUrl] = useState("")
   const [busy, setBusy] = useState(false)
@@ -159,6 +170,9 @@ export function AgentPage() {
     workspaceInputRef.current = input
     chatInputRef.current = input
     if (!input) return
+    // 未登录时发第一条：登录回来后把正文与原始图片一起还给输入框。
+    const pendingLogin = takePendingAgentSend()
+    if (pendingLogin) input.restore(pendingLogin.text, pendingLogin.files)
     const retry = pendingIntroRetry.current
     pendingIntroRetry.current = null
     if (retry?.belongsToCurrentSession()) input.restore(retry.text, retry.files)
@@ -222,14 +236,47 @@ export function AgentPage() {
   const refreshSessions = useCallback(async () => {
     const seq = ++sessionsSeq.current
     const expectedUser = userKeyRef.current
+    setSessionsLoading(true)
     try {
-      const list = await getSessions()
+      const list = await getSessions(undefined, SESSIONS_PAGE_SIZE)
       if (seq !== sessionsSeq.current || userKeyRef.current !== expectedUser) return
       setSessions(list)
+      setSessionsError(null)
+      // 接口不返回总页数：满一页就说明可能还有更早的会话，给一个「加载更早」。
+      setSessionsHasMore(list.length >= SESSIONS_PAGE_SIZE)
     } catch (e) {
+      if (seq !== sessionsSeq.current || userKeyRef.current !== expectedUser) return
+      // 失败不能装成空列表：保留已有会话，没有会话时交给侧栏显示错误态。
       console.warn("加载会话列表失败", e)
+      setSessionsError(describeError(e).text)
+    } finally {
+      if (seq === sessionsSeq.current) setSessionsLoading(false)
     }
   }, [])
+
+  /** 向前翻一页会话：接口按最后一条的 id 取更早的记录。 */
+  const loadMoreSessions = useCallback(async () => {
+    const last = sessions[sessions.length - 1]
+    if (!last || sessionsLoadingMore) return
+    const seq = sessionsSeq.current
+    const expectedUser = userKeyRef.current
+    setSessionsLoadingMore(true)
+    try {
+      const next = await getSessions(last.sessionId, SESSIONS_PAGE_SIZE)
+      if (seq !== sessionsSeq.current || userKeyRef.current !== expectedUser) return
+      setSessions((prev) => {
+        const loaded = new Set(prev.map((session) => session.sessionId))
+        return [...prev, ...next.filter((session) => !loaded.has(session.sessionId))]
+      })
+      setSessionsError(null)
+      setSessionsHasMore(next.length >= SESSIONS_PAGE_SIZE)
+    } catch (e) {
+      if (seq !== sessionsSeq.current || userKeyRef.current !== expectedUser) return
+      pushFault(faultFromError(e, { intent: "load" }))
+    } finally {
+      if (seq === sessionsSeq.current) setSessionsLoadingMore(false)
+    }
+  }, [sessions, sessionsLoadingMore, pushFault])
 
   const loadHistoryMessages = useCallback(
     async (id: string, beforeId?: string, throughUserId?: string) => {
@@ -240,6 +287,7 @@ export function AgentPage() {
       const requestedAt = Date.now()
       // 加载态在发起请求的那一刻置位；调用方是事件处理器或初始化 effect。
       setHistoryLoading(beforeId ? "older" : "latest")
+      if (!beforeId) setHistoryError(null)
       const isCurrent = () =>
         seq === historySeq.current && threadIdRef.current === id && userKeyRef.current === expectedUser
       try {
@@ -286,8 +334,13 @@ export function AgentPage() {
           return
         }
         setMessages(history)
+        setHistoryError(null)
       } catch (e) {
-        if (isCurrent()) pushFault(faultFromError(e, { intent: "load" }))
+        if (isCurrent()) {
+          // 首屏历史失败要让用户看到错误与重试，不能停在欢迎页装成新会话。
+          if (!beforeId) setHistoryError(describeError(e).text)
+          pushFault(faultFromError(e, { intent: "load" }))
+        }
       } finally {
         if (seq === historySeq.current) setHistoryLoading(null)
       }
@@ -297,20 +350,31 @@ export function AgentPage() {
 
   useEffect(() => {
     if (status !== "authed") return
-    // 登录身份变了（首次登录 / 换账号）：先清掉上一个身份的会话态，
+    // 登录身份变了（首次登录 / 换账号）：换账号要先清掉上一个身份的会话态，
     // 再按新身份的 key 恢复；否则会拿别人的会话 id 去拉历史。
-    if (lastUserKeyRef.current !== userKey) {
+    //
+    // 首次确定身份（未登录 → 登录）不重造 threadId：登录前写的那句话正停在
+    // 输入框里，换一个 draftKey 会被按会话加载的空草稿覆盖掉。初始 threadId
+    // 本来就是本次页面新生成的，不存在「别人的会话」。
+    const previousUserKey = lastUserKeyRef.current
+    if (previousUserKey !== userKey) {
       lastUserKeyRef.current = userKey
-      historySeq.current++
-      setHistoryLoading(null)
-      setOlderHistory(null)
-      setThreadId(newId())
-      setCurrentThreadId("")
-      // 会话列表也要清：reset() 只清消息与资源。refreshSessions() 是异步的，
-      // 且失败时只 console.warn——不清就会让上一个身份的会话标题留在左栏，
-      // 甚至一直留到刷新失败之后。标题本身是敏感信息。
-      setSessions([])
-      reset()
+      if (previousUserKey !== undefined) {
+        historySeq.current++
+        setHistoryLoading(null)
+        setHistoryError(null)
+        setOlderHistory(null)
+        setThreadId(newId())
+        setCurrentThreadId("")
+        // 会话列表也要清：reset() 只清消息与资源。refreshSessions() 是异步的，
+        // 且失败时只显示错误态——不清就会让上一个身份的会话标题留在左栏，
+        // 甚至一直留到刷新失败之后。标题本身是敏感信息。
+        setSessions([])
+        setSessionsError(null)
+        setSessionsHasMore(false)
+        localSends.current.clear()
+        reset()
+      }
     }
     const savedThreadId = loadThreadId(userKey)
     // refreshSessions 的首个操作是 await getSessions()，状态更新不在 effect 同步阶段。
@@ -347,6 +411,15 @@ export function AgentPage() {
   // 再触发一次发送会并发上传并推入第二条用户消息。ref 同步置位，跨上传与
   // 流式两段生命周期；被拦下的调用直接返回 false，输入区据此把原文留住。
   const sendingRef = useRef(false)
+  /** 上传可取消：用户按「停止上传」时中止等待，不让这一回合带着图继续发出去。 */
+  const uploadAbortRef = useRef<AbortController | null>(null)
+  /**
+   * 本地用户气泡的发送信息：未确认/失败后要按原会话、原文与原图对账或重发。
+   * 只存在内存里——历史消息不需要它，刷新后也不该留下「可以重发」的假动作。
+   */
+  const localSends = useRef(
+    new Map<string, { text: string; images: string[]; sentAt: number; threadId: string }>(),
+  )
 
   /** 只改这一条气泡的送达状态，不动其它消息。 */
   const markDelivery = useCallback(
@@ -367,18 +440,25 @@ export function AgentPage() {
    * 问题），不作为精确判据。
    */
   const reconcileDelivery = useCallback(
-    async (localId: string, threadId: string, text: string, sentAt: number) => {
+    async (
+      localId: string,
+      threadId: string,
+      text: string,
+      sentAt: number,
+    ): Promise<"accepted" | "absent" | "unknown"> => {
       const expectedUser = userKeyRef.current
       try {
         const data = await getChatHistory(threadId, undefined, HISTORY_PAGE_SIZE)
         // 核对期间换了账号：这条结果属于上一个身份的会话，一律不许写回。
-        if (userKeyRef.current !== expectedUser) return
+        if (userKeyRef.current !== expectedUser) return "unknown"
         // 只认「最新一页 + 最后一条 USER 内容一致 + 时间不早于发起时刻减时钟偏差」；
         // 只能升级成 accepted，绝不证伪（规则见 lib/conversationHistory）。
-        if (!reconcileAcceptedUser(data, { text, sentAt })) return
+        if (!reconcileAcceptedUser(data, { text, sentAt })) return "absent"
         markDelivery(localId, "accepted")
+        return "accepted"
       } catch {
-        // 核对不了就保持「未确认」：不猜服务端有没有收到。
+        // 核对不了就保持「未确认」：不猜服务端有没有收到，也不拿它当重发许可。
+        return "unknown"
       }
     },
     [markDelivery],
@@ -403,16 +483,21 @@ export function AgentPage() {
 
         let imageUrls: string[] = []
         if (files.length > 0) {
+          const uploadController = new AbortController()
+          uploadAbortRef.current = uploadController
           setUploading(true)
           try {
-            const result = await uploader.uploadFiles(files)
+            const result = await uploader.uploadFiles(files, uploadController.signal)
             imageUrls = result.urls
           } catch (e) {
+            // 用户按了「停止上传」：内容还给他，不算一次失败的上传。
+            if (uploadController.signal.aborted) return !isCurrentConversation()
             if (!isCurrentConversation()) return true
             pushFault(faultFromError(e, { intent: "upload" }))
             return false
           } finally {
             setUploading(false)
+            if (uploadAbortRef.current === uploadController) uploadAbortRef.current = null
           }
           if (!isCurrentConversation()) {
             uploader.commitFailure(imageUrls)
@@ -424,6 +509,8 @@ export function AgentPage() {
         turnCounter.current += 1
         // 发起时间：历史核对用它排除「以前问过一模一样的话」
         const sentAt = Date.now()
+        // 未确认/失败后要按原会话、原文与原图对账或重发——先留一份，刷新后失效。
+        localSends.current.set(localId, { text, images: imageUrls, sentAt, threadId: usedThreadId })
         // 发送期间换了账号：收尾一律不许把旧身份的结果写进新身份
         pushUser({
           id: localId,
@@ -455,6 +542,7 @@ export function AgentPage() {
           }
           uploader.commitSuccess(imageUrls)
           markDelivery(localId, "accepted")
+          localSends.current.delete(localId)
           // 只在仍停留在这个会话、且还是同一个身份时才写回
           if (isCurrentConversation()) {
             saveThreadId(userKey, usedThreadId)
@@ -486,6 +574,7 @@ export function AgentPage() {
           if (accepted) {
             markDelivery(localId, "accepted")
             uploader.commitSuccess(imageUrls)
+            localSends.current.delete(localId)
           } else if (rejected) {
             markDelivery(localId, "failed")
             uploader.commitFailure(imageUrls)
@@ -496,7 +585,10 @@ export function AgentPage() {
           }
           if (!isCurrentConversation()) return true
           pushFault(faultFromError(inner, { intent: "send" }))
-          return false
+          // 已受理：消息已经在服务端，输入框不能再回填原文（会诱导重复发送）；
+          // 未确认：气泡就是这条消息的落点，用气泡上的「核对后重试」，不盲目重发。
+          // 只有明确被拒（服务端没有这条）才把原文放回输入框，安全地再发一次。
+          return !rejected
         }
       } finally {
         sendingRef.current = false
@@ -504,6 +596,93 @@ export function AgentPage() {
     },
     [isStreaming, messages.length, threadId, userKey, uploader, pushUser, send, refreshSessions, pushFault, markDelivery, reconcileDelivery],
   )
+
+  /**
+   * 未确认消息的「核对后重试」：先问服务端有没有这条，确认没有才重发。
+   *
+   * <p>不能直接重发：请求可能已经到达并落库，只是响应没回来；盲目重发会写出
+   * 第二条一模一样的提问。核对本身失败时保持「送达未确认」，不拿失败当许可。
+   */
+  const handleRetryDelivery = useCallback(
+    async (messageId: string) => {
+      if (isStreaming || sendingRef.current) return
+      const info = localSends.current.get(messageId)
+      if (!info || info.threadId !== threadIdRef.current) return
+      sendingRef.current = true
+      try {
+        const state = await reconcileDelivery(messageId, info.threadId, info.text, info.sentAt)
+        if (state === "accepted") {
+          localSends.current.delete(messageId)
+          pushFault(infoFault("服务端已经收到这条消息，不用重发。"))
+          return
+        }
+        if (state === "unknown") {
+          markDelivery(messageId, "unconfirmed")
+          pushFault(
+            fault({
+              severity: "attention",
+              kind: "network",
+              title: "暂时无法核对这条消息",
+              detail: "网络或服务没有响应；它仍标记为「送达未确认」，稍后再试。",
+            }),
+          )
+          return
+        }
+
+        // 核对确认服务端没有这条，重发才是安全的；仍复用同一颗气泡，不新增一条。
+        markDelivery(messageId, "sending")
+        try {
+          const outcome = await send(info.text, info.threadId, info.images, () =>
+            markDelivery(messageId, "accepted"),
+          )
+          if (!outcome.accepted) {
+            markDelivery(messageId, "unconfirmed")
+            pushFault(
+              fault({
+                severity: "attention",
+                kind: "network",
+                title: "重发没有拿到回执",
+                detail: "消息可能仍未送达；它留在对话里，稍后可以再核对一次。",
+              }),
+            )
+            return
+          }
+          markDelivery(messageId, "accepted")
+          localSends.current.delete(messageId)
+        } catch (e) {
+          const accepted = e instanceof AgentSendError ? e.accepted : false
+          const rejected = e instanceof AgentSendError ? e.rejected : false
+          if (accepted) {
+            markDelivery(messageId, "accepted")
+            localSends.current.delete(messageId)
+          } else if (rejected) {
+            markDelivery(messageId, "failed")
+          } else {
+            markDelivery(messageId, "unconfirmed")
+          }
+          pushFault(faultFromError(e instanceof AgentSendError ? e.cause : e, { intent: "send" }))
+        }
+      } finally {
+        sendingRef.current = false
+      }
+    },
+    [isStreaming, reconcileDelivery, markDelivery, send, pushFault],
+  )
+
+  /** 明确被拒的消息：服务端没有这条，移除本地气泡不是掩盖。原文已在输入框里。 */
+  const handleDismissDelivery = useCallback(
+    (messageId: string) => {
+      setMessages((prev) => prev.filter((message) => message.id !== messageId))
+      localSends.current.delete(messageId)
+    },
+    [setMessages],
+  )
+
+  /** 「停止」：上传中就取消上传，生成中就中断流。两者都按用户主动停止处理。 */
+  const handleStop = useCallback(() => {
+    uploadAbortRef.current?.abort()
+    abort()
+  }, [abort])
 
   const handleGoHome = useCallback(() => navigate("/"), [navigate])
 
@@ -515,8 +694,9 @@ export function AgentPage() {
     async (text: string, files: File[]): Promise<boolean> => {
       markAgentIntroSeen()
       if (status === "anon") {
-        // 登录会卸载本页，先保存文本草稿，回跳后由输入区读回。
-        saveDraft(text)
+        // 登录会卸载本页：正文与原始图片先放进交接单，回跳后由输入框恢复。
+        // 只存文本会丢掉用户已经附上的眼底照片，登录回来等于白传一次。
+        setPendingAgentSend({ text, files })
         navigate("/login?redirect=" + encodeURIComponent(location.pathname + location.search), { replace: true })
         return true
       }
@@ -608,7 +788,9 @@ export function AgentPage() {
     setIntroDismissed(true)
     historySeq.current++
     setHistoryLoading(null)
+    setHistoryError(null)
     setOlderHistory(null)
+    localSends.current.clear()
     saveThreadId(userKey, "")
     setCurrentThreadId("")
     setThreadId(newId())
@@ -625,6 +807,9 @@ export function AgentPage() {
       setCurrentThreadId(id)
       setThreadId(id)
       saveThreadId(userKey, id)
+      // 本地未发送气泡只属于上一个会话：切走即清，避免把它的重试动作带过来。
+      localSends.current.clear()
+      setHistoryError(null)
       reset()
       setPanelOpen(false)
       setCompactPanelOpen(false)
@@ -743,6 +928,12 @@ export function AgentPage() {
       sessions={sessions}
       activeId={currentThreadId}
       busy={busy}
+      loading={sessionsLoading && sessions.length === 0}
+      error={sessionsError}
+      hasMore={sessionsHasMore}
+      loadingMore={sessionsLoadingMore}
+      onLoadMore={() => void loadMoreSessions()}
+      onRetry={() => void refreshSessions()}
       onNewChat={handleNewChat}
       onSelect={handleSelectSession}
       onRename={handleRenameSession}
@@ -831,8 +1022,10 @@ export function AgentPage() {
               ref={chatInputRef}
               disabled={false}
               streaming={isStreaming}
+              uploading={uploading}
+              draftKey={threadId}
               onSend={handleIntroSend}
-              onStop={abort}
+              onStop={handleStop}
             />
           }
           onBack={handleGoHome}
@@ -877,6 +1070,10 @@ export function AgentPage() {
                   onSelectVariant={(userMessageId, variantId) =>
                     void handleSelectVariant(userMessageId, variantId)
                   }
+                  onRetryDelivery={(messageId) => void handleRetryDelivery(messageId)}
+                  onDismissDelivery={handleDismissDelivery}
+                  loadError={historyError}
+                  onRetryLoad={() => void loadHistoryMessages(threadId)}
                   headLeft={
                     <>
                       {compact ? (
@@ -929,8 +1126,10 @@ export function AgentPage() {
                     ref={attachWorkspaceInput}
                     disabled={false}
                     streaming={isStreaming}
+                    uploading={uploading}
+                    draftKey={threadId}
                     onSend={handleSend}
-                    onStop={abort}
+                    onStop={handleStop}
                   />
                 </div>
               </div>

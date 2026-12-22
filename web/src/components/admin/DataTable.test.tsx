@@ -109,6 +109,91 @@ describe("DataTable 三态优先级", () => {
       />,
     )
 
-    expect(screen.getByText("读取中…")).toBeTruthy()
+    expect(screen.getByText("加载中…")).toBeTruthy()
+  })
+
+  it("error 优先于 loading：重试在途时先摆错误，不让骨架盖回去", () => {
+    const onRetry = vi.fn()
+    render(
+      <DataTable<Row>
+        columns={columns}
+        rows={undefined}
+        rowKey={(row) => row.id}
+        loading
+        error="接口挂了"
+        onRetry={onRetry}
+        page={{ current: 1, pageSize: 10, total: 0 }}
+        onPageChange={() => {}}
+      />,
+    )
+
+    expect(screen.getByText("接口挂了")).toBeTruthy()
+    expect(screen.queryByText("加载中…")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it("重试在途时按钮禁用并明说「正在重试…」", () => {
+    render(
+      <DataTable<Row>
+        columns={columns}
+        rows={undefined}
+        rowKey={(row) => row.id}
+        error="接口挂了"
+        onRetry={() => {}}
+        retryPending
+        page={{ current: 1, pageSize: 10, total: 0 }}
+        onPageChange={() => {}}
+      />,
+    )
+
+    const button = screen.getByRole("button", { name: "正在重试…" }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+  })
+
+  it("只有一页时整条分页隐藏，多页时照常出现", () => {
+    const { rerender } = render(
+      <DataTable<Row>
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        page={{ current: 1, pageSize: 10, total: 2 }}
+        onPageChange={() => {}}
+      />,
+    )
+    expect(screen.queryByRole("button", { name: "上一页" })).toBeNull()
+
+    rerender(
+      <DataTable<Row>
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        page={{ current: 1, pageSize: 10, total: 25 }}
+        onPageChange={() => {}}
+      />,
+    )
+    expect(screen.getByRole("button", { name: "上一页" })).toBeTruthy()
+  })
+
+  it("选中行有可见底色，复选框可访问名用行内容而非内部 id", () => {
+    render(
+      <DataTable<Row>
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        page={{ current: 1, pageSize: 10, total: 30 }}
+        onPageChange={() => {}}
+        selectable
+        selectedKeys={["1"]}
+        onSelectionChange={() => {}}
+        rowLabel={(row) => `选择用户 ${row.name}`}
+      />,
+    )
+
+    const checkbox = screen.getByRole("checkbox", { name: "选择用户 甲" })
+    expect(checkbox).toBeTruthy()
+    const row = checkbox.closest("tr")
+    expect(row?.className).toContain("admin-dt__row--selected")
   })
 })

@@ -21,6 +21,10 @@ const nativeTextareaSizing = globalThis.CSS?.supports?.("field-sizing", "content
 type ChatInputProps = {
   disabled: boolean
   streaming: boolean
+  /** 图片正在上传：此时「停止」按钮要先能取消上传，而不是等流开始。 */
+  uploading?: boolean
+  /** 草稿作用域（当前会话 id）：草稿与未发送附件都按会话隔离。 */
+  draftKey: string
   onSend: (text: string, files: File[]) => Promise<boolean>
   onStop: () => void
 }
@@ -46,11 +50,11 @@ export type ChatInputHandle = {
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput(
-  { disabled, streaming, onSend, onStop },
+  { disabled, streaming, uploading = false, draftKey, onSend, onStop },
   ref,
 ) {
   // 草稿：跳登录页来回一趟不丢字。惰性初始化即可，不必用 effect 回填。
-  const [text, setText] = useState(() => loadDraft())
+  const [text, setText] = useState(() => loadDraft(draftKey))
   // 文本的同步副本：发送失败要把原文放回输入框，那时不能只信闭包里的旧值。
   const textRef = useRef(text)
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -66,6 +70,8 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
   // 输入），prefill / 清空仍立刻写（跳登录回来不丢字、发送后草稿必须当场消失）。
   const draftTimer = useRef<number | null>(null)
   const pendingDraft = useRef("")
+  // 草稿作用域的同步副本：节流落盘与卸载清理都要写回「发起时那个会话」。
+  const draftKeyRef = useRef(draftKey)
 
   // 稳定引用：prefill 通过 useImperativeHandle 暴露出去，不能每次渲染换新函数。
   const updateText = useCallback((next: string) => {
@@ -76,7 +82,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     }
     textRef.current = next
     setText(next)
-    saveDraft(next)
+    saveDraft(draftKeyRef.current, next)
   }, [])
 
   const typeText = useCallback((next: string) => {
@@ -86,7 +92,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     if (draftTimer.current !== null) return
     draftTimer.current = window.setTimeout(() => {
       draftTimer.current = null
-      saveDraft(pendingDraft.current)
+      saveDraft(draftKeyRef.current, pendingDraft.current)
     }, 300)
   }, [])
 
@@ -99,7 +105,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       if (draftTimer.current === null) return
       window.clearTimeout(draftTimer.current)
       draftTimer.current = null
-      saveDraft(pendingDraft.current)
+      saveDraft(draftKeyRef.current, pendingDraft.current)
     }
     window.addEventListener("pagehide", flush)
     return () => {
@@ -148,10 +154,38 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     attachmentsRef.current = attachments
   }, [attachments])
 
-  // 组件卸载时回收仍未发送的预览 URL
+  // 未发送附件也按会话隔离：切回原会话时，之前挑好的图还在；切到别的会话
+  // 不会把这一张悄悄带过去（下一次回车就发错对话）。只存在内存里——File
+  // 不能序列化，刷新后图片本来就没了，这里不伪造「已恢复」。
+  const attachmentsByScope = useRef<Map<string, Attachment[]>>(new Map())
   useEffect(() => {
+    if (draftKeyRef.current === draftKey) return
+    const previousKey = draftKeyRef.current
+    attachmentsByScope.current.set(previousKey, attachmentsRef.current)
+    // 挂起的文本按旧会话落盘，再把新会话的草稿换进来。
+    if (draftTimer.current !== null) {
+      window.clearTimeout(draftTimer.current)
+      draftTimer.current = null
+      saveDraft(previousKey, pendingDraft.current)
+    }
+    draftKeyRef.current = draftKey
+    const nextText = loadDraft(draftKey)
+    pendingDraft.current = nextText
+    textRef.current = nextText
+    setText(nextText)
+    setAttachments(attachmentsByScope.current.get(draftKey) ?? [])
+    setHint("")
+  }, [draftKey])
+
+  // 组件卸载时回收仍未发送的预览 URL（含放在其它会话里的附件）
+  useEffect(() => {
+    const scopes = attachmentsByScope.current
     return () => {
       attachmentsRef.current.forEach((a) => URL.revokeObjectURL(a.url))
+      for (const list of scopes.values()) {
+        list.forEach((a) => URL.revokeObjectURL(a.url))
+      }
+      scopes.clear()
     }
   }, [])
 
@@ -179,13 +213,16 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
     }
     submittingRef.current = true
     const sentAttachments = attachments
+    // 发送可能跨过一次会话切换（上传慢、用户等不及）。失败回填必须回到
+    // **发起时那个会话**，否则 A 会话的原文会落进 B 会话的输入框。
+    const sendScope = draftKeyRef.current
 
     // 消息一旦发出，输入框就不再留着同一句话：它已经作为气泡出现在对话里，
     // 留在框里等于同一句话说两遍。发送失败时下面会把它放回去，内容不丢。
     updateText("")
     setAttachments([])
     setHint("")
-    clearDraft()
+    clearDraft(draftKeyRef.current)
 
     try {
       const ok = await onSend(trimmed, sentAttachments.map((a) => a.file))
@@ -196,6 +233,14 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
 
       // 失败：把原文放回输入框。万一这期间用户已经打了新字，新字留在后面，
       // 原文补在前面——两边都不丢。
+      if (draftKeyRef.current !== sendScope) {
+        // 已经切到别的会话：原文与附件留在原会话，切回去时还在。
+        const saved = loadDraft(sendScope)
+        saveDraft(sendScope, saved ? `${trimmed}\n${saved}` : trimmed)
+        const stored = attachmentsByScope.current.get(sendScope) ?? []
+        attachmentsByScope.current.set(sendScope, [...sentAttachments, ...stored])
+        return
+      }
       const current = textRef.current
       updateText(current.length === 0 ? trimmed : `${trimmed}\n${current}`)
       setAttachments((prev) =>
@@ -269,6 +314,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function Ch
       onSubmit={() => void submit()}
       onStop={onStop}
       streaming={streaming}
+      uploading={uploading}
       disabled={disabled}
       canSend={canSend}
       hint={hint}

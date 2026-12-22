@@ -1,15 +1,16 @@
-import { useMemo, useState, type FormEvent, type ReactElement } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react"
 
 import { useMediaQuery } from "@/lib/useMediaQuery"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Pencil, Trash2, UserPlus, Users as UsersIcon } from "lucide-react"
+import { Ban, Check, Pencil, Trash2, UserPlus, Users as UsersIcon } from "lucide-react"
 
 import { AdminEmpty } from "@/components/admin/AdminEmpty"
 import { AdminPageHead } from "@/components/admin/AdminPageHead"
 import { FilterActions } from "@/components/admin/FilterActions"
 import { RowMenu } from "@/components/admin/RowMenu"
 import { DataTable, type Column } from "@/components/admin/DataTable"
-import { useListWorkspace } from "@/hooks/useListWorkspace"
+import { DateRangeFilter, dateRangeError } from "@/components/admin/DateRangeFilter"
+import { pageAfterRemoval, selectionAfterBatch, useAdminListState } from "./useAdminListState"
 import { Modal } from "@/components/admin/Modal"
 import { BatchBar } from "@/components/admin/BatchBar"
 import { FaultNote } from "@/components/fault"
@@ -39,7 +40,7 @@ import { fault } from "@/lib/faults"
 import "@/styles/admin-polish-ledger.css"
 
 
-/** 已应用的筛选条件；空串表示不限。 */
+/** 已应用的筛选条件（住在 URL search params 里）；空串表示不限。 */
 type Query = {
   userAccount: string
   userName: string
@@ -48,6 +49,10 @@ type Query = {
   endDate: string
 }
 type Params = UserQuery
+
+const USER_FILTER_KEYS = ["userAccount", "userName", "userRole", "startDate", "endDate"] as const
+/** 服务端排序白名单（与 adminApi 的 UserQuery 注释一致）。 */
+const USER_SORTABLE_FIELDS = ["id", "userAccount", "userName", "userRole", "createTime"] as const
 
 /** 新建 / 编辑表单的字段（角色是下拉，不给自由输入）。 */
 type UserForm = {
@@ -102,30 +107,38 @@ function RoleChip({ role }: { role?: string | null }) {
  * <p>动作面：单条的新建 / 编辑 / 删除，多条的批量删除 / 批量改角色（封禁·解封）。
  */
 export function AdminUsersPage(): ReactElement {
-  // 输入草稿与「已应用的查询」分开：打字不触发请求，回车 / 查询按钮才提交。
-  const [accountDraft, setAccountDraft] = useState("")
-  const [nameDraft, setNameDraft] = useState("")
-  const [startDraft, setStartDraft] = useState("")
-  const [endDraft, setEndDraft] = useState("")
-  const [query, setQuery] = useState<Query>({
-    userAccount: "",
-    userName: "",
-    userRole: "",
-    startDate: "",
-    endDate: "",
-  })
-  // 分页 / 排序 / 勾选连同「回第一页、清勾选」的不变式都在 hook 里。
-  // 服务端排序：字段必须落在后端白名单里。
+  // 筛选 / 排序 / 分页住在 URL 里（刷新、返回不丢）；正在打字的草稿归本地，
+  // 初始值取 URL，URL 被返回 / 前进改掉时再同步回来（见下方 draftKey effect）。
   const {
+    filters: query,
     page,
     sort,
     selectedIds,
     setSelectedIds,
-    applyFilter,
-    resetFilters,
+    applyFilters,
+    patchFilters,
+    clearFilters,
     changePage,
     changeSort,
-  } = useListWorkspace()
+  } = useAdminListState<Query>({
+    filterKeys: USER_FILTER_KEYS,
+    sortableFields: USER_SORTABLE_FIELDS,
+  })
+  const [accountDraft, setAccountDraft] = useState(() => query.userAccount)
+  const [nameDraft, setNameDraft] = useState(() => query.userName)
+  const [startDraft, setStartDraft] = useState(() => query.startDate)
+  const [endDraft, setEndDraft] = useState(() => query.endDate)
+  const draftKey = [query.userAccount, query.userName, query.startDate, query.endDate].join("|")
+  const syncedDraftKey = useRef(draftKey)
+  useEffect(() => {
+    if (syncedDraftKey.current === draftKey) return
+    syncedDraftKey.current = draftKey
+    setAccountDraft(query.userAccount)
+    setNameDraft(query.userName)
+    setStartDraft(query.startDate)
+    setEndDraft(query.endDate)
+  }, [draftKey, query.userAccount, query.userName, query.startDate, query.endDate])
+  // 输入草稿与「已应用的查询」分开：打字不触发请求，回车 / 查询按钮才提交。
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
   const [deleting, setDeleting] = useState(false)
   /** 批量删除的待确认目标：选中账号的 id 快照。批量删除不可撤销，
@@ -182,17 +195,20 @@ export function AdminUsersPage(): ReactElement {
       queryClient.invalidateQueries({ queryKey: queryKeys.admin.statsAll }),
     ])
 
+  /** 时间范围草稿的校验：起 > 止时就地提示，「查询」不把这种条件发出去。 */
+  const rangeError = dateRangeError({ start: startDraft, end: endDraft })
+
   function onSearch(event: FormEvent) {
     event.preventDefault()
+    if (rangeError) return
     setActionError(null)
-    setQuery({
+    applyFilters({
       userAccount: accountDraft.trim(),
       userName: nameDraft.trim(),
       userRole: query.userRole,
       startDate: startDraft,
       endDate: endDraft,
     })
-    applyFilter()
   }
 
   function onReset() {
@@ -201,8 +217,7 @@ export function AdminUsersPage(): ReactElement {
     setStartDraft("")
     setEndDraft("")
     setActionError(null)
-    setQuery({ userAccount: "", userName: "", userRole: "", startDate: "", endDate: "" })
-    resetFilters()
+    clearFilters()
   }
 
   /**
@@ -211,8 +226,15 @@ export function AdminUsersPage(): ReactElement {
    */
   function applyRoleFilter(value: string) {
     setActionError(null)
-    setQuery((prev) => ({ ...prev, userRole: value }))
-    applyFilter()
+    patchFilters({ userRole: value })
+  }
+
+  /** 时间预设：写入草稿并立即应用（与枚举 chip 同口径），一次点到位。 */
+  function applyDatePreset(range: { start: string; end: string }) {
+    setStartDraft(range.start)
+    setEndDraft(range.end)
+    setActionError(null)
+    applyFilters({ ...query, startDate: range.start, endDate: range.end })
   }
 
   /* ── 单条：新建 / 编辑 / 删除 ─────────────────────────── */
@@ -321,6 +343,13 @@ export function AdminUsersPage(): ReactElement {
       await deleteUser(target.id) // 雪花 id 全程保持 string，绝不转成数字
       setDeleteTarget(null)
       setSelectedIds((prev) => prev.filter((id) => id !== target.id))
+      setActionNote(
+        `已删除账号 ${target.userName || target.userAccount || "该用户"}，列表已刷新。`,
+      )
+      // 删掉这一页最后一行时退回上一个有数据的页，不停在假空页上。
+      const totalNow = listQuery.data?.total ?? 0
+      const nextPage = pageAfterRemoval(page.current, page.pageSize, totalNow, 1)
+      if (nextPage !== page.current) changePage({ current: nextPage, pageSize: page.pageSize })
       await refreshUsers()
     } catch (cause) {
       const detail = describeError(cause)
@@ -331,9 +360,80 @@ export function AdminUsersPage(): ReactElement {
     }
   }
 
-  /* ── 批量：删除 / 改角色 ─────────────────────────────── */
+  /* ── 批量：删除 / 封禁解封 ─────────────────────────────── */
 
   const [batchBusy, setBatchBusy] = useState(false)
+  /**
+   * 封禁 / 解封的待确认目标（单行与批量同走这一条路）。
+   * 写明影响几条、是谁再执行——挨着「批量删除」的按钮不确认就生效太危险；
+   * 单行入口同样先过确认，行内菜单里看得到「封禁」这个动作。
+   */
+  const [roleChangeTarget, setRoleChangeTarget] = useState<{
+    mode: "ban" | "unban"
+    ids: string[]
+  } | null>(null)
+  const [roleChangeBusy, setRoleChangeBusy] = useState(false)
+  const [roleChangeError, setRoleChangeError] = useState<ErrorDetail | null>(null)
+
+  /** 确认弹层里给对象命名：优先当前页记录里的姓名 / 账号，找不到只报条数。 */
+  function roleTargetNames(ids: string[]): string[] {
+    const records = listQuery.data?.records ?? []
+    const byId = new Map(records.map((row) => [row.id, row]))
+    return ids
+      .map((id) => {
+        const row = byId.get(id)
+        if (!row) return null
+        return row.userName || row.userAccount || null
+      })
+      .filter((name): name is string => name !== null)
+  }
+
+  function requestRoleChange(mode: "ban" | "unban", ids: string[]) {
+    if (ids.length === 0 || batchBusy) return
+    setActionError(null)
+    setRoleChangeError(null)
+    setRoleChangeTarget({ mode, ids: [...ids] })
+  }
+
+  function closeRoleChange() {
+    if (roleChangeBusy) return
+    setRoleChangeTarget(null)
+    setRoleChangeError(null)
+  }
+
+  async function confirmRoleChange() {
+    if (!roleChangeTarget || roleChangeBusy) return
+    const { mode, ids } = roleChangeTarget
+    const verb = mode === "ban" ? "封禁" : "解除封禁"
+    setRoleChangeBusy(true)
+    setRoleChangeError(null)
+    setActionError(null)
+    setActionNote(null)
+    try {
+      const result = await updateUserRole(ids, mode === "ban" ? "ban" : "user")
+      const succeeded = result.succeeded ?? 0
+      const failed = result.failed ?? 0
+      setRoleChangeTarget(null)
+      // 部分失败：成功的取消选中，失败的留着（后端给了明细才知道留谁）。
+      setSelectedIds((prev) => selectionAfterBatch(prev, result))
+      setActionNote(
+        failed > 0
+          ? `${verb}：成功 ${succeeded} 个，失败 ${failed} 个。${result.message ?? "失败的账号仍保持选中，可再次操作或取消选择。"}` +
+              (result.failedIds && result.failedIds.length > 0
+                ? "已成功的账号已取消选中，失败的仍选在列表里。"
+                : "")
+          : ids.length === 1
+            ? `已${verb}账号 ${roleTargetNames(ids)[0] ?? "该用户"}。`
+            : `已${verb} ${succeeded} 个账号。`,
+      )
+      await refreshUsers()
+    } catch (cause) {
+      // 整批失败：弹层不关，错误写在弹层里面（页面提示会被遮罩挡住）。
+      setRoleChangeError(describeError(cause))
+    } finally {
+      setRoleChangeBusy(false)
+    }
+  }
 
   /** 批量删除：先弹确认，不直接执行。 */
   function requestBatchDelete() {
@@ -351,28 +451,30 @@ export function AdminUsersPage(): ReactElement {
     if (!batchDeleteTarget || batchBusy) return
     const ids = batchDeleteTarget
     setBatchDeleteTarget(null)
-    await runBatch("批量删除", () => deleteUsers(ids), true)
+    await runBatchDelete(ids)
   }
 
-  async function runBatch(
-    label: string,
-    action: () => Promise<BatchResult>,
-    clearOnSuccess: boolean,
-  ) {
-    if (batchBusy || selectedIds.length === 0) return
+  async function runBatchDelete(ids: string[]) {
     setBatchBusy(true)
     setActionError(null)
     setActionNote(null)
     try {
-      const result = await action()
+      const result: BatchResult = await deleteUsers(ids)
       const succeeded = result.succeeded ?? 0
       const failed = result.failed ?? 0
+      setSelectedIds((prev) => selectionAfterBatch(prev, result))
       setActionNote(
         failed > 0
-          ? `${label}：成功 ${succeeded} 条，失败 ${failed} 条。${result.message ?? ""}`
-          : `${label}：成功 ${succeeded} 条。`,
+          ? `批量删除：成功 ${succeeded} 个，失败 ${failed} 个。${result.message ?? "失败的账号仍保持选中，可再次操作或取消选择。"}` +
+              (result.failedIds && result.failedIds.length > 0
+                ? "已成功的账号已取消选中，失败的仍选在列表里。"
+                : "")
+          : `批量删除：成功 ${succeeded} 个。`,
       )
-      if (clearOnSuccess && failed === 0) setSelectedIds([])
+      // 整页删空时退回上一个有数据的页。
+      const totalNow = listQuery.data?.total ?? 0
+      const nextPage = pageAfterRemoval(page.current, page.pageSize, totalNow, succeeded)
+      if (nextPage !== page.current) changePage({ current: nextPage, pageSize: page.pageSize })
       await refreshUsers()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -450,15 +552,30 @@ export function AdminUsersPage(): ReactElement {
             <button
               type="button"
               className="admin-btn admin-btn--primary admin-btn--icon-sm"
-              title={`编辑用户：${row.userAccount || row.id}`}
-              aria-label={`编辑用户：${row.userAccount || row.id}`}
+              title={`编辑用户：${row.userAccount || row.userName || "该用户"}`}
+              aria-label={`编辑用户：${row.userAccount || row.userName || "该用户"}`}
               onClick={() => openEdit(row)}
             >
               <Pencil size={14} strokeWidth={2} aria-hidden="true" />
             </button>
             <RowMenu
-              label={`更多用户操作：${row.userAccount || row.id}`}
+              label={`更多用户操作：${row.userAccount || row.userName || "该用户"}`}
               items={[
+                row.userRole === "ban"
+                  ? {
+                      label: "解除封禁",
+                      icon: <Check size={14} strokeWidth={2} aria-hidden="true" />,
+                      disabled: !allowed,
+                      hint: allowed ? undefined : "管理员账号不可操作",
+                      onSelect: () => requestRoleChange("unban", [row.id]),
+                    }
+                  : {
+                      label: "封禁账号",
+                      icon: <Ban size={14} strokeWidth={2} aria-hidden="true" />,
+                      disabled: !allowed,
+                      hint: allowed ? undefined : "管理员账号不可封禁",
+                      onSelect: () => requestRoleChange("ban", [row.id]),
+                    },
                 {
                   label: "删除用户",
                   icon: <Trash2 size={14} strokeWidth={2} aria-hidden="true" />,
@@ -495,7 +612,7 @@ export function AdminUsersPage(): ReactElement {
         description="维护账号、角色与访问状态。管理员账号不可删除，也不会进入批量降级。"
         meta={
           <span className="admin-filter__note num">
-            {listQuery.data ? `共 ${formatStatNumber(total)} 个账号` : "账号数读取中"}
+            {listQuery.data ? `共 ${formatStatNumber(total)} 个账号` : "账号数加载中"}
           </span>
         }
         actions={
@@ -572,29 +689,20 @@ export function AdminUsersPage(): ReactElement {
               aria-label="用户名"
             />
           </label>
-          {/* 起止日期成对换行：拆到两行会让「自」和「至」分家。 */}
-          <div className="admin-ledger__daterange">
-          <label className="admin-users__field admin-users__field--narrow">
-            <span className="admin-users__label">注册自 · FROM</span>
-            <input
-              className="admin-users__input"
-              type="date"
-              value={startDraft}
-              onChange={(event) => setStartDraft(event.target.value)}
-              aria-label="注册时间起"
-            />
-          </label>
-          <label className="admin-users__field admin-users__field--narrow">
-            <span className="admin-users__label">注册至 · TO</span>
-            <input
-              className="admin-users__input"
-              type="date"
-              value={endDraft}
-              onChange={(event) => setEndDraft(event.target.value)}
-              aria-label="注册时间止"
-            />
-          </label>
-          </div>
+          {/* 时间范围：组名统一「时间范围」，这里筛的是注册时间
+              （口径写在组标签下，控件本身三页同款）。预设点下即生效，
+              手动改日期落「自定义」，起 > 止就地拦下不发请求。 */}
+          <DateRangeFilter
+            idPrefix="admin-users-range"
+            start={startDraft}
+            end={endDraft}
+            onDraftChange={(range) => {
+              setStartDraft(range.start)
+              setEndDraft(range.end)
+            }}
+            onPresetApply={applyDatePreset}
+            error={rangeError}
+          />
             </div>
           </>
           ) : null}
@@ -620,6 +728,25 @@ export function AdminUsersPage(): ReactElement {
       ) : null}
 
       <BatchBar count={selectedIds.length} onClear={() => setSelectedIds([])} label="用户批量操作">
+        {/* 可逆动作（封禁 / 解封）在前、不可逆的删除在后并以分隔线隔开：
+            挨着删除的按钮最容易误点，封禁先过确认弹层（写明影响谁）。 */}
+        <button
+          type="button"
+          className="admin-btn admin-btn--ghost"
+          disabled={batchBusy || roleChangeBusy}
+          onClick={() => requestRoleChange("ban", selectedIds)}
+        >
+          批量封禁
+        </button>
+        <button
+          type="button"
+          className="admin-btn admin-btn--ghost"
+          disabled={batchBusy || roleChangeBusy}
+          onClick={() => requestRoleChange("unban", selectedIds)}
+        >
+          批量解封
+        </button>
+        <span className="admin-batch__sep" aria-hidden="true" />
         <button
           type="button"
           className="admin-btn admin-btn--danger"
@@ -627,22 +754,6 @@ export function AdminUsersPage(): ReactElement {
           onClick={requestBatchDelete}
         >
           批量删除
-        </button>
-        <button
-          type="button"
-          className="admin-btn admin-btn--ghost"
-          disabled={batchBusy}
-          onClick={() => runBatch("批量封禁", () => updateUserRole(selectedIds, "ban"), true)}
-        >
-          批量封禁
-        </button>
-        <button
-          type="button"
-          className="admin-btn admin-btn--ghost"
-          disabled={batchBusy}
-          onClick={() => runBatch("批量解除封禁", () => updateUserRole(selectedIds, "user"), true)}
-        >
-          批量解封
         </button>
       </BatchBar>
 
@@ -652,33 +763,38 @@ export function AdminUsersPage(): ReactElement {
           rows={rows}
           rowKey={(row) => row.id}
           loading={listQuery.isPending}
-          error={listFault?.text ?? null}
+          error={listFault ? `用户列表加载失败：${listFault.text}` : null}
+          onRetry={() => void listQuery.refetch()}
+          retryPending={listQuery.isFetching && listQuery.isError}
+          rowLabel={(row) =>
+            `选择 ${row.userName || row.userAccount || "该用户"}（${row.userAccount || "无账号"}）`
+          }
           emptyText="暂无用户"
           emptyContent={
             <AdminEmpty
               icon={UsersIcon}
-              title="还没有匹配的用户"
+              title={activeFilters > 0 ? "没有符合筛选条件的用户" : "还没有用户"}
               description={
                 activeFilters > 0
-                  ? "当前筛选条件下没有账号。放宽筛选或重置后再看全量。"
+                  ? "当前筛选条件下没有账号。放宽筛选或清空筛选后再看全量。"
                   : "系统里还没有用户。新建账号后，它会出现在这里。"
               }
               action={
-                /* 空态也要有出口（DESIGN.md §3.11）：有筛选给「清筛选」，
-                   没筛选给本页主操作。 */
+                /* 空态也要有出口（DESIGN.md §3.11）：有筛选给「清空筛选」，
+                   没筛选给本页主操作（打开时重置草稿，走 openCreate）。 */
                 activeFilters > 0 ? (
                   <button
                     type="button"
                     className="admin-btn admin-btn--ghost"
                     onClick={onReset}
                   >
-                    清筛选
+                    清空筛选
                   </button>
                 ) : (
                   <button
                     type="button"
                     className="admin-btn admin-btn--primary"
-                    onClick={() => setCreateOpen(true)}
+                    onClick={openCreate}
                   >
                     新建用户
                   </button>
@@ -720,7 +836,7 @@ export function AdminUsersPage(): ReactElement {
               取消
             </button>
             <button type="button" className="admin-btn admin-btn--primary" onClick={submitCreate} disabled={saving}>
-              {saving ? "创建中…" : "创建"}
+              {saving ? "正在创建…" : "创建"}
             </button>
           </>
         }
@@ -771,7 +887,9 @@ export function AdminUsersPage(): ReactElement {
               value={form.userRole}
               onChange={(event) => setForm({ ...form, userRole: event.target.value })}
               aria-label="角色"
-              aria-describedby="admin-users-create-role-help"
+              aria-describedby={
+                form.userRole === "doctor" ? "admin-users-create-role-help" : undefined
+              }
             >
               {USER_ROLE_ASSIGN_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -779,9 +897,12 @@ export function AdminUsersPage(): ReactElement {
                 </option>
               ))}
             </select>
-            <span className="admin-form__hint" id="admin-users-create-role-help">
-              医生执业认证需单独审核。
-            </span>
+            {/* 只对医生角色说这句：对普通用户 / 管理员显示它只是噪音。 */}
+            {form.userRole === "doctor" ? (
+              <span className="admin-form__hint" id="admin-users-create-role-help">
+                医生执业认证需单独审核。
+              </span>
+            ) : null}
           </label>
           {formError ? (
             <FaultNote
@@ -813,7 +934,7 @@ export function AdminUsersPage(): ReactElement {
               取消
             </button>
             <button type="button" className="admin-btn admin-btn--primary" onClick={submitEdit} disabled={saving}>
-              {saving ? "保存中…" : "保存"}
+              {saving ? "正在保存…" : "保存"}
             </button>
           </>
         }
@@ -848,7 +969,11 @@ export function AdminUsersPage(): ReactElement {
               value={form.userRole}
               onChange={(event) => setForm({ ...form, userRole: event.target.value })}
               aria-label="角色"
-              aria-describedby="admin-users-edit-role-help"
+              aria-describedby={
+                form.userRole === "doctor" || retainedRole === "doctor"
+                  ? "admin-users-edit-role-help"
+                  : undefined
+              }
             >
               {retainedRole !== null && (
                 <option value={retainedRole}>{userRoleView(retainedRole).label}（当前角色）</option>
@@ -859,9 +984,12 @@ export function AdminUsersPage(): ReactElement {
                 </option>
               ))}
             </select>
-            <span className="admin-form__hint" id="admin-users-edit-role-help">
-              医生执业认证需单独审核。
-            </span>
+            {/* 只对医生角色说这句：对普通用户 / 管理员显示它只是噪音。 */}
+            {form.userRole === "doctor" || retainedRole === "doctor" ? (
+              <span className="admin-form__hint" id="admin-users-edit-role-help">
+                医生执业认证需单独审核。
+              </span>
+            ) : null}
           </label>
           {formError ? (
             <FaultNote
@@ -897,7 +1025,7 @@ export function AdminUsersPage(): ReactElement {
               onClick={confirmDelete}
               disabled={deleting}
             >
-              {deleting ? "删除中…" : "确认删除"}
+              {deleting ? "正在删除…" : "确认删除"}
             </button>
           </>
         }
@@ -906,7 +1034,7 @@ export function AdminUsersPage(): ReactElement {
           <p className="admin-users__modal-text">
             确定删除账号{" "}
             <span className="admin-users__modal-account num">
-              {deleteTarget.userAccount || deleteTarget.userName || deleteTarget.id}
+              {deleteTarget.userAccount || deleteTarget.userName || "该用户"}
             </span>{" "}
             吗？此操作不可撤销。
           </p>
@@ -933,7 +1061,7 @@ export function AdminUsersPage(): ReactElement {
               onClick={confirmBatchDelete}
               disabled={batchBusy}
             >
-              {batchBusy ? "删除中…" : "确认删除"}
+              {batchBusy ? "正在删除…" : "确认删除"}
             </button>
           </>
         }
@@ -946,6 +1074,90 @@ export function AdminUsersPage(): ReactElement {
             </span>{" "}
             吗？批量删除不可撤销。
           </p>
+        ) : null}
+      </Modal>
+
+      {/* 封禁 / 解封确认（单行与批量共用）：写明影响几条、是谁，点了再执行。
+          整批失败时弹层不关，错误经 Modal 的 error 槽写在弹层里——页面级
+          FaultNote 会被遮罩挡住，这里必须自带回执。 */}
+      <Modal
+        open={roleChangeTarget != null}
+        title={roleChangeTarget?.mode === "ban" ? "封禁账号" : "解除封禁"}
+        onClose={closeRoleChange}
+        error={
+          roleChangeError ? (
+            <FaultNote
+              fault={fault({
+                severity: "attention",
+                kind: "client",
+                title: roleChangeError.text,
+                code: roleChangeError.code,
+              })}
+            />
+          ) : undefined
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              className="admin-btn admin-btn--ghost"
+              onClick={closeRoleChange}
+              disabled={roleChangeBusy}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className={
+                "admin-btn " +
+                (roleChangeTarget?.mode === "ban" ? "admin-btn--danger" : "admin-btn--primary")
+              }
+              onClick={confirmRoleChange}
+              disabled={roleChangeBusy}
+            >
+              {roleChangeBusy
+                ? roleChangeTarget?.mode === "ban"
+                  ? "正在封禁…"
+                  : "正在解除封禁…"
+                : roleChangeTarget?.mode === "ban"
+                  ? "确认封禁"
+                  : "确认解除封禁"}
+            </button>
+          </>
+        }
+      >
+        {roleChangeTarget ? (
+          <div>
+            <p className="admin-users__modal-text">
+              确定
+              {roleChangeTarget.mode === "ban" ? "封禁" : "解除封禁"}选中的{" "}
+              <span className="admin-users__modal-account num">
+                {roleChangeTarget.ids.length} 个账号
+              </span>{" "}
+              吗？
+              {roleChangeTarget.mode === "ban"
+                ? "封禁后这些账号无法登录，可随时解封。"
+                : "解除后这些账号恢复登录。"}
+            </p>
+            {(() => {
+              const names = roleTargetNames(roleChangeTarget.ids)
+              if (names.length === 0) return null
+              const shown = names.slice(0, 8)
+              const rest = names.length - shown.length
+              return (
+                <div className="admin-users__modal-names">
+                  {shown.map((name) => (
+                    <span key={name} className="admin-users__modal-name">
+                      {name}
+                    </span>
+                  ))}
+                  {rest > 0 ? (
+                    <span className="admin-users__modal-name">…等 {rest} 个</span>
+                  ) : null}
+                </div>
+              )
+            })()}
+          </div>
         ) : null}
       </Modal>
     </div>

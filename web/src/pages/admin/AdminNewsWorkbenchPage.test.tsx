@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
 
 import { AdminNewsWorkbenchPage } from "./AdminNewsWorkbenchPage"
+import { FaultProvider, FaultToaster } from "@/components/fault"
 import { createNewsFromCandidate } from "@/lib/adminApi"
 import {
   enqueueWorkbenchTask,
@@ -79,7 +80,10 @@ function renderWorkbench(initialEntry = "/admin/news-workbench") {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <AdminNewsWorkbenchPage />
+        <FaultProvider>
+          <AdminNewsWorkbenchPage />
+          <FaultToaster />
+        </FaultProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -468,6 +472,23 @@ it("shows disabled automatic collection and empty worker telemetry in the source
   expect(await screen.findByText("调度未运行")).toBeTruthy()
   expect(screen.getByText("尚无已认证的领取记录")).toBeTruthy()
   expect(await screen.findByRole("region", { name: "每日精选供稿" })).toBeTruthy()
+  expect(
+    screen.getByText("自动精选当前未开启，这里只显示状态；开启后才会出现暂停按钮。"),
+  ).toBeTruthy()
+})
+
+it("explains why the pause control is absent without management permission", async () => {
+  vi.mocked(getDailyCuration).mockResolvedValue({
+    enabled: true,
+    pending: 3,
+    queueLimit: 10,
+    canManage: false,
+  })
+  renderWorkbench("/admin/news-workbench?tab=sources")
+  expect(
+    await screen.findByText("当前账号只能查看运行状态；暂停或恢复需要值班人或管理员操作。"),
+  ).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /自动精选/ })).toBeNull()
 })
 
 afterEach(() => {
@@ -693,7 +714,139 @@ describe("AdminNewsWorkbenchPage", () => {
     const button = screen.getByRole("button", { name: "运行 AI 精选" }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
     expect(
-      screen.getByText(/在线精选当前关闭（eye-diagnosis.news-curation.enabled=false）/),
+      screen.getByText(/在线精选当前关闭（由服务端配置控制）/),
     ).toBeTruthy()
+  })
+
+  it("切换资料时清空证据链接与来源版本，不带上一份资料的值", async () => {
+    const base = {
+      materialRevisionId: "201",
+      materialId: "101",
+      source: "pubmed",
+      sourceRecordId: "PMID-1",
+      title: "角膜塑形镜近视控制多中心随访",
+      publishedOn: "2026-10-01",
+      pmid: "12345678",
+      doi: "10.1000/xyz",
+      license: "CC_BY",
+      abstractPresent: true,
+      evidenceTier: "PEER_REVIEWED_ABSTRACT",
+      eligibleType: "RESEARCH_INSIGHT",
+      gateReason: null,
+      evidenceGateOpen: true,
+      activeEvidenceOverlaySha256: "e".repeat(64),
+      candidateId: null,
+      candidateStatus: null,
+      latestCallId: null,
+      latestReceiptState: null,
+      latestErrorCode: null,
+      curatable: true,
+      profileKey: "prod",
+    }
+    vi.mocked(listCurationMaterials).mockResolvedValue({
+      records: [
+        base,
+        {
+          ...base,
+          materialRevisionId: "202",
+          materialId: "102",
+          sourceRecordId: "PMID-2",
+          title: "第二份待精选资料",
+        },
+      ],
+      total: 2,
+      current: 1,
+      size: 10,
+      pages: 1,
+    })
+
+    renderWorkbench("/admin/news-workbench?tab=curation")
+    await screen.findByText("第二份待精选资料")
+
+    fireEvent.click(screen.getAllByRole("button", { name: "证据核验" })[0])
+    await screen.findByText("登记核验 · VERIFY")
+    const url = screen.getByLabelText("证据链接 · EVIDENCE URL") as HTMLInputElement
+    const version = screen.getByLabelText("来源版本 · SOURCE VERSION") as HTMLInputElement
+    // 不再预填一个写死的来源版本：没有填写就不该替管理员编一个。
+    expect(version.value).toBe("")
+    fireEvent.change(url, { target: { value: "https://pubmed.ncbi.nlm.nih.gov/111/" } })
+    fireEvent.change(version, { target: { value: "pubmed-2026" } })
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "证据核验" })[1])
+    await screen.findByText("登记核验 · VERIFY")
+
+    expect((screen.getByLabelText("证据链接 · EVIDENCE URL") as HTMLInputElement).value).toBe("")
+    expect((screen.getByLabelText("来源版本 · SOURCE VERSION") as HTMLInputElement).value).toBe("")
+  })
+
+  it("撤回证据核验先确认并记录原因，确认后才发请求", async () => {
+    vi.mocked(listEvidenceVerifications).mockResolvedValue([
+      {
+        id: "9001",
+        materialRevisionId: "201",
+        attribute: "PEER_REVIEW",
+        value: "VERIFIED",
+        method: "PUBMED_RECORD",
+        evidenceUrl: "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+        sourceVersion: "pubmed-2026",
+        evidenceNote: null,
+        verifiedBy: "admin:1001",
+        verifiedAt: "2026-10-22T12:00:00Z",
+        active: true,
+        revokedBy: null,
+        revokedAt: null,
+        revokeNote: null,
+      },
+    ])
+
+    renderWorkbench("/admin/news-workbench?tab=curation")
+    await screen.findByText("角膜塑形镜近视控制多中心随访")
+    fireEvent.click(screen.getByRole("button", { name: "证据核验" }))
+    await screen.findByText(/同行评审 · 已核验 · PubMed 记录/)
+
+    fireEvent.click(screen.getByRole("button", { name: "撤回" }))
+    expect(revokeEvidenceVerification).not.toHaveBeenCalled()
+    expect(await screen.findByText(/撤回后这条核验立即失效/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText("撤回原因"), {
+      target: { value: "来源记录已更新，需重新核验" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "确认撤回" }))
+
+    await waitFor(() =>
+      expect(vi.mocked(revokeEvidenceVerification)).toHaveBeenCalledWith("9001", {
+        note: "来源记录已更新，需重新核验",
+      }),
+    )
+    expect(await screen.findByText(/已撤回这条证据核验/)).toBeTruthy()
+  })
+
+  it("手动入队的默认窗口跟随当前日期，不再是写死的过去日子", async () => {
+    const pad = (value: number) => String(value).padStart(2, "0")
+    const iso = (date: Date) =>
+      `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    const now = new Date()
+    const today = iso(now)
+    const yesterday = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+
+    renderWorkbench("/admin/news-workbench?tab=tasks")
+    fireEvent.click(await screen.findByRole("button", { name: "手动入队窗口" }))
+
+    expect(
+      (screen.getByLabelText("窗口起 · WINDOW START (YYYY-MM-DD)") as HTMLInputElement).value,
+    ).toBe(yesterday)
+    expect(
+      (screen.getByLabelText("窗口止 · WINDOW END BEFORE (YYYY-MM-DD)") as HTMLInputElement).value,
+    ).toBe(today)
+  })
+
+  it("手动刷新给出忙碌态与完成回执", async () => {
+    renderWorkbench()
+
+    const refresh = screen.getByRole("button", { name: "刷新数据" })
+    fireEvent.click(refresh)
+    expect(await screen.findByText("数据已刷新。")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "刷新数据" })).toBeTruthy()
   })
 })

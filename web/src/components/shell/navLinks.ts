@@ -24,7 +24,7 @@ export type NavLink = {
 
 export const NAV_LINKS: readonly NavLink[] = [
   { to: "/diagnosis", label: "影像判读", icon: ScanEye },
-  { to: "/agent", label: "Agent", icon: BotMessageSquare },
+  { to: "/agent", label: "诊断 Agent", icon: BotMessageSquare },
   ...(import.meta.env.VITE_COLLABORATION_ENABLED === "true"
     ? [{ to: "/agent/collaboration", label: "多智能体协作", icon: Workflow }]
     : []),

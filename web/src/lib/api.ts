@@ -879,7 +879,7 @@ export function describeError(cause: unknown): ErrorDetail {
     return { code, text: "你没有查看这条内容的权限。" }
   }
   if (code === 40400 || code === 404) {
-    return { code, text: "后端没有找到这条内容，它可能已经下架了。" }
+    return { code, text: "这条内容已经不在了，它可能已经下架。" }
   }
   if (code === 40000) return { code, text: "这次请求的条件不对，换个条件再试。" }
   if (code >= 500) {

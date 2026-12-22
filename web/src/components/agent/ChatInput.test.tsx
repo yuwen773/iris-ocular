@@ -23,6 +23,7 @@ function renderInput(props: Partial<Parameters<typeof ChatInput>[0]> = {}) {
       ref={ref}
       disabled={false}
       streaming={false}
+      draftKey="thread-a"
       onSend={onSend}
       onStop={onStop}
       {...props}
@@ -53,7 +54,7 @@ describe("ChatInput", () => {
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
       "帮我解读这张眼底照片",
     )
-    expect(loadDraft()).toBe("帮我解读这张眼底照片")
+    expect(loadDraft("thread-a")).toBe("帮我解读这张眼底照片")
     expect(onSend).not.toHaveBeenCalled()
   })
 
@@ -73,11 +74,49 @@ describe("ChatInput", () => {
   })
 
   it("已存的草稿启动时不丢", () => {
-    saveDraft("上次没发完的一句话")
+    saveDraft("thread-a", "上次没发完的一句话")
     renderInput()
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
       "上次没发完的一句话",
     )
+  })
+
+  it("切换会话时各带各的草稿，不把 A 的字带进 B", () => {
+    saveDraft("thread-a", "A 还没发的话")
+    saveDraft("thread-b", "B 还没发的话")
+    const { rerender } = render(
+      <ChatInput
+        disabled={false}
+        streaming={false}
+        draftKey="thread-a"
+        onSend={vi.fn().mockResolvedValue(true)}
+        onStop={vi.fn()}
+      />,
+    )
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement
+    expect(textarea.value).toBe("A 还没发的话")
+
+    rerender(
+      <ChatInput
+        disabled={false}
+        streaming={false}
+        draftKey="thread-b"
+        onSend={vi.fn().mockResolvedValue(true)}
+        onStop={vi.fn()}
+      />,
+    )
+    expect(textarea.value).toBe("B 还没发的话")
+
+    rerender(
+      <ChatInput
+        disabled={false}
+        streaming={false}
+        draftKey="thread-a"
+        onSend={vi.fn().mockResolvedValue(true)}
+        onStop={vi.fn()}
+      />,
+    )
+    expect(textarea.value).toBe("A 还没发的话")
   })
 
   it("页面关闭/刷新（pagehide）时把还在防抖窗口里的草稿补上", () => {
@@ -88,9 +127,9 @@ describe("ChatInput", () => {
         target: { value: "还没发出去的半句话" },
       })
       // 还在 300ms 防抖窗口里：字只在内存里，落盘要等定时器或页面离开。
-      expect(loadDraft()).toBe("")
+      expect(loadDraft("thread-a")).toBe("")
       window.dispatchEvent(new Event("pagehide"))
-      expect(loadDraft()).toBe("还没发出去的半句话")
+      expect(loadDraft("thread-a")).toBe("还没发出去的半句话")
     } finally {
       vi.useRealTimers()
     }
@@ -105,6 +144,7 @@ describe("ChatInput 发送与停止（既有行为）", () => {
       <ChatInput
         disabled={false}
         streaming={streaming}
+        draftKey="thread-a"
         onSend={onSend}
         onStop={onStop}
       />,
@@ -182,6 +222,36 @@ describe("ChatInput 发送与停止（既有行为）", () => {
 })
 
 describe("ChatInput 发送互斥", () => {
+  it("上报失败时切走会话：原文留在原会话，不落进新会话", async () => {
+    let resolveSend!: (value: boolean) => void
+    const onSend = vi.fn().mockImplementation(
+      () => new Promise<boolean>((resolve) => (resolveSend = resolve)),
+    )
+    const props = {
+      disabled: false,
+      streaming: false,
+      onSend,
+      onStop: vi.fn(),
+    }
+    const { rerender } = render(<ChatInput {...props} draftKey="thread-a" />)
+    const textarea = screen.getByPlaceholderText(/Enter 发送/) as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: "A 的问题" } })
+    fireEvent.keyDown(textarea, { key: "Enter" })
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1))
+
+    rerender(<ChatInput {...props} draftKey="thread-b" />)
+    expect(textarea.value).toBe("")
+
+    await act(async () => {
+      resolveSend(false)
+    })
+    // B 的输入框不被 A 的失败回填污染。
+    expect(textarea.value).toBe("")
+
+    rerender(<ChatInput {...props} draftKey="thread-a" />)
+    expect(textarea.value).toBe("A 的问题")
+  })
+
   it("上传/发送进行中再按 Enter 不重复提交，新输入留在框里", async () => {
     let resolveSend!: (value: boolean) => void
     const onSend = vi.fn().mockImplementation(
@@ -191,7 +261,7 @@ describe("ChatInput 发送互斥", () => {
         }),
     )
     render(
-      <ChatInput disabled={false} streaming={false} onSend={onSend} onStop={vi.fn()} />,
+      <ChatInput disabled={false} streaming={false} draftKey="thread-a" onSend={onSend} onStop={vi.fn()} />,
     )
     const textarea = screen.getByPlaceholderText(/Enter 发送/) as HTMLTextAreaElement
 
@@ -238,7 +308,7 @@ describe("ChatInput 附件 Blob URL 生命周期", () => {
     try {
       const { unmount } = render(
         <StrictMode>
-          <ChatInput disabled={false} streaming={false} onSend={vi.fn()} onStop={vi.fn()} />
+          <ChatInput disabled={false} streaming={false} draftKey="thread-a" onSend={vi.fn()} onStop={vi.fn()} />
         </StrictMode>,
       )
       await attachOne()
@@ -256,7 +326,7 @@ describe("ChatInput 附件 Blob URL 生命周期", () => {
     try {
       const onSend = vi.fn().mockResolvedValue(false)
       const { unmount } = render(
-        <ChatInput disabled={false} streaming={false} onSend={onSend} onStop={vi.fn()} />,
+        <ChatInput disabled={false} streaming={false} draftKey="thread-a" onSend={onSend} onStop={vi.fn()} />,
       )
       await attachOne()
 
@@ -281,7 +351,7 @@ describe("ChatInput 附件 Blob URL 生命周期", () => {
     try {
       const onSend = vi.fn().mockResolvedValue(true)
       const { unmount } = render(
-        <ChatInput disabled={false} streaming={false} onSend={onSend} onStop={vi.fn()} />,
+        <ChatInput disabled={false} streaming={false} draftKey="thread-a" onSend={onSend} onStop={vi.fn()} />,
       )
       await attachOne()
 

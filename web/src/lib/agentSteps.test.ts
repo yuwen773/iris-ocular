@@ -92,10 +92,10 @@ describe("sanitizeToolArgs", () => {
 })
 
 describe("toolLabel", () => {
-  it("内置工具给中文说法，MCP 工具原样显示", () => {
+  it("内置工具给中文说法，未登记的工具只说「外部工具」", () => {
     expect(toolLabel("searchDocuments")).toBe("检索知识库文档")
     expect(toolLabel("analyzeEyeImage")).toBe("分析眼底图像")
-    expect(toolLabel("mcp__weather__forecast")).toBe("mcp__weather__forecast")
+    expect(toolLabel("mcp__weather__forecast")).toBe("外部工具")
     expect(toolLabel(undefined)).toBe("工具")
   })
 })

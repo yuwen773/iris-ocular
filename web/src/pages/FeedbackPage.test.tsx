@@ -57,12 +57,12 @@ import {
 import { diagnosisTaskApi } from "@/lib/diagnosisTaskApi"
 import { FeedbackPage } from "./FeedbackPage"
 
-function renderPage() {
+function renderPage(entries: string[] = ["/feedback"]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={entries}>
           <FeedbackPage />
         </MemoryRouter>
       </ThemeProvider>
@@ -83,6 +83,7 @@ function feedback(overrides: Partial<UserFeedback> = {}): UserFeedback {
 
 beforeEach(() => {
   sessionState.status = "authed"
+  localStorage.clear()
   vi.mocked(listMyUserFeedback).mockResolvedValue({ records: [], total: 0, current: 1, pages: 0 })
   vi.mocked(diagnosisTaskApi.list).mockResolvedValue([])
   vi.mocked(getSessions).mockResolvedValue([])
@@ -91,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.mocked(listMyUserFeedback).mockReset()
   vi.mocked(submitUserFeedback).mockReset()
   vi.mocked(uploadUserFeedbackAttachment).mockReset()
@@ -166,6 +168,54 @@ describe("FeedbackPage 提交", () => {
   it("空列表说清楚「还没有提交过」，不把读取中伪装成空", async () => {
     renderPage()
     expect(await screen.findByText("还没有提交过反馈")).toBeTruthy()
+  })
+
+  it("刷新或离开后草稿还在，只有提交成功才清掉", async () => {
+    const first = renderPage()
+    fireEvent.click(screen.getByRole("radio", { name: /功能建议/ }))
+    fireEvent.change(screen.getByPlaceholderText(/说清楚发生了什么/), {
+      target: { value: "刷新前写了一半的草稿" },
+    })
+    await waitFor(() =>
+      expect(localStorage.getItem("feedback_draft")).toContain("刷新前写了一半的草稿"),
+    )
+    first.unmount()
+
+    renderPage()
+    expect((screen.getByPlaceholderText(/说清楚发生了什么/) as HTMLTextAreaElement).value).toBe(
+      "刷新前写了一半的草稿",
+    )
+    expect((screen.getByRole("radio", { name: /功能建议/ }) as HTMLInputElement).checked).toBe(
+      true,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: /提交反馈/ }))
+    await waitFor(() => expect(submitUserFeedback).toHaveBeenCalled())
+    await waitFor(() => expect(localStorage.getItem("feedback_draft")).toBeNull())
+  })
+
+  it("通知深链滚到对应反馈并聚焦那一条", async () => {
+    vi.mocked(listMyUserFeedback).mockResolvedValue({
+      records: [feedback({ id: "99" })],
+      total: 1,
+      current: 1,
+      pages: 1,
+    })
+    const original = Element.prototype.scrollIntoView
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    try {
+      renderPage(["/feedback#feedback-99"])
+      const item = await waitFor(() => {
+        const el = document.getElementById("feedback-99")
+        expect(el).toBeTruthy()
+        return el as HTMLElement
+      })
+      expect(scroll).toHaveBeenCalled()
+      expect(document.activeElement).toBe(item)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
   })
 })
 
