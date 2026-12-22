@@ -1,11 +1,12 @@
 import { Button, Image, Text, View } from '@tarojs/components'
-import Taro, { useDidShow, useUnload } from '@tarojs/taro'
+import Taro, { useUnload } from '@tarojs/taro'
 import { useRef, useState } from 'react'
-import { AI_DISCLAIMER } from '@/components/Feedback'
+import { AI_DISCLAIMER, LoginRequiredState } from '@/components/Feedback'
 import { PrivacyDialog } from '@/components/PrivacyDialog'
 import { cancelDiagnosis, type CancelOutcome } from '@/lib/api'
 import { ERROR_CODE } from '@/lib/errorCodes'
 import { getPrivacyStatus, openPrivacyContract, requirePrivacyAuthorize } from '@/lib/privacy'
+import { RECORDS_DIRTY_KEY } from '@/lib/records'
 import { ApiError } from '@/lib/raw'
 import { ImageTooLargeError, pickAndPrepareImage, uploadDiagnosis, type ImageSource } from '@/lib/upload'
 import demoFundus from '@/images/fundus-demo.jpg'
@@ -42,11 +43,18 @@ function describeError(error: unknown): string {
   }
   if (error instanceof ApiError) {
     if (error.code === ERROR_CODE.CANCELLED) return '判读已取消'
-    if (error.code === ERROR_CODE.NOT_LOGIN) return '登录状态已失效，请重新进入小程序'
     return error.message || '判读失败，请重试'
   }
   if (error instanceof Error && error.message) return error.message
   return '判读失败，请重试'
+}
+
+function isNotLoginError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ERROR_CODE.NOT_LOGIN
+}
+
+function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ERROR_CODE.NETWORK
 }
 
 export default function DiagnosisHome() {
@@ -55,6 +63,8 @@ export default function DiagnosisHome() {
   const [preview, setPreview] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [canceled, setCanceled] = useState<{ text: string; finished: boolean } | null>(null)
+  // 登录态失效：不给「重试」，给共享的「重新登录」；登录成功再把这次判读走完。
+  const [loginRequired, setLoginRequired] = useState(false)
   // 隐私弹层：先把用途讲清楚，再走平台授权框。
   const [privacy, setPrivacy] = useState<{ visible: boolean; contractName?: string }>({ visible: false })
   // 每次判读一个运行标识；取消或换图后旧结果不落到新一次上。
@@ -63,16 +73,7 @@ export default function DiagnosisHome() {
   // 点了哪个按钮：隐私授权回来要接着走同一条路（拍照 ≠ 相册）。
   const sourceRef = useRef<ImageSource>('any')
 
-  useDidShow(() => {
-    if (stage === 'running') return
-    // 从结果页返回时回到可再次判读的状态，但保留最后一张预览。
-    if (stage === 'error') {
-      setStage('idle')
-      setMessage('')
-    }
-  })
-
-  // 页面被销毁时停掉计时器：否则秒数会一直跑在已经卸载的页面上。
+  // 错误保留到用户采取行动为止：切走再回来不清空（原 useDidShow 会把错误洗掉）。
   useUnload(() => {
     stopTimer()
   })
@@ -98,6 +99,7 @@ export default function DiagnosisHome() {
     sourceRef.current = source
     setMessage('')
     setCanceled(null)
+    setLoginRequired(false)
 
     // 未授权时不发起选图：先弹自建说明层，用户同意后再走平台授权。
     if (!skipPrivacyCheck) {
@@ -125,7 +127,18 @@ export default function DiagnosisHome() {
     }
 
     setPreview(filePath)
+    await runUpload(filePath)
+  }
+
+  /**
+   * 把同一张已选影像送判：新拍、失败重试、取消后重判、登录恢复都走这里。
+   * 网络失败自动重试一次（同一张影像）；仍失败则停在错误态，主操作是「用这张影像重试」。
+   */
+  async function runUpload(filePath: string, autoRetried = false) {
     setStage('running')
+    setMessage('')
+    setCanceled(null)
+    setLoginRequired(false)
     startTimer()
 
     const runId = newRunId()
@@ -136,6 +149,7 @@ export default function DiagnosisHome() {
       runIdRef.current = null
       stopTimer()
       if (result.id) {
+        Taro.setStorageSync(RECORDS_DIRTY_KEY, true)
         setStage('idle')
         await Taro.navigateTo({ url: `/pages/diagnosis/result?id=${result.id}` })
       } else {
@@ -146,9 +160,32 @@ export default function DiagnosisHome() {
       if (runIdRef.current !== runId) return // 主动取消后的失败不再提示
       runIdRef.current = null
       stopTimer()
+      if (!autoRetried && isNetworkError(error)) {
+        void runUpload(filePath, true)
+        return
+      }
+      if (isNotLoginError(error)) {
+        setLoginRequired(true)
+        setStage('error')
+        setMessage('')
+        return
+      }
       setStage('error')
       setMessage(describeError(error))
     }
+  }
+
+  /** 失败/取消后影像还在：直接拿这张重判，不必重新拍照。 */
+  function retrySameImage() {
+    if (!preview || stage === 'running' || stage === 'picking') return
+    void runUpload(preview)
+  }
+
+  /** 重新登录成功：有现成影像就接着判，没有就回到可拍照的状态。 */
+  function onReloginSuccess() {
+    setLoginRequired(false)
+    if (preview) void runUpload(preview)
+    else setStage('idle')
   }
 
   async function cancel() {
@@ -162,6 +199,7 @@ export default function DiagnosisHome() {
     setStage('canceled')
     try {
       const { outcome } = await cancelDiagnosis(runId)
+      if (outcome === 'ALREADY_FINISHED') Taro.setStorageSync(RECORDS_DIRTY_KEY, true)
       setCanceled({ text: cancelMessage(outcome), finished: outcome === 'ALREADY_FINISHED' })
     } catch {
       setCanceled({
@@ -210,7 +248,9 @@ export default function DiagnosisHome() {
           busy={busy}
           message={message}
           fault={stage === 'error'}
+          loginRequired={loginRequired}
           onPick={() => void start('any')}
+          onRelogin={onReloginSuccess}
         />
       )}
 
@@ -222,10 +262,32 @@ export default function DiagnosisHome() {
         </View>
       ) : stage === 'canceled' ? (
         <View className="fbar">
-          <Button className="fbtn fbtn--primary" onClick={() => void start('camera')}>
-            拍照
+          {preview ? (
+            <>
+              <Button className="fbtn fbtn--primary" onClick={retrySameImage}>
+                重新判读这张影像
+              </Button>
+              <Button className="fbtn fbtn--ghost" onClick={() => void start('album')}>
+                换一张影像
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button className="fbtn fbtn--primary" onClick={() => void start('camera')}>
+                拍照
+              </Button>
+              <Button className="fbtn fbtn--ghost" onClick={() => void start('album')}>
+                从相册选择
+              </Button>
+            </>
+          )}
+        </View>
+      ) : loginRequired ? null : stage === 'error' && preview ? (
+        <View className="fbar">
+          <Button className="fbtn fbtn--primary" onClick={retrySameImage}>
+            用这张影像重试
           </Button>
-          <Button className="fbtn fbtn--ghost" onClick={() => void start('album')}>
+          <Button className="fbtn fbtn--ghost" disabled={busy} onClick={() => void start('album')}>
             从相册选择
           </Button>
         </View>
@@ -244,7 +306,7 @@ export default function DiagnosisHome() {
         <View style={{ marginTop: '32rpx' }}>
           <Text className="mp-note">判读由 AI 模型完成，属于辅助参考，不能替代眼科医生的诊断。</Text>
           <View style={{ marginTop: '12rpx' }}>
-            <Text className="mp-note">影像会加密存储在你的判读记录里，只有你本人能查看。</Text>
+            <Text className="mp-note">影像会随判读记录保存，可在「记录」里回看；后台管理端也能查看这张影像。</Text>
           </View>
         </View>
       ) : null}
@@ -260,14 +322,21 @@ export default function DiagnosisHome() {
   )
 }
 
-/** 判读空态：一格取景框 + 一张送检单。 */
+/** 判读空态：一格取景框 + 一张送检单。处理中取景框不可点并明示状态。 */
 function IdleBody(props: {
   preview: string | null
   busy: boolean
   message: string
   fault: boolean
+  loginRequired: boolean
   onPick: () => void
+  onRelogin: () => void
 }) {
+  const caption = props.busy
+    ? '正在处理影像…'
+    : props.preview
+      ? '这张影像可以重新判读'
+      : '示例影像 · 非真实患者'
   return (
     <>
       <View className="h-page">拍一张眼底照片</View>
@@ -275,16 +344,23 @@ function IdleBody(props: {
         单眼、清晰、光照均匀。单张上限 2MB。系统先过质量门，不合格的影像不会给出结论。
       </View>
 
-      <View className="slot" onClick={props.onPick} aria-label="选择眼底影像">
+      <View
+        className="slot"
+        onClick={props.busy ? undefined : props.onPick}
+        aria-label={props.busy ? '正在处理影像' : '选择眼底影像'}
+        aria-disabled={props.busy}
+      >
         <Image className="slot__img" src={props.preview ?? demoFundus} mode="aspectFill" />
         <View className="slot__veil" />
         <View className="cn tl" />
         <View className="cn tr" />
         <View className="cn bl" />
         <View className="cn br" />
-        <Text className="slot__tag">{props.preview ? '换一张影像' : '点这里选择影像'}</Text>
+        <Text className="slot__tag">
+          {props.busy ? '正在处理影像…' : props.preview ? '换一张影像' : '点这里选择影像'}
+        </Text>
       </View>
-      <Text className="caption">{props.preview ? '这张影像还没上传' : '示例影像 · 非真实患者'}</Text>
+      <Text className="caption">{caption}</Text>
 
       <View className="ledger">
         <View className="ledger__r">
@@ -293,7 +369,11 @@ function IdleBody(props: {
         </View>
       </View>
 
-      {props.message ? (
+      {props.loginRequired ? (
+        <View style={{ marginTop: '24rpx' }}>
+          <LoginRequiredState onRetry={props.onRelogin} />
+        </View>
+      ) : props.message ? (
         <View className={`mp-fault${props.fault ? '' : ' mp-fault--info'}`} style={{ marginTop: '24rpx' }}>
           {props.message}
         </View>

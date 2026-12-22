@@ -184,7 +184,9 @@ export function outcomeLabel(outcome: Outcome): string {
     case 'rejected':
       return '模型未给出结论'
     case 'review':
-      return '已转入人工复核'
+      // 体验版没有医生在线复核：不声称「已转入」，只说「需要」——同一条记录在
+      // 列表、报告与咨询卡里都用这句，不出现一边说已转入、一边说没人看的自相矛盾。
+      return '需要人工复核'
     case 'blocked':
       return '本次不提供面向患者的结论'
     default:
@@ -192,18 +194,41 @@ export function outcomeLabel(outcome: Outcome): string {
   }
 }
 
-/** 拒识 / 准入原因码 → 一句人话；认不出的原因码原样显示，不吞。 */
-const ABSTAIN_REASON: Record<string, { title: string; advice: string }> = {
-  ABSTAIN_QUALITY_FAIL: { title: '影像质量未通过', advice: '请重新拍摄清晰的眼底照片' },
-  ABSTAIN_OOD: { title: '图像特征超出模型适用范围', advice: '无法给出可靠分类' },
-  OOD_NOT_EVALUATED: { title: '本次输入未做分布外评估', advice: '为避免误导暂不给出结论' },
-  ABSTAIN_INSUFFICIENT_EVIDENCE: { title: '可依据的受控资料不足', advice: '暂不提供结论' },
+/** 规范类名 → 一句通俗说明（结果页类别下方显示，不止给名字和缩写）。 */
+export function classDescription(name?: string | null): string | null {
+  const canonical = canonicalClassName(name)
+  const hit = canonical ? CLASSES.find((item) => item.name === canonical) : undefined
+  return hit ? hit.desc : null
 }
 
-/** 拒识 / 准入原因码 → 人话；认不出的原因码原样显示，不吞。 */
+/**
+ * 拒识 / 准入原因码 → 人话。
+ *
+ * <p>同一个原因在服务端有两种写法：异步任务的 `ABSTAIN_` 前缀码与同步判读的裸码
+ * （`QUALITY_FAIL` / `OOD` / `LOW_CONFIDENCE` / `NOT_ASSESSED` / `MODEL_NOT_LOADED`）。
+ * 查找前统一剥前缀、转大写，两条路径都命中同一句；标题沿用 web/src/lib/domain.ts
+ * 的说法，患者端只在这里补一步建议。认不出的码原样显示，不吞、不猜。
+ */
+const ABSTAIN_REASON: Record<string, { title: string; advice: string }> = {
+  QUALITY_FAIL: { title: '图像质量不合格', advice: '请重新拍摄清晰的眼底照片' },
+  OOD: { title: '分布外影像', advice: '模型无法对这张影像给出可靠分类' },
+  LOW_CONFIDENCE: { title: '模型自评置信度偏低', advice: '为避免误导，本次不给出结论' },
+  NOT_ASSESSED: { title: '未评估', advice: '本次没有完成质量评估，暂不给出结论' },
+  MODEL_NOT_LOADED: { title: '模型未加载', advice: '稍后重新判读即可' },
+  OOD_NOT_EVALUATED: { title: '本次输入未做分布外评估', advice: '为避免误导暂不给出结论' },
+  INSUFFICIENT_EVIDENCE: { title: '可依据的受控资料不足', advice: '暂不提供结论' },
+}
+
+function abstainReasonHit(reason?: string | null): { title: string; advice: string } | null {
+  if (!reason) return null
+  const normalized = reason.trim().toUpperCase().replace(/^ABSTAIN_/, '')
+  return ABSTAIN_REASON[normalized] ?? null
+}
+
+/** 拒识 / 准入原因码 → 一句人话；认不出的原因码原样显示，不吞。 */
 export function abstainReasonLabel(reason?: string | null): string {
   if (!reason) return '本次分析暂无法提供结果。'
-  const hit = ABSTAIN_REASON[reason]
+  const hit = abstainReasonHit(reason)
   if (!hit) return reason
   return `${hit.title}，${hit.advice}。`
 }
@@ -215,9 +240,87 @@ export function abstainReasonLabel(reason?: string | null): string {
  */
 export function abstainReasonParts(reason?: string | null): { title: string; advice: string } {
   if (!reason) return { title: '本次分析未给出结果', advice: '可以重拍一张更清晰的影像再试' }
-  const hit = ABSTAIN_REASON[reason]
+  const hit = abstainReasonHit(reason)
   if (!hit) return { title: reason, advice: '' }
   return hit
+}
+
+/* ── 专业详情的枚举与评分翻译（结果页折叠区；患者不看原始英文码与无单位分数） ── */
+
+/** 校准状态 → 中文（取值与 web 一致：CALIBRATED / NOT_CALIBRATED）。 */
+export function calibrationLabel(status?: string | null): string {
+  switch ((status ?? '').trim().toUpperCase()) {
+    case 'CALIBRATED':
+      return '已校准'
+    case 'NOT_CALIBRATED':
+      return '未校准'
+    case '':
+    case 'UNRECORDED':
+      return '未评估'
+    default:
+      return '未知'
+  }
+}
+
+/** 图像质量状态 → 中文（PASSED / FAILED / NOT_EVALUATED）。 */
+export function imageQualityLabel(state?: string | null): string {
+  switch ((state ?? '').trim().toUpperCase()) {
+    case 'PASSED':
+      return '通过'
+    case 'FAILED':
+      return '未通过'
+    case '':
+    case 'NOT_EVALUATED':
+      return '未评估'
+    default:
+      return '未知'
+  }
+}
+
+/** 分布外状态 → 中文（IN_DISTRIBUTION / OUT_OF_DISTRIBUTION / …）。 */
+export function oodLabel(state?: string | null): string {
+  switch ((state ?? '').trim().toUpperCase()) {
+    case 'IN_DISTRIBUTION':
+      return '分布内'
+    case 'OUT_OF_DISTRIBUTION':
+      return '分布外'
+    case 'EVALUATION_FAILED':
+      return '评估失败'
+    case '':
+    case 'NOT_EVALUATED':
+    case 'UNRECORDED':
+      return '未评估'
+    default:
+      return '未知'
+  }
+}
+
+/** 质量评分：写成满分 100 的刻度，读数带单位。 */
+export function qualityScoreLabel(score?: number | null): string | null {
+  if (typeof score !== 'number' || Number.isNaN(score)) return null
+  return `${Math.round(score)} / 100`
+}
+
+const QUALITY_REASON_LABEL: Record<string, string> = {
+  blur: '清晰度不足',
+  brightness: '亮度异常',
+  contrast: '对比度不足',
+  fundus_coverage: '眼底覆盖不全',
+}
+
+/**
+ * 质量说明（后端逗号分隔的短标签，如 `blur,brightness`）→ 中文短语。
+ *
+ * <p>认不出的标签整段丢弃而不是原样上屏——患者不看内部英文码；全部认不出或
+ * 为空时返回 null，调用方整行不显示。
+ */
+export function qualityReasonsLabel(raw?: string | null): string | null {
+  if (!raw) return null
+  const phrases = raw
+    .split(/[,，、;；/\s]+/)
+    .map((token) => QUALITY_REASON_LABEL[token.trim().toLowerCase()])
+    .filter((phrase): phrase is string => Boolean(phrase))
+  return phrases.length > 0 ? phrases.join('、') : null
 }
 
 /**
@@ -296,7 +399,11 @@ export function recordHeadline(item: {
     return { outcome, title: reason.title, detail: reason.advice }
   }
   if (outcome === 'review') {
-    return { outcome, title: '本次已转入人工复核', detail: '结论以眼科医生的复核结果为准' }
+    return {
+      outcome,
+      title: '本次需要人工复核',
+      detail: '体验版没有医生在线复核，请携原图到正规医疗机构由眼科医生判断',
+    }
   }
   if (outcome === 'blocked') {
     return { outcome, title: '本次不提供面向患者的结论', detail: '记录与影像仍然保留' }
