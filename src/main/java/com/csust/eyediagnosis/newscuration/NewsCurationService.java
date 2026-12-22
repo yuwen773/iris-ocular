@@ -23,10 +23,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -1166,6 +1171,15 @@ public class NewsCurationService {
     }
 
     private Optional<NewsIngestionService.VisibleRevision> loadVisibleRevision(long revisionId) {
+        return Optional.ofNullable(loadVisibleRevisions(List.of(revisionId)).get(revisionId));
+    }
+
+    private Map<Long, NewsIngestionService.VisibleRevision> loadVisibleRevisions(List<Long> revisionIds) {
+        Map<Long, NewsIngestionService.VisibleRevision> out = new HashMap<>();
+        if (revisionIds == null || revisionIds.isEmpty()) {
+            return out;
+        }
+        List<Long> ids = new ArrayList<>(new LinkedHashSet<>(revisionIds));
         List<NewsIngestionService.VisibleRevision> rows = jdbc.query("""
                 SELECT id, materialId, source, sourceRecordId, contentDigest, url, title,
                        language, publishedOn,
@@ -1174,29 +1188,13 @@ public class NewsCurationService {
                        firstTaskId, firstGeneration,
                        DATE_FORMAT(visibleAt, '%Y-%m-%dT%H:%i:%s.%fZ') AS visibleAtUtc
                 FROM t_news_material_revision
-                WHERE id = ?
-                """, (rs, rowNum) -> new NewsIngestionService.VisibleRevision(
-                rs.getLong("id"),
-                rs.getLong("materialId"),
-                rs.getString("source"),
-                rs.getString("sourceRecordId"),
-                rs.getString("contentDigest"),
-                rs.getString("url"),
-                rs.getString("title"),
-                rs.getString("language"),
-                rs.getString("publishedOn"),
-                parseOptionalDate(rs.getString("updatedOn")),
-                rs.getString("pmid"),
-                rs.getString("doi"),
-                rs.getString("abstractText"),
-                rs.getString("abstractLicense"),
-                rs.getString("trialJson"),
-                rs.getString("canonicalJson"),
-                rs.getString("firstTaskId"),
-                rs.getLong("firstGeneration"),
-                parseUtcInstant(rs.getString("visibleAtUtc"))
-        ), revisionId);
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+                WHERE id IN (""" + placeholders(ids.size()) + """
+                )
+                """, (rs, rowNum) -> mapVisibleRevision(rs), ids.toArray());
+        for (NewsIngestionService.VisibleRevision row : rows) {
+            out.put(row.revisionId(), row);
+        }
+        return out;
     }
 
     private LocalDate dbUtcDate() {
@@ -1804,117 +1802,303 @@ public class NewsCurationService {
     }
 
     public RevisionCuration describeRevision(long materialRevisionId) {
-        NewsIngestionService.VisibleRevision revision = requireVisibleRevision(materialRevisionId);
-        NewsCurationModels.EvidenceSnapshot snapshot = promptBuilder.buildSnapshot(revision);
-        NewsEvidenceLedger.Overlay overlay = ledger.overlay(materialRevisionId);
-        String eligibleType = null;
-        boolean gateOpen = false;
-        String gateReason = null;
-        try {
-            NewsEditorialEvidence evidence = NewsEditorialEvidence.from(snapshot, mapper, overlay);
-            NewsEditorialEvidence.ContentType route = evidence.route(previousTrial(revision), true);
-            eligibleType = route.name();
-            gateOpen = route != NewsEditorialEvidence.ContentType.SKIP;
-            if (!gateOpen) {
-                gateReason = skipReason(evidence);
+        return describeRevisions(List.of(materialRevisionId)).getFirst();
+    }
+
+    /**
+     * Batch form of {@link #describeRevision(long)}: loads revisions, evidence overlays, integrity gates,
+     * active candidates and latest receipts with a fixed number of set-based queries instead of 7+ per row.
+     * Per-row results are identical to calling {@link #describeRevision(long)} for each id, in input order.
+     */
+    public List<RevisionCuration> describeRevisions(List<Long> materialRevisionIds) {
+        if (materialRevisionIds == null || materialRevisionIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = new ArrayList<>(new LinkedHashSet<>(materialRevisionIds));
+        Map<Long, NewsIngestionService.VisibleRevision> revisions = loadVisibleRevisions(ids);
+        for (Long id : ids) {
+            if (!revisions.containsKey(id)) {
+                throw new IllegalArgumentException("REVISION_NOT_VISIBLE");
             }
-        } catch (IllegalArgumentException ex) {
-            gateReason = ex.getMessage();
         }
-        if (NewsEvidenceWithdrawalGate.retracted(jdbc, revision.materialId())) {
-            eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
-            gateOpen = false;
-            gateReason = "INTEGRITY_RETRACTED";
-        } else if (NewsEvidenceWithdrawalGate.isNotice(jdbc, materialRevisionId)) {
-            eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
-            gateOpen = false;
-            gateReason = "INTEGRITY_NOTICE";
-        } else if (NewsEvidenceWithdrawalGate.hasUnreviewedConcern(jdbc, revision.materialId(), materialRevisionId)) {
-            eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
-            gateOpen = false;
-            gateReason = "INTEGRITY_CONCERN";
+        Map<Long, NewsEvidenceLedger.Overlay> overlays = ledger.overlays(ids);
+        Map<Long, NewsEditorialEvidence> previousTrials = previousTrials(revisions.values());
+        Map<Long, NewsCurationModels.EvidenceSnapshot> snapshots = new HashMap<>();
+        Set<Long> materialIds = new LinkedHashSet<>();
+        for (NewsIngestionService.VisibleRevision revision : revisions.values()) {
+            snapshots.put(revision.revisionId(), promptBuilder.buildSnapshot(revision));
+            materialIds.add(revision.materialId());
         }
+
+        NewsEvidenceWithdrawalGate.GateFacts gates = NewsEvidenceWithdrawalGate.gateFacts(jdbc, materialIds, ids);
+
         String profileKey = null;
         boolean profileReady = false;
+        String profileError = null;
         try {
             profileKey = resolveRunProfileKey();
             profileReady = true;
         } catch (IllegalStateException ex) {
-            if (gateReason == null) {
-                gateReason = ex.getMessage();
-            }
+            profileError = ex.getMessage();
         }
         String policy = effectivePolicy(properties.getPolicyVersion());
-        Long candidateId = null;
-        String candidateStatus = null;
-        List<Map<String, Object>> candidates = jdbc.queryForList("""
-                SELECT id, status FROM t_news_curation_candidate
-                WHERE materialRevisionId = ? AND policyVersion = ? AND supersededAt IS NULL
-                ORDER BY id DESC LIMIT 1
-                """, materialRevisionId, policy);
-        if (!candidates.isEmpty()) {
-            candidateId = ((Number) candidates.getFirst().get("id")).longValue();
-            candidateStatus = Objects.toString(candidates.getFirst().get("status"), null);
+
+        Map<Long, CandidateRow> candidates = new HashMap<>();
+        List<Object> candidateArgs = new ArrayList<>(ids);
+        candidateArgs.add(policy);
+        for (Map<String, Object> row : jdbc.queryForList(
+                "SELECT materialRevisionId, id, status FROM t_news_curation_candidate "
+                        + "WHERE materialRevisionId IN (" + placeholders(ids.size()) + ") "
+                        + "AND policyVersion = ? AND supersededAt IS NULL "
+                        + "ORDER BY materialRevisionId, id DESC", candidateArgs.toArray())) {
+            long revisionId = ((Number) row.get("materialRevisionId")).longValue();
+            candidates.putIfAbsent(revisionId, new CandidateRow(
+                    ((Number) row.get("id")).longValue(), Objects.toString(row.get("status"), null)));
         }
-        String latestCallId = null;
-        String latestReceiptState = null;
-        String latestErrorCode = null;
-        // "Latest" must mean the receipt of the logical call this button would actually replay or reserve.
-        // attemptNo restarts at 1 for every logical call (a new profile, prompt version or evidence overlay),
-        // so ordering by it alone would pick arbitrarily between a stale failure and a newer success.
-        // Preparing the identity here is pure (no IO) and mirrors what runModel would build.
-        String currentLogical = null;
-        NewsModelProfile currentProfile = profileReady && properties.getModelProfiles() != null
-                ? properties.getModelProfiles().get(profileKey) : null;
-        if (currentProfile != null) {
+
+        List<RowState> states = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            NewsIngestionService.VisibleRevision revision = revisions.get(id);
+            NewsCurationModels.EvidenceSnapshot snapshot = snapshots.get(id);
+            NewsEvidenceLedger.Overlay overlay = overlays.get(id);
+            NewsEditorialEvidence previous = previousTrials.get(id);
+            RowState state = new RowState(revision, snapshot, overlay);
+
             try {
-                currentLogical = modelProtocol.prepare(
-                        new NewsModelProtocol.Selection("production", NewsModelProtocol.Prompt.P05, profileKey, null),
-                        currentProfile, policy, snapshot, previousTrial(revision),
-                        null, overlay, properties.isLaunchPromptEnabled()).logicalCallSha256();
-            } catch (IllegalArgumentException | IllegalStateException notRunnableYet) {
-                currentLogical = null;
+                NewsEditorialEvidence evidence = NewsEditorialEvidence.from(snapshot, mapper, overlay);
+                NewsEditorialEvidence.ContentType route = evidence.route(previous, true);
+                state.eligibleType = route.name();
+                state.gateOpen = route != NewsEditorialEvidence.ContentType.SKIP;
+                if (!state.gateOpen) {
+                    state.gateReason = skipReason(evidence);
+                }
+            } catch (IllegalArgumentException ex) {
+                state.gateReason = ex.getMessage();
+            }
+            if (gates.retracted(revision.materialId())) {
+                state.eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
+                state.gateOpen = false;
+                state.gateReason = "INTEGRITY_RETRACTED";
+            } else if (gates.notice(id)) {
+                state.eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
+                state.gateOpen = false;
+                state.gateReason = "INTEGRITY_NOTICE";
+            } else if (gates.unreviewedConcern(revision.materialId(), id)) {
+                state.eligibleType = NewsEditorialEvidence.ContentType.SKIP.name();
+                state.gateOpen = false;
+                state.gateReason = "INTEGRITY_CONCERN";
+            }
+            if (profileReady) {
+                state.profileKey = profileKey;
+                state.profileReady = true;
+            } else if (state.gateReason == null) {
+                state.gateReason = profileError;
+            }
+            CandidateRow candidate = candidates.get(id);
+            if (candidate != null) {
+                state.candidateId = candidate.id();
+                state.candidateStatus = candidate.status();
+            }
+            NewsModelProfile currentProfile = state.profileReady && properties.getModelProfiles() != null
+                    ? properties.getModelProfiles().get(state.profileKey) : null;
+            if (currentProfile != null) {
+                try {
+                    state.currentLogical = modelProtocol.prepare(
+                            new NewsModelProtocol.Selection("production", NewsModelProtocol.Prompt.P05,
+                                    state.profileKey, null),
+                            currentProfile, policy, snapshot, previous,
+                            null, overlay, properties.isLaunchPromptEnabled()).logicalCallSha256();
+                } catch (IllegalArgumentException | IllegalStateException notRunnableYet) {
+                    state.currentLogical = null;
+                }
+            }
+            states.add(state);
+        }
+
+        Map<Long, LatestReceipt> receipts = loadLatestReceipts(states, policy);
+
+        List<RevisionCuration> out = new ArrayList<>(states.size());
+        for (RowState state : states) {
+            LatestReceipt receipt = receipts.get(state.revision.revisionId());
+            String latestCallId = receipt == null ? null : receipt.callId();
+            String latestReceiptState = receipt == null ? null : receipt.state();
+            String latestErrorCode = receipt == null ? null : receipt.errorCode();
+            // A terminal failure is deliberately not retried by this entry: reserveAttempt replays that receipt,
+            // so an enabled button would promise progress that cannot happen. The operator fixes the cause first
+            // (a new profile or prompt version produces a new logical call, which this ordering then shows).
+            boolean terminalFailure = "FAILED_DEFINITIVE".equals(latestReceiptState)
+                    || "FAILED_CHARGED".equals(latestReceiptState);
+            // An unresolved receipt blocks the same logical call at reserveAttempt, so the button must not offer
+            // a run the server is guaranteed to refuse.
+            boolean awaitingReconciliation = "OUTCOME_UNKNOWN".equals(latestReceiptState)
+                    || "RESERVED".equals(latestReceiptState)
+                    || "DISPATCHED".equals(latestReceiptState);
+            String gateReason = state.gateReason;
+            if (terminalFailure && gateReason == null) {
+                gateReason = "TERMINAL_FAILURE_REPLAY_ONLY";
+            } else if (awaitingReconciliation && gateReason == null) {
+                gateReason = "AWAITING_RECONCILIATION";
+            }
+            out.add(new RevisionCuration(
+                    state.revision.revisionId(), state.revision.materialId(), state.revision.source(),
+                    state.revision.sourceRecordId(), state.revision.title(), state.revision.publishedOn(),
+                    state.revision.pmid(), state.revision.doi(), state.snapshot.abstractLicense(),
+                    state.snapshot.abstractText() != null && !state.snapshot.abstractText().isBlank(),
+                    String.valueOf(state.snapshot.evidenceTier()), state.eligibleType, gateReason,
+                    state.gateOpen, state.overlay.sha256(), state.candidateId, state.candidateStatus,
+                    latestCallId, latestReceiptState, latestErrorCode,
+                    state.gateOpen && state.profileReady && properties.isEnabled()
+                            && !terminalFailure && !awaitingReconciliation,
+                    state.profileKey));
+        }
+        return out;
+    }
+
+    private Map<Long, LatestReceipt> loadLatestReceipts(List<RowState> states, String policy) {
+        Map<Long, LatestReceipt> out = new HashMap<>();
+        List<Long> logicalRevisionIds = new ArrayList<>();
+        List<String> logicalHashes = new ArrayList<>();
+        List<Long> fallbackRevisionIds = new ArrayList<>();
+        for (RowState state : states) {
+            if (state.currentLogical != null) {
+                logicalRevisionIds.add(state.revision.revisionId());
+                logicalHashes.add(state.currentLogical);
+            } else {
+                fallbackRevisionIds.add(state.revision.revisionId());
             }
         }
-        List<Map<String, Object>> receipts = currentLogical != null
-                ? jdbc.queryForList("""
-                        SELECT callId, state, errorCode FROM t_news_model_call_receipt
-                        WHERE materialRevisionId = ? AND policyVersion = ? AND logicalCallSha256 = ?
-                        ORDER BY attemptNo DESC LIMIT 1
-                        """, materialRevisionId, policy, currentLogical)
-                : jdbc.queryForList("""
-                        SELECT callId, state, errorCode FROM t_news_model_call_receipt
-                        WHERE materialRevisionId = ? AND policyVersion = ?
-                        ORDER BY COALESCE(completedat, reservedat) DESC, callId DESC LIMIT 1
-                        """, materialRevisionId, policy);
-        if (!receipts.isEmpty()) {
-            latestCallId = Objects.toString(receipts.getFirst().get("callId"), null);
-            latestReceiptState = Objects.toString(receipts.getFirst().get("state"), null);
-            latestErrorCode = Objects.toString(receipts.getFirst().get("errorCode"), null);
+        if (!logicalRevisionIds.isEmpty()) {
+            StringBuilder sql = new StringBuilder(
+                    "SELECT materialRevisionId, callId, state, errorCode FROM t_news_model_call_receipt "
+                            + "WHERE policyVersion = ? AND (materialRevisionId, logicalCallSha256) IN (");
+            List<Object> args = new ArrayList<>();
+            args.add(policy);
+            for (int i = 0; i < logicalRevisionIds.size(); i++) {
+                if (i > 0) {
+                    sql.append(',');
+                }
+                sql.append("(?, ?)");
+                args.add(logicalRevisionIds.get(i));
+                args.add(logicalHashes.get(i));
+            }
+            sql.append(") ORDER BY materialRevisionId, logicalCallSha256, attemptNo DESC, callId DESC");
+            for (Map<String, Object> row : jdbc.queryForList(sql.toString(), args.toArray())) {
+                long revisionId = ((Number) row.get("materialRevisionId")).longValue();
+                out.putIfAbsent(revisionId, new LatestReceipt(Objects.toString(row.get("callId"), null),
+                        Objects.toString(row.get("state"), null), Objects.toString(row.get("errorCode"), null)));
+            }
         }
-        // A terminal failure is deliberately not retried by this entry: reserveAttempt replays that receipt,
-        // so an enabled button would promise progress that cannot happen. The operator fixes the cause first
-        // (a new profile or prompt version produces a new logical call, which this ordering then shows).
-        boolean terminalFailure = "FAILED_DEFINITIVE".equals(latestReceiptState)
-                || "FAILED_CHARGED".equals(latestReceiptState);
-        // An unresolved receipt blocks the same logical call at reserveAttempt, so the button must not offer
-        // a run the server is guaranteed to refuse.
-        boolean awaitingReconciliation = "OUTCOME_UNKNOWN".equals(latestReceiptState)
-                || "RESERVED".equals(latestReceiptState)
-                || "DISPATCHED".equals(latestReceiptState);
-        if (terminalFailure && gateReason == null) {
-            gateReason = "TERMINAL_FAILURE_REPLAY_ONLY";
-        } else if (awaitingReconciliation && gateReason == null) {
-            gateReason = "AWAITING_RECONCILIATION";
+        if (!fallbackRevisionIds.isEmpty()) {
+            List<Object> args = new ArrayList<>();
+            args.add(policy);
+            args.addAll(fallbackRevisionIds);
+            for (Map<String, Object> row : jdbc.queryForList(
+                    "SELECT materialRevisionId, callId, state, errorCode FROM t_news_model_call_receipt "
+                            + "WHERE policyVersion = ? AND materialRevisionId IN ("
+                            + placeholders(fallbackRevisionIds.size()) + ") "
+                            + "ORDER BY materialRevisionId, COALESCE(completedat, reservedat) DESC, callId DESC",
+                    args.toArray())) {
+                long revisionId = ((Number) row.get("materialRevisionId")).longValue();
+                out.putIfAbsent(revisionId, new LatestReceipt(Objects.toString(row.get("callId"), null),
+                        Objects.toString(row.get("state"), null), Objects.toString(row.get("errorCode"), null)));
+            }
         }
-        return new RevisionCuration(
-                revision.revisionId(), revision.materialId(), revision.source(), revision.sourceRecordId(),
-                revision.title(), revision.publishedOn(), revision.pmid(), revision.doi(),
-                snapshot.abstractLicense(), snapshot.abstractText() != null && !snapshot.abstractText().isBlank(),
-                String.valueOf(snapshot.evidenceTier()), eligibleType, gateReason, gateOpen,
-                overlay.sha256(), candidateId, candidateStatus, latestCallId, latestReceiptState,
-                latestErrorCode, gateOpen && profileReady && properties.isEnabled()
-                        && !terminalFailure && !awaitingReconciliation, profileKey);
+        return out;
+    }
+
+    private Map<Long, NewsEditorialEvidence> previousTrials(
+            Collection<NewsIngestionService.VisibleRevision> revisions) {
+        List<Long> trialIds = new ArrayList<>();
+        for (NewsIngestionService.VisibleRevision revision : revisions) {
+            if ("clinicaltrials-gov".equals(revision.source())) {
+                trialIds.add(revision.revisionId());
+            }
+        }
+        if (trialIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, NewsEditorialEvidence> out = new HashMap<>();
+        jdbc.query("""
+                SELECT r.id AS currentId,
+                       p.id, p.materialId, p.source, p.sourceRecordId, p.contentDigest, p.url, p.title,
+                       p.language, p.publishedOn,
+                       DATE_FORMAT(p.updatedOn, '%Y-%m-%d') AS updatedOn,
+                       p.pmid, p.doi, p.abstractText, p.abstractLicense, p.trialJson, p.canonicalJson,
+                       p.firstTaskId, p.firstGeneration,
+                       DATE_FORMAT(p.visibleAt, '%Y-%m-%dT%H:%i:%s.%fZ') AS visibleAtUtc
+                FROM t_news_material_revision r
+                LEFT JOIN LATERAL (
+                    SELECT p.* FROM t_news_material_revision p
+                    WHERE p.materialId = r.materialId AND p.id < r.id AND p.visibleAt IS NOT NULL
+                    ORDER BY p.id DESC LIMIT 1
+                ) p ON true
+                WHERE r.id IN (""" + placeholders(trialIds.size()) + """
+                )
+                """, rs -> {
+            if (rs.getObject("id") == null) {
+                return;
+            }
+            NewsIngestionService.VisibleRevision previous = mapVisibleRevision(rs);
+            out.put(rs.getLong("currentId"),
+                    NewsEditorialEvidence.from(promptBuilder.buildSnapshot(previous), mapper));
+        }, trialIds.toArray());
+        return out;
+    }
+
+    private static NewsIngestionService.VisibleRevision mapVisibleRevision(ResultSet rs) throws SQLException {
+        return new NewsIngestionService.VisibleRevision(
+                rs.getLong("id"),
+                rs.getLong("materialId"),
+                rs.getString("source"),
+                rs.getString("sourceRecordId"),
+                rs.getString("contentDigest"),
+                rs.getString("url"),
+                rs.getString("title"),
+                rs.getString("language"),
+                rs.getString("publishedOn"),
+                parseOptionalDate(rs.getString("updatedOn")),
+                rs.getString("pmid"),
+                rs.getString("doi"),
+                rs.getString("abstractText"),
+                rs.getString("abstractLicense"),
+                rs.getString("trialJson"),
+                rs.getString("canonicalJson"),
+                rs.getString("firstTaskId"),
+                rs.getLong("firstGeneration"),
+                parseUtcInstant(rs.getString("visibleAtUtc"))
+        );
+    }
+
+    private static String placeholders(int count) {
+        return String.join(",", java.util.Collections.nCopies(count, "?"));
+    }
+
+    private record CandidateRow(long id, String status) {
+    }
+
+    private record LatestReceipt(String callId, String state, String errorCode) {
+    }
+
+    private static final class RowState {
+        final NewsIngestionService.VisibleRevision revision;
+        final NewsCurationModels.EvidenceSnapshot snapshot;
+        final NewsEvidenceLedger.Overlay overlay;
+        String eligibleType;
+        boolean gateOpen;
+        String gateReason;
+        String profileKey;
+        boolean profileReady;
+        Long candidateId;
+        String candidateStatus;
+        String currentLogical;
+
+        RowState(NewsIngestionService.VisibleRevision revision,
+                 NewsCurationModels.EvidenceSnapshot snapshot,
+                 NewsEvidenceLedger.Overlay overlay) {
+            this.revision = revision;
+            this.snapshot = snapshot;
+            this.overlay = overlay;
+        }
     }
 
     private static String skipReason(NewsEditorialEvidence evidence) {

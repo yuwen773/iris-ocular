@@ -13,7 +13,13 @@ import org.springframework.stereotype.Component;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * JDBC store for the WP-08B.2 evidence verification ledger.
@@ -56,6 +62,33 @@ public class NewsEvidenceLedgerStore {
                         rs.getString("verifiedBy"), toInstant(rs, "verifiedAt")),
                 materialRevisionId);
         return Overlay.of(materialRevisionId, active);
+    }
+
+    /** Batch form of {@link #overlay(long)}: one query for all revisions, same per-revision digest. */
+    public Map<Long, Overlay> overlays(Collection<Long> materialRevisionIds) {
+        Map<Long, Overlay> out = new HashMap<>();
+        if (materialRevisionIds == null || materialRevisionIds.isEmpty()) {
+            return out;
+        }
+        List<Long> ids = new ArrayList<>(new LinkedHashSet<>(materialRevisionIds));
+        Map<Long, List<Active>> grouped = new HashMap<>();
+        jdbc.query("SELECT materialRevisionId, attribute, value, method, evidenceUrl, sourceVersion, "
+                        + "verifiedBy, verifiedAt FROM t_news_evidence_verification "
+                        + "WHERE materialRevisionId IN ("
+                        + String.join(",", Collections.nCopies(ids.size(), "?"))
+                        + ") AND revokedAt IS NULL ORDER BY materialRevisionId, attribute",
+                rs -> {
+                    long revisionId = rs.getLong("materialRevisionId");
+                    grouped.computeIfAbsent(revisionId, key -> new ArrayList<>()).add(new Active(
+                            Attribute.valueOf(rs.getString("attribute")), rs.getString("value"),
+                            Method.valueOf(rs.getString("method")), rs.getString("evidenceUrl"),
+                            rs.getString("sourceVersion"), rs.getString("verifiedBy"),
+                            toInstant(rs, "verifiedAt")));
+                }, ids.toArray());
+        for (Long id : ids) {
+            out.put(id, Overlay.of(id, grouped.getOrDefault(id, List.of())));
+        }
+        return out;
     }
 
     /**
