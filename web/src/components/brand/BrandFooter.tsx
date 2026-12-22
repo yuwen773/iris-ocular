@@ -58,7 +58,7 @@ export function BrandFooter({
               诊断 Agent
             </Link>
             <Link className="brand-foot__link" to="/news">
-              新闻资讯
+              科研资讯
             </Link>
           </nav>
 

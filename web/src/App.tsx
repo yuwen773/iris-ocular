@@ -156,7 +156,9 @@ export function AuthRedirect() {
       // 已经在登录/注册页就别再跳，否则会自己跟自己打转
       if (location.pathname === "/login" || location.pathname === "/register") return
       const back = `${location.pathname}${location.search}`
-      navigate(`/login?redirect=${encodeURIComponent(back)}`, { replace: true })
+      // 本来登录着、现在失效了：落地页要能解释「为什么被送到这里」。
+      const reason = code === 40100 && status === "authed" ? "&reason=expired" : ""
+      navigate(`/login?redirect=${encodeURIComponent(back)}${reason}`, { replace: true })
     }
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
@@ -184,7 +186,7 @@ const appRoutes = createRoutesFromElements(
     <Route path="/agent" handle={{ title: "诊断 Agent · Iris" }} element={<AgentPage />} />
     <Route path="/agent/collaboration" handle={{ title: "多智能体协作 · Iris", scene: "intelligence" }} element={<CollaborationPage />} />
     <Route path="/doctor-reviews" handle={{ title: "医生复核 · Iris", scene: "intelligence" }} element={<DoctorReviewsPage />} />
-    <Route path="/news" handle={{ title: "健康资讯 · Iris", scene: "editorial" }} element={<NewsPage />} />
+    <Route path="/news" handle={{ title: "科研资讯 · Iris", scene: "editorial" }} element={<NewsPage />} />
     <Route path="/news/:id" handle={{ title: "资讯详情 · Iris", scene: "editorial" }} element={<NewsDetailPage />} />
     <Route path="/profile" handle={{ title: "个人中心 · Iris", scene: "clinical" }} element={<ProfilePage />} />
     <Route path="/records" handle={{ title: "判读记录 · Iris", scene: "clinical" }} element={<RecordsPage />} />

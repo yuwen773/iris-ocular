@@ -15,8 +15,8 @@ import {
 export const ADMIN_NAV = [
   { to: "/admin/dashboard", code: "01", label: "仪表盘", icon: LayoutDashboard },
   { to: "/admin/users", code: "02", label: "用户管理", icon: Users },
-  { to: "/admin/news", code: "03", label: "新闻管理", icon: Newspaper },
-  { to: "/admin/diagnosis", code: "04", label: "诊断管理", icon: Stethoscope },
+  { to: "/admin/news", code: "03", label: "资讯管理", icon: Newspaper },
+  { to: "/admin/diagnosis", code: "04", label: "判读管理", icon: Stethoscope },
   { to: "/admin/knowledge", code: "05", label: "知识库", icon: Library },
   { to: "/admin/data-analysis", code: "06", label: "数据分析", icon: ChartColumn },
   { to: "/admin/feedback", code: "07", label: "意见反馈", icon: MessageSquareText },

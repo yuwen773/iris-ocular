@@ -30,25 +30,64 @@ export function notificationTypeLabel(type: string | null | undefined): string {
   return (type && TYPE_LABELS.get(type)) || "其他通知"
 }
 
+/** 深链需要的字段。只读服务端返回的 refType / refId / type，不从正文里猜 id。 */
+export type NotificationLinkTarget = {
+  refType?: string | null
+  refId?: string | null
+  type?: string | null
+}
+
 /**
  * 点进通知后落在哪个页面。
  *
- * <p>只跳列表页、不带记录 id：关联对象可能已被删除，而通知是历史消息，
- * 不应该因为点进去是 404 就变成一条坏消息。认不出的关联类型返回 null，
- * 页面只标已读、不跳转。
+ * <p>能定位到具体条目就带 id（判读记录、公开资讯）；反馈没有独立详情路由，
+ * 用锚点回到那一条。管理端稿件通知只对管理员开放——患者点进去不能落到
+ * 管理端工作台，那既没有权限，也不是给患者看的东西。
+ *
+ * <p>认不出的关联类型返回 null：页面只标已读、不跳转。
  */
-export function notificationTargetPath(refType: string | null | undefined): string | null {
+export function notificationTargetPath(
+  target: NotificationLinkTarget | null | undefined,
+  options: { isAdmin?: boolean } = {},
+): string | null {
+  if (!target) return null
+  const { refType, refId } = target
+  const segment = (value: string) => encodeURIComponent(value)
   switch (refType) {
     case "DIAGNOSIS_TASK":
-      return "/records"
+      return refId ? `/records/${segment(refId)}` : "/records"
     case "USER_FEEDBACK":
-      return "/feedback"
+      return refId ? `/feedback#feedback-${segment(refId)}` : "/feedback"
     case "NEWS":
+      if (options.isAdmin) return "/admin/news-workbench"
+      return refId ? `/news/${segment(refId)}` : "/news"
     case "NEWS_MATERIAL":
     case "NEWS_SOURCE":
-      return "/admin/news-workbench"
+      // 资料修订与信源采集只有管理端有页面；患者端没有可去的对应条目。
+      return options.isAdmin ? "/admin/news-workbench" : null
     default:
       return null
+  }
+}
+
+/** 条目上那句「点进去做什么」；与 {@link notificationTargetPath} 同一判断口径。 */
+export function notificationTargetLabel(
+  target: NotificationLinkTarget,
+  options: { isAdmin?: boolean } = {},
+): string {
+  if (!notificationTargetPath(target, options)) return "已记录"
+  switch (target.refType) {
+    case "USER_FEEDBACK":
+      return "去「我的反馈」查看回复"
+    case "DIAGNOSIS_TASK":
+      return "去「判读记录」查看"
+    case "NEWS":
+      return options.isAdmin ? "去资讯工作台查看" : "查看这条资讯"
+    case "NEWS_MATERIAL":
+    case "NEWS_SOURCE":
+      return "去资讯工作台查看"
+    default:
+      return "查看"
   }
 }
 

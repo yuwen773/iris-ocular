@@ -180,9 +180,10 @@ export function AdminDataAnalysisPage(): ReactElement {
             type="button"
             className="admin-analytics__retry"
             onClick={() => void analyticsQuery.refetch()}
+            disabled={analyticsQuery.isFetching}
           >
             <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
-            重试
+            {analyticsQuery.isFetching ? "正在重试…" : "重试"}
           </button>
         </div>
       ) : null}
@@ -192,7 +193,7 @@ export function AdminDataAnalysisPage(): ReactElement {
           <span className="admin-analytics__skeleton admin-analytics__skeleton--strip" />
           <span className="admin-analytics__skeleton admin-analytics__skeleton--panel" />
           <span className="admin-analytics__skeleton admin-analytics__skeleton--panel" />
-          <span className="admin-analytics__sr-only">统计载入中</span>
+          <span className="admin-analytics__sr-only">统计加载中</span>
         </div>
       ) : null}
 
@@ -207,11 +208,11 @@ export function AdminDataAnalysisPage(): ReactElement {
           <div className="panel__body">
             <p className="admin-analytics__empty-copy">
               窗口内没有判读记录，也没有复核或数据质量异常，因此拒识归因、模型版本、
-              置信度与图像质量都没有可统计的样本。把统计窗口拉长，或到诊断管理查看全量记录。
+              置信度与图像质量都没有可统计的样本。把统计窗口拉长，或到判读管理查看全量记录。
             </p>
             <div className="admin-analytics__empty-actions">
               <Link className="action-row__link" to="/admin/diagnosis">
-                打开诊断管理
+                打开判读管理
               </Link>
               <button
                 type="button"
@@ -267,7 +268,7 @@ export function AdminDataAnalysisPage(): ReactElement {
               <div className="panel__body">
                 <p className="admin-analytics__empty-copy">
                   {section === "review"
-                    ? "窗口内没有入队、完成或待复核的记录；历史复核数据仍以复核完成时间为准，换个窗口或到诊断管理核对。"
+                    ? "窗口内没有入队、完成或待复核的记录；历史复核数据仍以复核完成时间为准，换个窗口或到判读管理核对。"
                     : "窗口内没有判读记录，模型版本与图像质量暂无样本。"}
                 </p>
               </div>

@@ -35,7 +35,7 @@ import { UPLOAD_LIMIT_HINT } from "@/lib/uploadLimits"
 /**
  * 首页（P04，DS-00 母版）· 首批 UI 改版 + 长页章节。
  *
- * <p>页面顺序：**中文首屏 → 三张任务卡 → 六个长页章节 → 研究与动态 → 信任条
+ * <p>页面顺序：**中文首屏 → 三张任务卡 → 六个长页章节 → 科研资讯 → 信任条
  * → 判读边界 → 开始判读**。长页章节（输入 / 模型读的结构 / 怎么用 / 判读记录 /
  * Agent / 开始）沿用改版前的叙事顺序，控件与版式换成首批的令牌与 Glisse；
  * 首屏右侧的三维卡与光学弧带是 CSS，不再挂 GPU 主视觉。
@@ -56,8 +56,8 @@ const HOME_SECTIONS = [
   { href: "#specimen", label: "模型读什么" },
   { href: "#how", label: "怎么用" },
   { href: "#record", label: "判读记录" },
-  { href: "#agent", label: "Agent" },
-  { href: "#news", label: "研究与动态" },
+  { href: "#agent", label: "诊断 Agent" },
+  { href: "#news", label: "科研资讯" },
   { href: "#bounds", label: "判读边界" },
   { href: "#start", label: "开始" },
 ]
@@ -65,11 +65,11 @@ const HOME_SECTIONS = [
 /** 首屏下沿的四个去处。协作入口受功能开关控制：关掉就不给一个点不开的链接。 */
 const HERO_CHIPS = [
   { to: "/diagnosis", label: "影像判读", icon: ScanEye },
-  { to: "/agent", label: "循证问答", icon: BotMessageSquare },
+  { to: "/agent", label: "诊断 Agent", icon: BotMessageSquare },
   ...(import.meta.env.VITE_COLLABORATION_ENABLED === "true"
-    ? [{ to: "/agent/collaboration", label: "多 Agent 协作", icon: Workflow }]
+    ? [{ to: "/agent/collaboration", label: "多智能体协作", icon: Workflow }]
     : []),
-  { to: "/news", label: "研究精选", icon: BookOpen },
+  { to: "/news", label: "科研资讯", icon: BookOpen },
 ]
 
 /** 三张任务卡：母版的顺序与标题。第三张同样受协作开关控制。 */
@@ -82,7 +82,7 @@ const TASK_CARDS = [
   },
   {
     to: "/agent",
-    title: "Iris Agent",
+    title: "诊断 Agent",
     body: "围绕眼科问题进行循证问答与知识检索",
     icon: BotMessageSquare,
   },
@@ -311,7 +311,7 @@ export function LandingPage() {
                   开始判读
                 </Button>
                 <Button onClick={() => navigate("/agent")}>
-                  了解 Agent
+                  了解诊断 Agent
                 </Button>
               </div>
 
@@ -640,7 +640,7 @@ export function LandingPage() {
                   ))}
                 </ol>
                 <Button onClick={() => navigate("/agent")}>
-                  打开 Agent
+                  打开诊断 Agent
                   <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </div>
@@ -667,13 +667,13 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* ── 研究与动态：真实公开列表，最多三条 ───────────────── */}
+        {/* ── 科研资讯：真实公开列表，最多三条 ─────────────────── */}
         <section className="home-news" id="news" aria-labelledby="home-news-title">
           <div className="wrap">
             <div className="home-news__head">
               <h2 className="home-section-title" id="home-news-title">
                 <BookOpen size={18} strokeWidth={1.75} aria-hidden="true" />
-                研究与动态
+                科研资讯
               </h2>
               <Link className="home-news__more" to="/news">
                 查看更多
@@ -683,7 +683,7 @@ export function LandingPage() {
 
             {newsQuery.isPending ? (
               <div className="home-news__skeleton" role="status" aria-live="polite">
-                <span className="sr-only">正在加载资讯…</span>
+                <span className="sr-only">加载中…</span>
                 {Array.from({ length: NEWS_PAGE_SIZE }, (_, index) => (
                   <div className="home-news__plate" key={index} aria-hidden="true">
                     <span className="home-news__bar" />
@@ -795,7 +795,7 @@ export function LandingPage() {
               >
                 开始判读
               </Button>
-              <Button onClick={() => navigate("/agent")}>了解 Agent</Button>
+              <Button onClick={() => navigate("/agent")}>了解诊断 Agent</Button>
             </div>
             <span className="home-start__note num">
               只接受眼底相机拍摄的彩色眼底照片 · 单张{UPLOAD_LIMIT_HINT}

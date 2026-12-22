@@ -14,12 +14,12 @@ import { Modal } from "@/components/admin/Modal"
 import { StatTile } from "@/components/admin/StatTile"
 import { useManualTabStops } from "@/components/ui/useManualTabStops"
 import { RiskTag } from "@/components/RiskTag"
-import { FaultNote } from "@/components/fault"
+import { FaultNote, useFault } from "@/components/fault"
 import { createNewsFromCandidate } from "@/lib/adminApi"
-import { newsStatusView } from "@/lib/adminDomain"
+import { newsStatusView, userRoleView } from "@/lib/adminDomain"
 import { describeError, type ErrorDetail } from "@/lib/api"
 import { formatTimestamp } from "@/lib/domain"
-import { fault } from "@/lib/faults"
+import { fault, infoFault } from "@/lib/faults"
 import {
   candidateStatusView,
   configureWorkbenchBudget,
@@ -69,6 +69,16 @@ import { queryKeys } from "@/lib/queryKeys"
 import { AdminNewsIssuePreview } from "./AdminNewsIssuePreview"
 import { AdminNewsCollectionSchedule } from "./AdminNewsCollectionSchedule"
 import { AdminNewsDailyCuration } from "./AdminNewsDailyCuration"
+import {
+  benchModeLabel,
+  budgetScopeLabel,
+  claimFieldLabel,
+  evidenceMethodLabel,
+  evidenceValueLabel,
+  newsSourceLabel,
+  taskEventActionLabel,
+  violationCodeLabel,
+} from "./adminNewsLabels"
 
 type WorkbenchTab = "candidates" | "curation" | "tasks" | "sources" | "budgets" | "bench" | "issue"
 
@@ -128,11 +138,36 @@ function readTab(value: string | null): WorkbenchTab {
   return TABS.some((tab) => tab.key === value) ? (value as WorkbenchTab) : "candidates"
 }
 
+/** 本地日期 → YYYY-MM-DD。用本地时区而不是 toISOString，避免东八区凌晨被读成前一天。 */
+function localIsoDate(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/**
+ * 手动入队的默认采集窗口：昨天 → 今天（本地日期）。
+ *
+ * <p>窗口止是开区间，所以「昨天到今天」正好覆盖一整天。默认值随当前时间走，
+ * 不再写死一个已经过去的日子——写死的窗口只会让人照着提交一个空窗口。
+ */
+function defaultEnqueueWindow(): { start: string; end: string } {
+  const end = new Date()
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1)
+  return { start: localIsoDate(start), end: localIsoDate(end) }
+}
+
+/** 美元输入 → 服务端微美元。非数字返回 NaN，由提交前守卫拦下。 */
+function usdToMicros(value: string): number {
+  const usd = Number(value)
+  return Number.isFinite(usd) ? Math.round(usd * 1_000_000) : Number.NaN
+}
+
 export function AdminNewsWorkbenchPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = readTab(searchParams.get("tab"))
   const { listFocusProps, tabStopProps } = useManualTabStops(activeTab)
   const queryClient = useQueryClient()
+  const { push } = useFault()
 
   const [actionError, setActionError] = useState<ErrorDetail | null>(null)
   const [actionNote, setActionNote] = useState<string | null>(null)
@@ -153,14 +188,17 @@ export function AdminNewsWorkbenchPage(): ReactElement {
   const [retryTarget, setRetryTarget] = useState<CollectionTask | null>(null)
   const [retryBusy, setRetryBusy] = useState(false)
   const [retryForm, setRetryForm] = useState({ maxAttempts: "3", note: "" })
-  const [enqueueForm, setEnqueueForm] = useState({
-    taskId: "",
-    source: "pubmed",
-    sourceConfigVersion: "1",
-    query: "ophthalmology OR myopia",
-    windowStartOn: "2026-10-01",
-    windowEndBefore: "2026-10-02",
-    maxAttempts: "3",
+  const [enqueueForm, setEnqueueForm] = useState(() => {
+    const window = defaultEnqueueWindow()
+    return {
+      taskId: "",
+      source: "pubmed",
+      sourceConfigVersion: "1",
+      query: "ophthalmology OR myopia",
+      windowStartOn: window.start,
+      windowEndBefore: window.end,
+      maxAttempts: "3",
+    }
   })
 
   const [toggleTarget, setToggleTarget] = useState<SourceDetail | null>(null)
@@ -182,11 +220,13 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     scope: "GLOBAL",
     maxCalls: "50",
     maxTokens: "200000",
-    maxCostMicros: "2000000",
+    // 管理员按美元填写；提交时换算成服务端微美元，不再让人心算 10^-6。
+    maxCostUsd: "2",
   })
   const [resetCircuitTarget, setResetCircuitTarget] = useState<BudgetSummary | null>(null)
   const [resetCircuitBusy, setResetCircuitBusy] = useState(false)
   const [reclaimBusy, setReclaimBusy] = useState(false)
+  const [refreshBusy, setRefreshBusy] = useState(false)
 
   const [reconcileTarget, setReconcileTarget] = useState<CallReceipt | null>(null)
   const [reconcileBusy, setReconcileBusy] = useState(false)
@@ -196,7 +236,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     recoveredRawJson: string
     promptTokens: string
     completionTokens: string
-    actualCostMicros: string
+    actualCostUsd: string
     providerRequestId: string
   }>({
     resolution: "CONFIRMED_NOT_CHARGED",
@@ -204,7 +244,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     recoveredRawJson: "",
     promptTokens: "",
     completionTokens: "",
-    actualCostMicros: "",
+    actualCostUsd: "",
     providerRequestId: "",
   })
 
@@ -216,14 +256,28 @@ export function AdminNewsWorkbenchPage(): ReactElement {
   const [lastRun, setLastRun] = useState<{ material: CurationMaterial; run: CurationRun } | null>(null)
   const [materializeBusy, setMaterializeBusy] = useState(false)
   const [evidenceBusy, setEvidenceBusy] = useState(false)
+  // 撤回是证据的「撤销」：一次点击就让准入门禁失效，必须确认并留下原因。
+  const [revokeTarget, setRevokeTarget] = useState<EvidenceVerification | null>(null)
+  const [revokeNote, setRevokeNote] = useState("")
   const [evidenceForm, setEvidenceForm] = useState({
     attribute: "PEER_REVIEW",
     value: "VERIFIED",
     method: "PUBMED_RECORD",
     evidenceUrl: "",
-    sourceVersion: "pubmed-2026",
+    // 不预填任何「来源版本」：上一份资料的值跟着换到下一份，就是把 A 的版本记到 B 头上。
+    sourceVersion: "",
     evidenceNote: "",
   })
+
+  /** 打开另一份资料的核验抽屉：清掉上一份资料留下的链接、版本与备注。 */
+  function openEvidenceDrawer(material: CurationMaterial) {
+    setActionError(null)
+    setActionNote(null)
+    setRevokeTarget(null)
+    setRevokeNote("")
+    setEvidenceForm((f) => ({ ...f, evidenceUrl: "", sourceVersion: "", evidenceNote: "" }))
+    setEvidenceMaterial(material)
+  }
 
   const overviewQuery = useQuery({
     queryKey: queryKeys.admin.newsWorkbench.overview,
@@ -260,6 +314,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     queryKey: queryKeys.admin.newsWorkbench.tasks(taskParams),
     queryFn: () => listWorkbenchTasks(taskParams),
     enabled: activeTab === "tasks",
+    // 采集队列是 Worker 在后台推进的：停在任务页时每 30 秒静默刷新一次，
+    // 切到别的页签就停，不在后台持续打接口。
+    refetchInterval: activeTab === "tasks" ? 30_000 : false,
   })
 
   const leaseQuery = useQuery({
@@ -343,14 +400,14 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       setLastRun({ material, run })
       setActionNote(
         run.replayed
-          ? `精选运行复用既有回执（${run.state}），未发起新的模型调用。`
+          ? `精选运行复用既有回执（${receiptStateView(run.state).label}），未发起新的模型调用。`
           : run.state === "SUCCEEDED"
-            ? "精选运行完成：SUCCEEDED。"
+            ? "精选运行完成：已成功。"
             : run.state === "OUTCOME_UNKNOWN"
-              ? "精选运行结束：结果未知（OUTCOME_UNKNOWN），系统不会自动重发，请先人工对账。"
+              ? "精选运行结束：结果未知，系统不会自动重发，请先人工对账。"
               : run.state === "FAILED_CHARGED"
-                ? "精选运行结束：已扣费但输出未通过契约（FAILED_CHARGED），未生成候选。"
-                : `精选运行结束：确定性失败（${run.state}），未生成候选。`,
+                ? "精选运行结束：已扣费但输出未通过契约，未生成候选。"
+                : `精选运行结束：确定性失败（${receiptStateView(run.state).label}），未生成候选。`,
       )
       await queryClient.invalidateQueries({ queryKey: queryKeys.admin.newsWorkbench.all })
     } catch (err) {
@@ -396,7 +453,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         ...(evidenceForm.sourceVersion ? { sourceVersion: evidenceForm.sourceVersion } : {}),
         ...(evidenceForm.evidenceNote ? { evidenceNote: evidenceForm.evidenceNote } : {}),
       })
-      setActionNote("已登记证据核验。")
+      // 回执走浮条：抽屉盖住了页面体上的页内提示。
+      push(infoFault("已登记证据核验，准入门禁会按新的核验集合重算。"))
       setEvidenceForm((f) => ({ ...f, evidenceUrl: "", evidenceNote: "" }))
       await queryClient.invalidateQueries({ queryKey: queryKeys.admin.newsWorkbench.all })
     } catch (err) {
@@ -406,13 +464,16 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     }
   }
 
-  async function handleRevokeEvidence(verification: EvidenceVerification) {
+  async function handleRevokeEvidence(verification: EvidenceVerification, note?: string) {
+    if (evidenceBusy) return
     setEvidenceBusy(true)
     setActionError(null)
     setActionNote(null)
     try {
-      await revokeEvidenceVerification(verification.id)
-      setActionNote("已撤回证据核验；依赖它的候选需重新核验才能建稿。")
+      await revokeEvidenceVerification(verification.id, note?.trim() ? { note: note.trim() } : {})
+      setRevokeTarget(null)
+      setRevokeNote("")
+      push(infoFault("已撤回这条证据核验；依赖它的候选需重新核验才能建稿。"))
       await queryClient.invalidateQueries({ queryKey: queryKeys.admin.newsWorkbench.all })
     } catch (err) {
       setActionError(describeError(err))
@@ -431,6 +492,21 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     await queryClient.invalidateQueries({ queryKey: queryKeys.admin.newsWorkbench.all })
   }
 
+  /** 手动刷新：按钮进入忙碌态，完成后留一句回执——按下去不能没有回应。 */
+  async function handleRefresh() {
+    if (refreshBusy) return
+    setRefreshBusy(true)
+    setActionError(null)
+    try {
+      await refreshAll()
+      setActionNote("数据已刷新。")
+    } catch (cause) {
+      setActionError(describeError(cause))
+    } finally {
+      setRefreshBusy(false)
+    }
+  }
+
   async function handleCreateDraft(candidateId: string, submitForReview: boolean) {
     if (draftingBusy) return
     setDraftingBusy(true)
@@ -440,10 +516,12 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     try {
       const newsId = await createNewsFromCandidate(candidateId, submitForReview)
       setCreatedNewsId(newsId)
-      setActionNote(
-        submitForReview
-          ? `已从候选 #${candidateId} 建稿并提交审核，资讯 ID #${newsId}。`
-          : `已从候选 #${candidateId} 保存草稿，资讯 ID #${newsId}。`,
+      push(
+        infoFault(
+          submitForReview
+            ? `已从候选 #${candidateId} 建稿并提交审核，资讯编号 #${newsId}。`
+            : `已从候选 #${candidateId} 保存草稿，资讯编号 #${newsId}。`,
+        ),
       )
       await Promise.all([
         refreshAll(),
@@ -473,7 +551,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         maxAttempts: Number(enqueueForm.maxAttempts) || 3,
       })
       setEnqueueOpen(false)
-      setActionNote(`已入队采集任务 ${created.taskId}（${created.source}）。`)
+      push(infoFault(`已入队采集任务 ${created.taskId}（${newsSourceLabel(created.source)}）。`))
       await refreshAll()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -494,7 +572,11 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         ...(retryForm.note.trim() ? { note: retryForm.note.trim() } : {}),
       })
       setRetryTarget(null)
-      setActionNote(`已重新打开失败窗口 ${reopened.taskId}，当前状态 ${reopened.status}。`)
+      push(
+        infoFault(
+          `已重新打开失败窗口 ${reopened.taskId}，当前状态：${taskStatusView(reopened.status).label}。`,
+        ),
+      )
       await refreshAll()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -511,7 +593,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     try {
       const updated = await toggleWorkbenchSource(toggleTarget.source, !toggleTarget.enabled)
       setToggleTarget(null)
-      setActionNote(`信源 ${updated.source} 已${updated.enabled ? "启用" : "停用"}。`)
+      push(
+        infoFault(`信源 ${newsSourceLabel(updated.source)} 已${updated.enabled ? "启用" : "停用"}。`),
+      )
       await refreshAll()
     } catch (cause) {
       setToggleTarget(null)
@@ -537,7 +621,11 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       })
       const targetName = configTarget
       setConfigTarget(null)
-      setActionNote(`已登记信源 ${targetName} 配置版本 v${configForm.sourceConfigVersion}。`)
+      push(
+        infoFault(
+          `已登记信源 ${newsSourceLabel(targetName)} 配置版本 v${configForm.sourceConfigVersion}。`,
+        ),
+      )
       await refreshAll()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -552,16 +640,24 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     setBudgetBusy(true)
     setActionError(null)
     setActionNote(null)
+    const maxCostMicros = usdToMicros(budgetForm.maxCostUsd)
+    if (!Number.isFinite(maxCostMicros)) {
+      setBudgetBusy(false)
+      setActionError({ code: null, text: "最大费用要填美元金额，例如 2 或 0.5。" })
+      return
+    }
     try {
       const saved = await configureWorkbenchBudget({
         budgetDate: budgetForm.budgetDate.trim(),
         scope: budgetForm.scope.trim() || "GLOBAL",
         maxCalls: Number(budgetForm.maxCalls),
         maxTokens: Number(budgetForm.maxTokens),
-        maxCostMicros: Number(budgetForm.maxCostMicros),
+        maxCostMicros,
       })
       setBudgetOpen(false)
-      setActionNote(`已更新 ${saved.budgetDate}（${saved.scope}）日额度上限。`)
+      push(
+        infoFault(`已更新 ${saved.budgetDate}（${budgetScopeLabel(saved.scope)}）的日额度上限。`),
+      )
       await refreshAll()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -581,7 +677,11 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         scope: resetCircuitTarget.scope,
       })
       setResetCircuitTarget(null)
-      setActionNote(`已解除 ${saved.budgetDate}（${saved.scope}）鉴权熔断。`)
+      push(
+        infoFault(
+          `已解除 ${saved.budgetDate}（${budgetScopeLabel(saved.scope)}）的鉴权熔断。`,
+        ),
+      )
       await refreshAll()
     } catch (cause) {
       setResetCircuitTarget(null)
@@ -599,7 +699,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     try {
       const result = await reclaimStaleWorkbenchCalls()
       setActionNote(
-        `超时回执回收完成：未出站释放 ${result.abortedPreIoCount} 条，转入 OUTCOME_UNKNOWN ${result.markedUnknownCount} 条。`,
+        `超时回执回收完成：未出站释放 ${result.abortedPreIoCount} 条，转入「结果未知」${result.markedUnknownCount} 条。`,
       )
       await refreshAll()
     } catch (cause) {
@@ -617,6 +717,11 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     setActionNote(null)
     try {
       const needsUsage = reconcileForm.resolution !== "CONFIRMED_NOT_CHARGED"
+      const actualCostMicros = usdToMicros(reconcileForm.actualCostUsd)
+      if (needsUsage && !Number.isFinite(actualCostMicros)) {
+        setActionError({ code: null, text: "实际费用要填美元金额，例如 0.05。" })
+        return
+      }
       const updated = await reconcileWorkbenchReceipt(reconcileTarget.callId, {
         resolution: reconcileForm.resolution,
         ...(reconcileForm.note.trim() ? { note: reconcileForm.note.trim() } : {}),
@@ -627,7 +732,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           ? {
               promptTokens: Number(reconcileForm.promptTokens),
               completionTokens: Number(reconcileForm.completionTokens),
-              actualCostMicros: Number(reconcileForm.actualCostMicros),
+              actualCostMicros,
             }
           : {}),
         ...(reconcileForm.providerRequestId.trim()
@@ -635,7 +740,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           : {}),
       })
       setReconcileTarget(null)
-      setActionNote(`回执 ${updated.callId} 已对账为 ${updated.state}。`)
+      push(
+        infoFault(`回执 ${updated.callId} 已对账为「${receiptStateView(updated.state).label}」。`),
+      )
       await refreshAll()
     } catch (cause) {
       setActionError(describeError(cause))
@@ -653,7 +760,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         <div>
           <strong>{row.suggestedTitle || "（未生成建议标题）"}</strong>
           <div className="admin-workbench__mono">
-            {row.source} · {row.sourceRecordId}
+            {newsSourceLabel(row.source)} · {row.sourceRecordId}
           </div>
         </div>
       ),
@@ -681,7 +788,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
     },
     {
       key: "linkedNewsId",
-      title: "关联新闻",
+      title: "关联资讯",
       width: "18%",
       render: (row) =>
         row.linkedNewsId ? (
@@ -726,7 +833,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         <div>
           <span className="admin-workbench__mono">{row.taskId}</span>
           <div className="admin-workbench__mono">
-            {row.source} · cfg v{row.sourceConfigVersion} · {row.taskType === "AUTO" ? "自动" : "人工"}
+            {newsSourceLabel(row.source)} · 配置 v{row.sourceConfigVersion} ·{" "}
+            {row.taskType === "AUTO" ? "自动" : "人工"}
           </div>
         </div>
       ),
@@ -749,7 +857,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             <RiskTag risk={view.risk}>{view.label}</RiskTag>{" "}
             {row.leaseExpired ? <RiskTag risk="critical">租约已过期</RiskTag> : null}
             {row.lastFailureCode ? (
-              <div className="admin-workbench__mono">{row.lastFailureCode}</div>
+              <div className="admin-workbench__mono">错误码：{row.lastFailureCode}</div>
             ) : null}
           </div>
         )
@@ -776,8 +884,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       width: "10%",
       mono: true,
       render: (row) =>
-        `gen ${row.generation} · ${row.attemptCount}/${row.maxAttempts}` +
-        (row.leaseWorkerId ? ` (${row.leaseWorkerId})` : ""),
+        `第 ${row.generation} 代 · ${row.attemptCount}/${row.maxAttempts}` +
+        (row.leaseWorkerId ? ` · 领取方：${row.leaseWorkerId}` : ""),
     },
     {
       key: "action",
@@ -811,7 +919,12 @@ export function AdminNewsWorkbenchPage(): ReactElement {
 
   const budgetColumns: Column<BudgetSummary>[] = [
     { key: "budgetDate", title: "UTC 日期", width: "14%", mono: true },
-    { key: "scope", title: "作用域", width: "12%", mono: true },
+    {
+      key: "scope",
+      title: "作用域",
+      width: "12%",
+      render: (b) => budgetScopeLabel(b.scope),
+    },
     {
       key: "maxCalls",
       title: "调用 (用/预/限)",
@@ -880,7 +993,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         return (
           <div>
             <RiskTag risk={view.risk}>{view.label}</RiskTag>
-            {r.errorCode ? <div className="admin-workbench__mono">{r.errorCode}</div> : null}
+            {r.errorCode ? (
+              <div className="admin-workbench__mono">错误码：{r.errorCode}</div>
+            ) : null}
           </div>
         )
       },
@@ -922,7 +1037,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 recoveredRawJson: "",
                 promptTokens: "",
                 completionTokens: "",
-                actualCostMicros: "",
+                actualCostUsd: "",
                 providerRequestId: r.providerRequestId ?? "",
               })
               setReconcileTarget(r)
@@ -939,12 +1054,12 @@ export function AdminNewsWorkbenchPage(): ReactElement {
   const benchColumns: Column<BenchRunSummary>[] = [
     {
       key: "runId",
-      title: "Run ID / 模式",
+      title: "运行 ID / 模式",
       width: "24%",
       render: (r) => (
         <div>
           <div className="admin-workbench__mono">{r.runId}</div>
-          <div className="admin-workbench__mono">{r.mode}</div>
+          <div className="admin-workbench__mono">{benchModeLabel(r.mode)}</div>
         </div>
       ),
     },
@@ -991,7 +1106,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         <div className="admin-workbench__claimcard">
           <strong>{r.title || "（无标题）"}</strong>
           <span className="admin-workbench__mono">
-            {r.source} · {r.sourceRecordId} · rev {r.materialRevisionId}
+            {newsSourceLabel(r.source)} · {r.sourceRecordId} · 修订 {r.materialRevisionId}
           </span>
         </div>
       ),
@@ -1041,7 +1156,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           <div className="admin-workbench__claimcard">
             {r.latestReceiptState ? <RiskTag risk={view.risk}>{view.label}</RiskTag> : "—"}
             {r.latestErrorCode ? (
-              <span className="admin-workbench__mono">{r.latestErrorCode}</span>
+              <span className="admin-workbench__mono">错误码：{r.latestErrorCode}</span>
             ) : null}
           </div>
         )
@@ -1071,7 +1186,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           <button
             type="button"
             className="admin-btn admin-btn--ghost admin-btn--sm"
-            onClick={() => setEvidenceMaterial(r)}
+            onClick={() => openEvidenceDrawer(r)}
           >
             证据核验
           </button>
@@ -1114,7 +1229,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         code="08"
         title="资讯引擎工作台"
         eyebrow="ADMIN · NEWS ENGINE"
-        description="基于 WP-02 至 WP-04 已持久化数据进行任务追踪、信源/预算治理、候选证据审查、未知回执对账与 NewsBench 只读审阅。"
+        description="基于已持久化的采集、候选与回执数据，进行任务追踪、信源与预算治理、候选证据审查、未知回执对账与 NewsBench 只读审阅。"
         meta={
           <span className="admin-workbench__statusbadge">
             {overview ? (
@@ -1127,9 +1242,14 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           </span>
         }
         actions={
-          <button type="button" className="admin-btn admin-btn--ghost" onClick={() => void refreshAll()}>
+          <button
+            type="button"
+            className="admin-btn admin-btn--ghost"
+            onClick={() => void handleRefresh()}
+            disabled={refreshBusy}
+          >
             <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
-            刷新数据
+            {refreshBusy ? "正在刷新…" : "刷新数据"}
           </button>
         }
       />
@@ -1266,8 +1386,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 }}
               >
                 <option value="">全部候选状态</option>
-                <option value="CURATED_ACCEPTED">已通过 (CURATED_ACCEPTED)</option>
-                <option value="CURATED_NEEDS_REVIEW">需复核 (CURATED_NEEDS_REVIEW)</option>
+                <option value="CURATED_ACCEPTED">已通过</option>
+                <option value="CURATED_NEEDS_REVIEW">需复核</option>
                 <option value="REJECTED_EVIDENCE_VIOLATION">证据违规</option>
                 <option value="CURATED_REJECTED">已淘汰</option>
                 <option value="NEEDS_RECONCILIATION">待对账</option>
@@ -1284,7 +1404,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 <option value="">全部信源</option>
                 {SOURCES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {newsSourceLabel(s)}
                   </option>
                 ))}
               </select>
@@ -1302,7 +1422,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               candStatus || candSource ? (
                 <AdminEmpty
                   icon={SearchX}
-                  title="没有符合筛选的候选"
+                  title="没有符合筛选条件的候选"
                   description="当前候选状态与信源组合下没有记录。清空筛选可回到全部候选。"
                   action={
                     <button
@@ -1321,7 +1441,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               ) : (
                 <AdminEmpty
                   icon={Layers}
-                  title="暂无精选候选记录"
+                  title="还没有精选候选"
                   description="当完成原始资料精选或离线对账核销后，候选证据条目会显示在这里。"
                 />
               )
@@ -1338,7 +1458,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       <Tabs.Panel value="curation" className="admin-workbench__panel">
           {overview && !overview.curationEnabled ? (
             <p className="admin-workbench__note">
-              在线精选当前关闭（eye-diagnosis.news-curation.enabled=false）。“运行 AI 精选”按钮不可用；
+              在线精选当前关闭（由服务端配置控制）。“运行 AI 精选”按钮不可用；
               采集、编辑与发布功能不受影响。
             </p>
           ) : null}
@@ -1408,7 +1528,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                     {describeError(materialReceiptsQuery.error).text}
                   </p>
                 ) : (materialReceiptsQuery.data?.length ?? 0) === 0 ? (
-                  <p className="admin-workbench__note">暂无生产策略回执</p>
+                  <p className="admin-workbench__note">还没有生产策略回执</p>
                 ) : (
                   <ul className="admin-workbench__claimlist">
                     {materialReceiptsQuery.data!.map((r) => {
@@ -1418,7 +1538,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                           <RiskTag risk={view.risk}>{view.label}</RiskTag>
                           <span className="admin-workbench__mono">{r.callId}</span>
                           {r.errorCode ? (
-                            <span className="admin-workbench__mono">{r.errorCode}</span>
+                            <span className="admin-workbench__mono">错误码：{r.errorCode}</span>
                           ) : null}
                           <span className="admin-workbench__mono">
                             实付 {formatMicrosUsd(r.actualCostMicros)} · 预扣{" "}
@@ -1467,7 +1587,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 <option value="">全部信源</option>
                 {SOURCES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {newsSourceLabel(s)}
                   </option>
                 ))}
               </select>
@@ -1484,11 +1604,31 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             loading={curationQuery.isPending}
             error={curationQuery.error ? describeError(curationQuery.error).text : null}
             emptyContent={
-              <AdminEmpty
-                icon={Sparkles}
-                title="暂无可精选的已准入资料"
-                description="当采集 Worker 提交并完成资料批次后，已提交修订会出现在这里等待管理员触发精选。"
-              />
+              curSource ? (
+                <AdminEmpty
+                  icon={SearchX}
+                  title="没有符合筛选条件的资料"
+                  description="当前信源下没有可精选的已提交修订。清空筛选可回到全部信源。"
+                  action={
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn--ghost"
+                      onClick={() => {
+                        setCurSource("")
+                        setCurPage((p) => ({ ...p, current: 1 }))
+                      }}
+                    >
+                      清空筛选
+                    </button>
+                  }
+                />
+              ) : (
+                <AdminEmpty
+                  icon={Sparkles}
+                  title="还没有可精选的资料"
+                  description="当采集端提交并完成资料批次后，已提交修订会出现在这里等待管理员触发精选。"
+                />
+              )
             }
             page={{
               current: curPage.current,
@@ -1500,6 +1640,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       </Tabs.Panel>
 
       <Tabs.Panel value="tasks" className="admin-workbench__panel">
+          <p className="admin-workbench__note">
+            队列每 30 秒自动刷新；需要立刻取最新状态时按页头的「刷新数据」。
+          </p>
           <div className="admin-workbench__toolbar">
             <div className="admin-workbench__filters">
               <select
@@ -1512,8 +1655,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 }}
               >
                 <option value="">全部任务状态</option>
-                <option value="PENDING">待领取 (PENDING)</option>
-                <option value="LEASED">租约中 (LEASED)</option>
+                <option value="PENDING">待领取</option>
+                <option value="LEASED">租约中</option>
                 <option value="RETRY_SCHEDULED">待重试</option>
                 <option value="COMPLETED">已完成</option>
                 <option value="FAILED">已失败</option>
@@ -1530,7 +1673,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 <option value="">全部信源</option>
                 {SOURCES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {newsSourceLabel(s)}
                   </option>
                 ))}
               </select>
@@ -1555,7 +1698,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               taskStatus || taskSource ? (
                 <AdminEmpty
                   icon={SearchX}
-                  title="没有符合筛选的采集任务"
+                  title="没有符合筛选条件的采集任务"
                   description="当前任务状态与信源组合下没有记录。清空筛选可回到全部任务。"
                   action={
                     <button
@@ -1574,7 +1717,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               ) : (
                 <AdminEmpty
                   icon={Layers}
-                  title="暂无采集窗口任务"
+                  title="还没有采集任务"
                   description="可通过「手动入队窗口」添加待调度采集时间窗。"
                 />
               )
@@ -1607,7 +1750,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             (sourcesQuery.data ?? []).map((src) => (
               <article key={src.source} className="admin-workbench__sourcecard">
                 <div className="admin-workbench__sourcehead">
-                  <h2 className="admin-workbench__sourcename">{src.source}</h2>
+                  <h2 className="admin-workbench__sourcename">{newsSourceLabel(src.source)}</h2>
                   <RiskTag risk={src.enabled ? "normal" : "attention"}>
                     {src.enabled ? "已启用" : "已停用"}
                   </RiskTag>
@@ -1705,10 +1848,10 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               }}
             >
               <option value="">全部回执状态</option>
-              <option value="OUTCOME_UNKNOWN">结果未知 (OUTCOME_UNKNOWN)</option>
-              <option value="SUCCEEDED">已成功 (SUCCEEDED)</option>
-              <option value="RESERVED">已预扣 (RESERVED)</option>
-              <option value="DISPATCHED">在途 (DISPATCHED)</option>
+              <option value="OUTCOME_UNKNOWN">结果未知</option>
+              <option value="SUCCEEDED">已成功</option>
+              <option value="RESERVED">已预扣</option>
+              <option value="DISPATCHED">在途</option>
               <option value="ABORTED_PRE_IO">未出站终止</option>
               <option value="FAILED_DEFINITIVE">调用失败</option>
               <option value="FAILED_CHARGED">已扣费失败</option>
@@ -1725,7 +1868,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               loading={budgetsQuery.isPending}
               error={budgetsQuery.error ? describeError(budgetsQuery.error).text : null}
               hidePager
-              emptyText="暂无预算配置记录"
+              emptyText="还没有预算配置"
               page={{ current: 1, pageSize: 14, total: budgetsQuery.data?.length ?? 0 }}
               onPageChange={() => {}}
             />
@@ -1739,7 +1882,34 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               rowKey={(r) => r.callId}
               loading={receiptsQuery.isPending}
               error={receiptsQuery.error ? describeError(receiptsQuery.error).text : null}
-              emptyText="暂无模型调用回执记录"
+              emptyText="还没有调用回执"
+              emptyContent={
+                receiptState ? (
+                  <AdminEmpty
+                    icon={SearchX}
+                    title="没有符合筛选条件的调用回执"
+                    description="当前回执状态下没有记录。清空筛选可回到全部回执。"
+                    action={
+                      <button
+                        type="button"
+                        className="admin-btn admin-btn--ghost"
+                        onClick={() => {
+                          setReceiptState("")
+                          setReceiptPage((p) => ({ ...p, current: 1 }))
+                        }}
+                      >
+                        清空筛选
+                      </button>
+                    }
+                  />
+                ) : (
+                  <AdminEmpty
+                    icon={Layers}
+                    title="还没有调用回执"
+                    description="付费模型调用发生后，回执与预扣金额会出现在这里。"
+                  />
+                )
+              }
               page={{
                 current: receiptPage.current,
                 pageSize: receiptPage.pageSize,
@@ -1761,7 +1931,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           emptyContent={
             <AdminEmpty
               icon={ShieldCheck}
-              title="暂无 NewsBench 评测运行记录"
+              title="还没有评测运行记录"
               description="通过离线测试或受权评测命令运行 NewsBench 后，门禁结果将展示在此处。"
             />
           }
@@ -1777,7 +1947,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       <p className="admin-workbench__footer">
         边界声明：仅在「AI 精选」页签开放管理员触发的生产模型调用，且受服务端预算、终身额度与熔断器约束；
         模型结果先落回执、再由管理员显式转为待审候选，不自动建稿或发布。工作台没有外部网络抓取入口，
-        发布门禁仍由 WP-04 服务层强制执行。
+        发布门禁仍由服务端强制执行。
       </p>
 
       {/* 资料证据核验 Drawer（N1：运行前确认准入门禁） */}
@@ -1785,7 +1955,11 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         open={Boolean(evidenceMaterial)}
         title="资料证据核验"
         size="workspace"
-        onClose={() => setEvidenceMaterial(null)}
+        onClose={() => {
+          setEvidenceMaterial(null)
+          setRevokeTarget(null)
+          setRevokeNote("")
+        }}
         error={actionFault}
       >
         {evidenceRow ? (
@@ -1796,7 +1970,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 <dd className="admin-workbench__factval">
                   <strong>{evidenceRow.title || "（无标题）"}</strong>
                   <div className="admin-workbench__mono">
-                    {evidenceRow.source} · {evidenceRow.sourceRecordId} · rev{" "}
+                    {newsSourceLabel(evidenceRow.source)} · {evidenceRow.sourceRecordId} · 修订{" "}
                     {evidenceRow.materialRevisionId}
                   </div>
                 </dd>
@@ -1857,7 +2031,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                     {(EVIDENCE_ATTRIBUTES.find((a) => a.value === evidenceForm.attribute)?.values ?? []).map(
                       (v) => (
                         <option key={v} value={v}>
-                          {v}
+                          {evidenceValueLabel(v)}
                         </option>
                       ),
                     )}
@@ -1874,7 +2048,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                       EVIDENCE_ATTRIBUTES.find((a) => a.value === evidenceForm.attribute)?.methods ?? []
                     ).map((m) => (
                       <option key={m} value={m}>
-                        {m}
+                        {evidenceMethodLabel(m)}
                       </option>
                     ))}
                   </select>
@@ -1929,7 +2103,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               ) : evidenceQuery.error ? (
                 <p className="admin-workbench__note">{describeError(evidenceQuery.error).text}</p>
               ) : (evidenceQuery.data?.length ?? 0) === 0 ? (
-                <p className="admin-workbench__note">尚无人工核验记录</p>
+                <p className="admin-workbench__note">还没有人工核验记录</p>
               ) : (
                 <ul className="admin-workbench__claimlist">
                   {evidenceQuery.data!.map((v: EvidenceVerification) => (
@@ -1938,7 +2112,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                         {v.active ? "生效中" : "已撤回"}
                       </RiskTag>
                       <span className="admin-workbench__mono">
-                        {evidenceAttributeLabel(v.attribute)} · {v.value} · {v.method}
+                        {evidenceAttributeLabel(v.attribute)} · {evidenceValueLabel(v.value)} ·{" "}
+                        {evidenceMethodLabel(v.method)}
                       </span>
                       <span className="admin-workbench__mono">
                         {v.verifiedBy} · {v.verifiedAt ? formatTimestamp(v.verifiedAt) : "—"}
@@ -1955,16 +2130,62 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                       ) : null}
                       {v.evidenceNote ? <span>{v.evidenceNote}</span> : null}
                       {v.active ? (
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn--ghost admin-btn--sm"
-                          disabled={evidenceBusy}
-                          onClick={() => void handleRevokeEvidence(v)}
-                        >
-                          撤回
-                        </button>
+                        revokeTarget?.id === v.id ? (
+                          <div
+                            className="admin-workbench__confirm"
+                            role="group"
+                            aria-label="确认撤回证据核验"
+                          >
+                            <p className="admin-workbench__confirm-text">
+                              撤回后这条核验立即失效，依赖它的候选需重新核验才能建稿。可留一句撤回原因，会记入核验历史。
+                            </p>
+                            <input
+                              className="admin-workbench__input"
+                              type="text"
+                              maxLength={512}
+                              placeholder="撤回原因（可选）"
+                              aria-label="撤回原因"
+                              value={revokeNote}
+                              disabled={evidenceBusy}
+                              onChange={(e) => setRevokeNote(e.target.value)}
+                            />
+                            <div className="admin-workbench__confirm-actions">
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--ghost admin-btn--sm"
+                                disabled={evidenceBusy}
+                                onClick={() => {
+                                  setRevokeTarget(null)
+                                  setRevokeNote("")
+                                }}
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn--danger admin-btn--sm"
+                                disabled={evidenceBusy}
+                                onClick={() => void handleRevokeEvidence(v, revokeNote)}
+                              >
+                                {evidenceBusy ? "撤回中…" : "确认撤回"}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="admin-btn admin-btn--ghost admin-btn--sm"
+                            disabled={evidenceBusy}
+                            onClick={() => {
+                              setRevokeTarget(v)
+                              setRevokeNote("")
+                            }}
+                          >
+                            撤回
+                          </button>
+                        )
                       ) : v.revokeNote ? (
-                        <span className="admin-workbench__note">{v.revokeNote}</span>
+                        <span className="admin-workbench__note">撤回原因：{v.revokeNote}</span>
                       ) : null}
                     </li>
                   ))}
@@ -2012,7 +2233,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               <div className="admin-workbench__factrow">
                 <dt className="admin-workbench__factkey">资料来源 / 修订 ID</dt>
                 <dd className="admin-workbench__factval admin-workbench__mono">
-                  {selectedDetail.source} · {selectedDetail.sourceRecordId} (rev {selectedDetail.materialRevisionId})
+                  {newsSourceLabel(selectedDetail.source)} · {selectedDetail.sourceRecordId}（修订{" "}
+                  {selectedDetail.materialRevisionId}）
                 </dd>
               </div>
               <div className="admin-workbench__factrow">
@@ -2029,7 +2251,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                   to={`/admin/news/${selectedDetail.linkedNewsId}/edit`}
                   className="admin-btn admin-btn--primary"
                 >
-                  打开已关联新闻 (#{selectedDetail.linkedNewsId})
+                  打开已关联资讯（#{selectedDetail.linkedNewsId}）
                 </Link>
               ) : (
                 <>
@@ -2067,7 +2289,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                   {selectedDetail.claims.map((claim) => (
                     <li key={claim.id} className="admin-workbench__claimcard">
                       <span className="admin-workbench__mono">
-                        {claim.id} · 字段：{claim.field}
+                        {claim.id} · 字段：{claimFieldLabel(claim.field)}
                       </span>
                       <strong>{claim.statement}</strong>
                       <blockquote className="admin-workbench__quote">{claim.quote}</blockquote>
@@ -2096,9 +2318,10 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 <ul className="admin-workbench__claimlist">
                   {selectedDetail.violations.map((v, idx) => (
                     <li key={idx} className="admin-workbench__claimcard">
-                      <RiskTag risk="critical">{v.code}</RiskTag>
-                      <span className="admin-workbench__mono">{v.target}</span>
+                      <RiskTag risk="critical">{violationCodeLabel(v.code)}</RiskTag>
+                      <span className="admin-workbench__mono">位置：{v.target}</span>
                       <span>{v.message}</span>
+                      <span className="admin-workbench__mono">代码：{v.code}</span>
                     </li>
                   ))}
                 </ul>
@@ -2138,7 +2361,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             {(leaseQuery.data ?? []).map((lease) => (
               <li key={`${lease.taskId}-${lease.generation}`} className="admin-workbench__revcard">
                 <span className="admin-workbench__mono">
-                  世代 {lease.generation} · Worker：{lease.workerId}
+                  世代 {lease.generation} · 领取方：{lease.workerId}
                 </span>
                 <span className="admin-workbench__mono">
                   领取时间：{formatTimestamp(lease.claimedAt ?? undefined)}
@@ -2165,20 +2388,20 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               })}
             />
           ) : (taskEventsQuery.data ?? []).length === 0 ? (
-            <p className="admin-workbench__note">该任务暂无人工操作记录。</p>
+            <p className="admin-workbench__note">该任务还没有人工操作记录。</p>
           ) : (
             <ul className="admin-workbench__revlist">
               {(taskEventsQuery.data ?? []).map((event) => (
                 <li key={`${event.taskId}-${event.id}`} className="admin-workbench__revcard">
                   <span className="admin-workbench__mono">
-                    {event.action}
+                    {taskEventActionLabel(event.action)}
                     {event.fromStatus || event.toStatus
-                      ? ` · ${event.fromStatus ?? "—"} → ${event.toStatus ?? "—"}`
+                      ? ` · ${event.fromStatus ? taskStatusView(event.fromStatus).label : "—"} → ${event.toStatus ? taskStatusView(event.toStatus).label : "—"}`
                       : ""}
                   </span>
                   <span className="admin-workbench__mono">
                     操作人：{event.actorId ?? "—"}
-                    {event.actorRole ? `（${event.actorRole}）` : ""}
+                    {event.actorRole ? `（${userRoleView(event.actorRole).label}）` : ""}
                   </span>
                   <span className="admin-workbench__mono">
                     时间：{formatTimestamp(event.createdAt ?? undefined)}
@@ -2221,7 +2444,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         <form id="retry-task-form" className="admin-workbench__formgrid" onSubmit={handleRetryTask}>
           <p className="admin-workbench__note">
             任务 {retryTarget?.taskId ?? ""}（窗口 {retryTarget?.windowStartOn ?? ""} →{" "}
-            {retryTarget?.windowEndBefore ?? ""}）当前为 FAILED。重新打开只会追加尝试次数，
+            {retryTarget?.windowEndBefore ?? ""}）当前状态：已失败。重新打开只会追加尝试次数，
             不会推进信源游标，也不会跳过这个窗口。
           </p>
           <label className="admin-workbench__field">
@@ -2277,6 +2500,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         }
       >
         <form id="enqueue-task-form" className="admin-workbench__formgrid" onSubmit={handleEnqueueTask}>
+          <p className="admin-workbench__note">
+            默认窗口是昨天到今天（本地日期），窗口止为开区间；可按需改成要补采的日期。
+          </p>
           <label className="admin-workbench__field">
             <span className="admin-workbench__label">信源 · SOURCE</span>
             <select
@@ -2377,8 +2603,8 @@ export function AdminNewsWorkbenchPage(): ReactElement {
         {toggleTarget ? (
           <p className="admin-workbench__note">
             确认{toggleTarget.enabled ? "停用" : "启用"}信源{" "}
-            <strong className="admin-workbench__mono">{toggleTarget.source}</strong> 吗？停用后采集
-            Worker 将不再领取该信源的待办时间窗。
+            <strong className="admin-workbench__mono">{newsSourceLabel(toggleTarget.source)}</strong>{" "}
+            吗？停用后采集端将不再领取该信源的待办时间窗。
           </p>
         ) : null}
       </Modal>
@@ -2386,7 +2612,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       {/* 登记信源配置版本 Modal */}
       <Modal
         open={Boolean(configTarget)}
-        title={`登记信源配置 · ${configTarget ?? ""}`}
+        title={`登记信源配置 · ${newsSourceLabel(configTarget)}`}
         onClose={() => !configBusy && setConfigTarget(null)}
         error={actionFault}
         footer={
@@ -2501,6 +2727,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
               value={budgetForm.scope}
               onChange={(e) => setBudgetForm((f) => ({ ...f, scope: e.target.value }))}
             />
+            <span className="admin-workbench__note">
+              GLOBAL 为全局额度；其他取值对应服务端的模型 profile 标识。
+            </span>
           </label>
           <label className="admin-workbench__field">
             <span className="admin-workbench__label">最大调用数 · MAX CALLS</span>
@@ -2525,15 +2754,19 @@ export function AdminNewsWorkbenchPage(): ReactElement {
             />
           </label>
           <label className="admin-workbench__field">
-            <span className="admin-workbench__label">最大费用微美元 · MAX COST MICROS</span>
+            <span className="admin-workbench__label">最大费用（美元）</span>
             <input
               className="admin-workbench__input"
               type="number"
               min={0}
+              step="0.01"
               required
-              value={budgetForm.maxCostMicros}
-              onChange={(e) => setBudgetForm((f) => ({ ...f, maxCostMicros: e.target.value }))}
+              value={budgetForm.maxCostUsd}
+              onChange={(e) => setBudgetForm((f) => ({ ...f, maxCostUsd: e.target.value }))}
             />
+            <span className="admin-workbench__note">
+              按美元填写，例如 2 表示 2.00 美元；提交时自动换算成服务端微美元。
+            </span>
           </label>
         </form>
       </Modal>
@@ -2579,7 +2812,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
       {/* 人工对账 Modal */}
       <Modal
         open={Boolean(reconcileTarget)}
-        title="人工对账 OUTCOME_UNKNOWN 回执"
+        title="人工对账「结果未知」回执"
         onClose={() => !reconcileBusy && setReconcileTarget(null)}
         error={actionFault}
         footer={
@@ -2621,13 +2854,9 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 }))
               }
             >
-              <option value="CONFIRMED_NOT_CHARGED">确认未扣费 (CONFIRMED_NOT_CHARGED)</option>
-              <option value="CONFIRMED_CHARGED_NO_OUTPUT">
-                确认已扣费无输出 (CONFIRMED_CHARGED_NO_OUTPUT)
-              </option>
-              <option value="CONFIRMED_CHARGED_WITH_OUTPUT">
-                确认已扣费并恢复输出 (CONFIRMED_CHARGED_WITH_OUTPUT)
-              </option>
+              <option value="CONFIRMED_NOT_CHARGED">确认未扣费</option>
+              <option value="CONFIRMED_CHARGED_NO_OUTPUT">确认已扣费、无输出</option>
+              <option value="CONFIRMED_CHARGED_WITH_OUTPUT">确认已扣费并恢复输出</option>
             </select>
           </label>
           <label className="admin-workbench__field">
@@ -2643,7 +2872,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
           {reconcileForm.resolution !== "CONFIRMED_NOT_CHARGED" ? (
             <>
               <label className="admin-workbench__field">
-                <span className="admin-workbench__label">Prompt Tokens</span>
+                <span className="admin-workbench__label">提示词 Tokens</span>
                 <input
                   className="admin-workbench__input"
                   type="number"
@@ -2656,7 +2885,7 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 />
               </label>
               <label className="admin-workbench__field">
-                <span className="admin-workbench__label">Completion Tokens</span>
+                <span className="admin-workbench__label">生成 Tokens</span>
                 <input
                   className="admin-workbench__input"
                   type="number"
@@ -2669,17 +2898,21 @@ export function AdminNewsWorkbenchPage(): ReactElement {
                 />
               </label>
               <label className="admin-workbench__field">
-                <span className="admin-workbench__label">实际费用微美元 · ACTUAL COST MICROS</span>
+                <span className="admin-workbench__label">实际费用（美元）</span>
                 <input
                   className="admin-workbench__input"
                   type="number"
                   min={0}
+                  step="0.01"
                   required
-                  value={reconcileForm.actualCostMicros}
+                  value={reconcileForm.actualCostUsd}
                   onChange={(e) =>
-                    setReconcileForm((f) => ({ ...f, actualCostMicros: e.target.value }))
+                    setReconcileForm((f) => ({ ...f, actualCostUsd: e.target.value }))
                   }
                 />
+                <span className="admin-workbench__note">
+                  按美元填写，例如 0.05；提交时自动换算成服务端微美元。
+                </span>
               </label>
             </>
           ) : null}

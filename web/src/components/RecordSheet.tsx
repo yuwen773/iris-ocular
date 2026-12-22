@@ -4,6 +4,7 @@ import { ClassScale } from "@/components/ClassScale"
 import { ConfidenceDial } from "@/components/ConfidenceDial"
 import { RiskTag } from "@/components/RiskTag"
 import {
+  abstainReasonLabel,
   archivalLabel,
   authorizationLabel,
   authorizationRestrictedLabel,
@@ -109,7 +110,7 @@ export function RecordSheet({ result, recordId, actions, specimen = false, image
               <p className="notice__title">本次影像未形成判读结论</p>
               <p className="notice__body">
                 {result.abstainReason
-                  ? `系统判定影像不足以支持判读：${result.abstainReason}。`
+                  ? `系统判定影像不足以支持判读：${abstainReasonLabel(result.abstainReason)}。`
                   : "系统判定影像不足以支持判读。"}
                 请重新上传清晰的眼底照片，或申请人工复核。
               </p>

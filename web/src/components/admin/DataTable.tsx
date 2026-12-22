@@ -73,13 +73,19 @@ function defaultCell<T>(row: T, key: string): ReactNode {
 /**
  * 语义化表格 + 受控分页。
  *
- * 三态优先级：loading（rows === undefined 也算 loading）> error > empty > 数据行。
+ * 三态优先级：error > loading（rows === undefined 也算 loading）> empty > 数据行。
+ * 错误优先于加载：重试在途时错误已经摆出来了，不能再被骨架行盖回去；
+ * 「加载失败」和「正在加载」是两件不同的事，页面必须先说清失败。
  * 三态都占一整行（td colSpan=columns.length），不画表体之外的浮层。
  * 分页条数字全部 mono：第 X / Y 页 · 共 N 条 + 上一页/下一页 + 每页条数。
+ * 只有一页时整条分页隐藏——一页的「第 1 / 1 页」不提供任何导航只是占地方，
+ * 每页条数切换到多页后自然回来。
  *
  * 多选是可选能力（selectable）：勾选列只在开启时出现，选中态由调用方持有
  * （受控），表格只负责画复选框并把变化报上去。不可选的行（如管理员账号）
- * 由 isRowSelectable 逐行裁决。
+ * 由 isRowSelectable 逐行裁决。选中行带 .admin-dt__row--selected 可见底色，
+ * 复选框可访问名优先用 rowLabel 给出的行内容（账号 / 标题 / 时间），
+ * 不把内部 id 当唯一标识；未传 rowLabel 时退回旧的「选择该行 {key}」。
  */
 export function DataTable<T extends RowData>(props: {
   columns: Column<T>[]
@@ -105,6 +111,13 @@ export function DataTable<T extends RowData>(props: {
   onSortChange?: (sort: SortState) => void
   /** 自定义空态（图标 + 说明 + 动作）；不传时退回一行文字。 */
   emptyContent?: ReactNode
+  /** 出错态的出口：点了重新取数。给了才渲染「重试」按钮。 */
+  onRetry?: () => void
+  /** 重试在途：按钮禁用并显示「正在重试…」，避免连点与假成功。 */
+  retryPending?: boolean
+  /** 复选框可访问名：用一行内容里人认得出的部分（账号 / 姓名 / 标题 / 日期），
+   *  不要给雪花 id。不传时退回「选择该行 {key}」。 */
+  rowLabel?: (row: T) => string
 }): ReactElement {
   const {
     columns,
@@ -123,6 +136,9 @@ export function DataTable<T extends RowData>(props: {
     sort = null,
     onSortChange,
     emptyContent,
+    onRetry,
+    retryPending = false,
+    rowLabel,
   } = props
 
   // 勾选状态每行都要查一次：数组 includes 是 O(n)，换 Set 后 O(1)。
@@ -161,10 +177,13 @@ export function DataTable<T extends RowData>(props: {
     },
   })
 
+  // 三态优先级：error > loading > empty。
   // error 优先于「rows === undefined 的隐式 loading」：自然接线
   // rows={query.data} + error={describeError(...)} 下出错时 data 是
-  // undefined，若让隐式 loading 前置，错误文案将永远不可达。
-  const isLoading = loading === true || (rows === undefined && !error)
+  // undefined，若让隐式 loading 前置，错误文案将永远不可达。重试在途时
+  // error 也还在（query 仍处于 error 状态），同样先摆错误、按钮给 pending 态，
+  // 不让骨架行把已经给出过一次的结论盖掉。
+  const isLoading = !error && (loading === true || rows === undefined)
   const totalPages = Math.max(1, Math.ceil(page.total / page.pageSize))
   const current = Math.min(Math.max(1, page.current), totalPages)
   // isLoading 的表达式让 TS 无法在后续分支里把 rows 收窄成 T[]，这里显式
@@ -175,7 +194,27 @@ export function DataTable<T extends RowData>(props: {
   const columnCount = columns.length + (selectable ? 1 : 0)
 
   let body: ReactNode
-  if (isLoading) {
+  if (error) {
+    // 失败要有一句话和一个出口：文案由调用方给（describeError 的读数），
+    // 「重试」点了就重新取数，不给就只摆结论——不画一个点不动的假按钮。
+    body = (
+      <tr className="admin-dt__state-row">
+        <td className="admin-dt__state admin-dt__state--error" colSpan={columnCount}>
+          <span>{error}</span>
+          {onRetry ? (
+            <button
+              type="button"
+              className="admin-btn admin-btn--ghost"
+              onClick={onRetry}
+              disabled={retryPending}
+            >
+              {retryPending ? "正在重试…" : "重试"}
+            </button>
+          ) : null}
+        </td>
+      </tr>
+    )
+  } else if (isLoading) {
     // 骨架行：形状与真实行一致，读者先看到「表正在读」，不是一句孤立文案。
     body = Array.from({ length: 4 }, (_, index) => (
       <tr key={`skeleton-${index}`} className="admin-dt__row admin-dt__row--skeleton" aria-hidden="true">
@@ -193,14 +232,6 @@ export function DataTable<T extends RowData>(props: {
         ))}
       </tr>
     ))
-  } else if (error) {
-    body = (
-      <tr className="admin-dt__state-row">
-        <td className="admin-dt__state admin-dt__state--error" colSpan={columnCount}>
-          {error}
-        </td>
-      </tr>
-    )
   } else if (resolvedRows.length === 0) {
     body = (
       <tr className="admin-dt__state-row">
@@ -216,7 +247,12 @@ export function DataTable<T extends RowData>(props: {
       const selectableRow = selectable && (isRowSelectable ? isRowSelectable(row) : true)
       const checked = selectedSet.has(key)
       return (
-        <tr key={key} className="admin-dt__row">
+        <tr
+          key={key}
+          className={
+            "admin-dt__row" + (selectable && checked ? " admin-dt__row--selected" : "")
+          }
+        >
           {selectable ? (
             <td className="admin-dt__cell admin-dt__cell--pick" data-col="pick">
               {/* label 铺满单元格：15px 的视觉盒仍小，但 40px 高的整格都是热区 */}
@@ -234,7 +270,7 @@ export function DataTable<T extends RowData>(props: {
                         : [...selectedKeys, key],
                     )
                   }}
-                  aria-label={`选择该行 ${key}`}
+                  aria-label={rowLabel ? rowLabel(row) : `选择该行 ${key}`}
                 />
               </label>
             </td>
@@ -291,7 +327,7 @@ export function DataTable<T extends RowData>(props: {
     <div className="admin-dt">
       <div className="admin-dt__scroll">
         <table className="admin-dt__table" aria-busy={isLoading}>
-          {isLoading ? <caption className="sr-only">读取中…</caption> : null}
+          {isLoading ? <caption className="sr-only">加载中…</caption> : null}
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id} className="admin-dt__head-row">
@@ -386,7 +422,9 @@ export function DataTable<T extends RowData>(props: {
         </table>
       </div>
 
-      {hidePager ? null : (
+      {/* 一页时整条分页隐藏：没有可翻的页，分页条只剩「第 1 / 1 页」的噪音。
+          加载 / 出错时总数未知，仍画条并把数字报成「—」（不把缺省值当读数发布）。 */}
+      {hidePager || (!isLoading && !error && totalPages <= 1) ? null : (
       <div className="admin-dt__pager num">
         <span className="admin-dt__pager-info">
           {/* 还没读到 ≠ 读到是零：加载中或出错时总数与页码都报「—」，

@@ -23,7 +23,7 @@ describe("real-time and replay terminal rendering", () => {
       const process = buildThread(messages, false).find((item) => item.type === "process")
       if (!process || process.type !== "process") throw new Error("missing real reducer process")
       render(<ThoughtLine steps={process.steps} />)
-      fireEvent.click(screen.getByRole("button", { name: /searchDocuments/ }))
+      fireEvent.click(screen.getByRole("button", { name: /检索知识库文档/ }))
       expect(screen.getAllByText(note).length).toBeGreaterThan(0)
       expect(screen.queryByText("工具返回了空结果。")).toBeNull()
       cleanup()

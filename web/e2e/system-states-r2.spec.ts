@@ -30,7 +30,7 @@ test.describe("Iris System States R2 · 认证表单", () => {
     await expect(page.locator("form.form")).not.toContainText(/NET|AUTH|CHECK|FAULT|502/)
   })
 
-  test("5xx：表单级提示给再试一次，恢复后保留输入", async ({ page }) => {
+  test("5xx：表单级提示给重试，恢复后保留输入", async ({ page }) => {
     await ANON(page)
     let attempts = 0
     await page.route("**/api/user/login", (route) => {
@@ -44,7 +44,7 @@ test.describe("Iris System States R2 · 认证表单", () => {
     const alert = page.locator(".iris-form-alert")
     await expect(alert).toContainText("服务这会儿没有响应")
     await expect(alert).not.toContainText(/NET|AUTH|CHECK|FAULT|502/)
-    await alert.getByRole("button", { name: "再试一次" }).click()
+    await alert.getByRole("button", { name: "重试" }).click()
     await expect(alert).toBeVisible()
     expect(attempts).toBe(2)
     await expect(page.locator("#account")).toHaveValue("synthetic-user")
@@ -61,7 +61,7 @@ test.describe("Iris System States R2 · 认证表单", () => {
     await page.locator("#password").fill("wrong-pass")
     await page.locator('form.form button[type="submit"]').click()
     await expect(page.locator(".iris-form-alert")).toContainText("账号或密码不对")
-    await expect(page.getByRole("button", { name: "再试一次" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "重试" })).toHaveCount(0)
   })
 
   test("网络失败：提示连不上服务", async ({ page }) => {
@@ -151,7 +151,6 @@ test.describe("Iris System States R2 · 注册表单", () => {
     await ANON(page)
     await page.goto("/register")
     await page.locator("#password").fill("long-enough")
-    await page.locator("#confirm").fill("long-enough")
     await page.locator('form.form button[type="submit"]').click()
     await expect(page.locator("#account-error")).toContainText("账号至少 4 位")
     await expect(page.locator("#account")).toBeFocused()
@@ -169,12 +168,11 @@ test.describe("Iris System States R2 · 注册表单", () => {
     await page.goto("/register")
     await page.locator("#account").fill("tester01")
     await page.locator("#password").fill("long-enough")
-    await page.locator("#confirm").fill("long-enough")
     const submit = page.locator('form.form button[type="submit"]')
     await submit.dispatchEvent("click")
     await submit.dispatchEvent("click")
     await expect(page.locator(".iris-form-alert")).toContainText("服务这会儿没有响应")
-    await expect(page.getByRole("button", { name: "再试一次" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "重试" })).toHaveCount(0)
     expect(attempts).toBe(1)
   })
 })

@@ -50,7 +50,7 @@ describe("IrisSectionError / IrisRefreshNotice", () => {
     const retry = vi.fn()
     render(<IrisRefreshNotice detail="服务这会儿没有响应" onRetry={retry} />)
     expect(screen.getByRole("status").textContent).toContain("内容没有刷新成功")
-    screen.getByRole("button", { name: "再试一次" }).click()
+    screen.getByRole("button", { name: "重试" }).click()
     expect(retry).toHaveBeenCalledOnce()
   })
 })

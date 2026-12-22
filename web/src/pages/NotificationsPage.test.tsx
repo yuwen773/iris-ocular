@@ -59,7 +59,9 @@ function renderPage() {
           <Routes>
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/records" element={<p>判读记录页</p>} />
+            <Route path="/records/:id" element={<p>判读记录页</p>} />
             <Route path="/feedback" element={<p>我的反馈页</p>} />
+            <Route path="/news/:id" element={<p>资讯详情页</p>} />
           </Routes>
         </MemoryRouter>
       </ThemeProvider>
@@ -127,7 +129,7 @@ describe("NotificationsPage 列表", () => {
     })
   })
 
-  it("点未读通知先标已读，再跳到通知指向的列表页", async () => {
+  it("点未读通知立即跳转，标已读在后台补", async () => {
     vi.mocked(listMyNotifications).mockResolvedValue({
       records: [notification()],
       total: 1,
@@ -138,8 +140,8 @@ describe("NotificationsPage 列表", () => {
 
     fireEvent.click(await screen.findByText(/任务 abc123 的影像分析已完成/))
 
-    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith("1"))
     expect(await screen.findByText("判读记录页")).toBeTruthy()
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith("1"))
   })
 
   it("已读通知再点不重复写库", async () => {
@@ -177,6 +179,12 @@ describe("NotificationsPage 列表", () => {
 
 describe("NotificationsPage 全部已读", () => {
   it("只清当前类型筛选下的未读", async () => {
+    vi.mocked(listMyNotifications).mockResolvedValue({
+      records: [notification()],
+      total: 1,
+      current: 1,
+      pages: 1,
+    })
     renderPage()
     await waitFor(() => expect(listMyNotifications).toHaveBeenCalled())
 
@@ -186,12 +194,68 @@ describe("NotificationsPage 全部已读", () => {
     await waitFor(() => expect(markAllNotificationsRead).toHaveBeenCalledWith("REVIEW_DONE"))
   })
 
-  it("没有类型筛选时清全部未读", async () => {
+  it("零未读时「全部已读」禁用，而不是点完没反应", async () => {
+    vi.mocked(getUnreadNotificationCount).mockResolvedValue(0)
+    renderPage()
+
+    const button = await screen.findByRole("button", { name: /全部已读/ })
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true))
+    expect(button.getAttribute("title")).toBe("当前没有未读通知")
+  })
+
+  it("类型筛选没有结果时说清是筛选空，并给清空入口", async () => {
     renderPage()
     await waitFor(() => expect(listMyNotifications).toHaveBeenCalled())
 
-    fireEvent.click(screen.getByRole("button", { name: /全部已读/ }))
+    fireEvent.click(screen.getByRole("button", { name: "复核完成" }))
 
-    await waitFor(() => expect(markAllNotificationsRead).toHaveBeenCalledWith(undefined))
+    expect(await screen.findAllByText("没有符合筛选条件的通知")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "清空筛选" }))
+    await waitFor(() => {
+      const lastCall = vi.mocked(listMyNotifications).mock.calls.at(-1)?.[0]
+      expect(lastCall?.type).toBeUndefined()
+    })
+  })
+
+  it("反馈通知跳到「我的反馈」，患者看资讯不会落到管理端", async () => {
+    vi.mocked(listMyNotifications).mockResolvedValue({
+      records: [
+        notification({
+          id: "2",
+          type: "FEEDBACK_REPLIED",
+          refType: "USER_FEEDBACK",
+          refId: "f-1",
+          body: "你对判读结果的反馈已收到回复。",
+        }),
+      ],
+      total: 1,
+      current: 1,
+      pages: 1,
+    })
+    renderPage()
+
+    fireEvent.click(await screen.findByText("你对判读结果的反馈已收到回复。"))
+    expect(await screen.findByText("我的反馈页")).toBeTruthy()
+  })
+
+  it("患者点资讯通知去公开资讯页，不去管理端工作台", async () => {
+    vi.mocked(listMyNotifications).mockResolvedValue({
+      records: [
+        notification({
+          id: "3",
+          type: "NEWS_EVIDENCE_CONCERN",
+          refType: "NEWS",
+          refId: "n-1",
+          body: "一条资讯的证据需要核查。",
+        }),
+      ],
+      total: 1,
+      current: 1,
+      pages: 1,
+    })
+    renderPage()
+
+    fireEvent.click(await screen.findByText("一条资讯的证据需要核查。"))
+    expect(await screen.findByText("资讯详情页")).toBeTruthy()
   })
 })

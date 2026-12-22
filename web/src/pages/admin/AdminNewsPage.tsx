@@ -1,6 +1,6 @@
 import "@/styles/admin-polish-cms.css"
 
-import { useMemo, useState, type FormEvent, type ReactElement } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import {
@@ -47,10 +47,36 @@ import { queryKeys } from "@/lib/queryKeys"
 import { fault } from "@/lib/faults"
 
 const SUMMARY_LIMIT = 96
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
-/** 已应用的筛选条件。 */
+/** 已应用的筛选条件。URL 是它的真源（刷新 / 前进后退都不丢）。 */
 type Query = { title: string; status: string; startDate: string; endDate: string }
 type Params = NewsQuery
+/** 批量迁移里被跳过的一行：标题与原因直接进回执，不另写一句含糊的「部分失败」。 */
+type BatchSkip = { id: string; title: string; reason: string }
+
+/** URL → 已应用筛选。非法值（状态不在枚举里、日期不是 YYYY-MM-DD）按未设置处理。 */
+function readFilterQuery(searchParams: URLSearchParams): Query {
+  const status = searchParams.get("status") ?? ""
+  const startDate = searchParams.get("startDate") ?? ""
+  const endDate = searchParams.get("endDate") ?? ""
+  return {
+    title: (searchParams.get("title") ?? "").trim(),
+    status: NEWS_STATUS_OPTIONS.some((option) => String(option.value) === status) ? status : "",
+    startDate: DATE_ONLY.test(startDate) ? startDate : "",
+    endDate: DATE_ONLY.test(endDate) ? endDate : "",
+  }
+}
+
+/** 已应用筛选 → URL 参数（空值不占位）。 */
+function filterToParams(query: Query): Record<string, string> {
+  return {
+    ...(query.title ? { title: query.title } : {}),
+    ...(query.status ? { status: query.status } : {}),
+    ...(query.startDate ? { startDate: query.startDate } : {}),
+    ...(query.endDate ? { endDate: query.endDate } : {}),
+  }
+}
 
 /** 摘要截 96 字，超出补「…」；没有摘要时从正文开头取一段。 */
 function truncateSummary(value?: string): string {
@@ -102,7 +128,7 @@ const NEWS_STATUS_ACTION: Record<
     icon: <EyeOff size={14} strokeWidth={2} aria-hidden="true" />,
   },
   3: {
-    verb: "送审",
+    verb: "提交审核",
     menu: "提交审核",
     icon: <Send size={14} strokeWidth={2} aria-hidden="true" />,
   },
@@ -119,37 +145,27 @@ function NewsStatusTag({ status }: { status?: number | null }) {
 }
 
 /**
- * 新闻管理（真实端点）。
+ * 资讯管理（真实端点）。
  *
  * 结构逐字对齐用户管理页：取数事件驱动、唯一 load 由查询 / 重置 / 翻页 /
  * 删除成功后刷新调用，首次挂载只用一个 useEffect 加载一次；三态从 view 派生，
  * 用 requestSeq 递增序号挡住过期响应；删除走确认 Modal + deleting 锁；
  * 删除失败收起弹层、改用 FaultNote 页内读数。
  * 雪花 id 全程 string：列表 / 删除请求路径 / 跳编辑页都不做 Number(id) 转换。
+ *
+ * 筛选以 URL search params 为真源：下钻（`?status=3`）、刷新、前进后退都还原同一份条件。
  */
 export function AdminNewsPage(): ReactElement {
   const navigate = useNavigate()
   // 下钻入口：仪表盘的「资讯待审核」带 ?status=3 进来，直接落到待审核筛选上。
-  const [searchParams] = useSearchParams()
-  // 初始值只在挂载时用一次：惰性初始化，避免每次渲染都重读 URL 参数。
-  const readInitialStatus = () => {
-    const value = searchParams.get("status")
-    return value !== null && NEWS_STATUS_OPTIONS.some((option) => String(option.value) === value)
-      ? value
-      : ""
-  }
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = useMemo(() => readFilterQuery(searchParams), [searchParams])
 
   // 输入草稿与「已应用的查询」分开：打字不触发请求，回车 / 查询按钮才提交。
-  const [titleDraft, setTitleDraft] = useState("")
-  const [statusDraft, setStatusDraft] = useState(readInitialStatus)
-  const [startDraft, setStartDraft] = useState("")
-  const [endDraft, setEndDraft] = useState("")
-  const [query, setQuery] = useState<Query>(() => ({
-    title: "",
-    status: readInitialStatus(),
-    startDate: "",
-    endDate: "",
-  }))
+  const [titleDraft, setTitleDraft] = useState(query.title)
+  const [statusDraft, setStatusDraft] = useState(query.status)
+  const [startDraft, setStartDraft] = useState(query.startDate)
+  const [endDraft, setEndDraft] = useState(query.endDate)
   // 分页 / 排序 / 勾选连同「回第一页、清勾选」的不变式都在 hook 里。
   // 服务端排序：字段必须落在后端白名单里。
   const {
@@ -162,6 +178,22 @@ export function AdminNewsPage(): ReactElement {
     changePage,
     changeSort,
   } = useListWorkspace()
+
+  // URL 是筛选的真源：查询、清空、浏览器前进 / 后退都从这里回填表单与分页。
+  // 只在筛选键真的变化时同步（并回第一页）；挂载时页面本来就是第 1 页，不重复 setState。
+  const filterKey = [query.title, query.status, query.startDate, query.endDate].join("|")
+  const syncedFilterKey = useRef<string | null>(null)
+  useEffect(() => {
+    if (syncedFilterKey.current === filterKey) return
+    const shouldReset = syncedFilterKey.current !== null
+    syncedFilterKey.current = filterKey
+    setTitleDraft(query.title)
+    setStatusDraft(query.status)
+    setStartDraft(query.startDate)
+    setEndDraft(query.endDate)
+    if (shouldReset) applyFilter()
+  }, [filterKey, query.title, query.status, query.startDate, query.endDate, applyFilter])
+
   // 删除的确认目标：单行或批量（批量删除不可恢复，同样要拦一道确认）。
   const [deleteTarget, setDeleteTarget] = useState<
     { kind: "row"; row: AdminNews } | { kind: "batch"; ids: string[] } | null
@@ -171,7 +203,13 @@ export function AdminNewsPage(): ReactElement {
   // 单行与批量走同一套确认——批量下架的不可逆代价和单行一样。
   const [statusTarget, setStatusTarget] = useState<
     | { kind: "row"; row: AdminNews; status: number }
-    | { kind: "batch"; ids: string[]; status: number; reviewedRevisions?: Record<string, number> }
+    | {
+        kind: "batch"
+        ids: string[]
+        status: number
+        reviewedRevisions?: Record<string, number>
+        skipped: BatchSkip[]
+      }
     | null
   >(null)
   // 下架原因：后端只在 note 非空时写 offlineReason，留空就等于没记原因。
@@ -215,22 +253,24 @@ export function AdminNewsPage(): ReactElement {
   function onSearch(event: FormEvent) {
     event.preventDefault()
     setActionError(null)
-    setQuery({
-      title: titleDraft.trim(),
-      status: statusDraft,
-      startDate: startDraft,
-      endDate: endDraft,
-    })
     applyFilter()
+    setSearchParams(
+      filterToParams({
+        title: titleDraft.trim(),
+        status: statusDraft,
+        startDate: startDraft,
+        endDate: endDraft,
+      }),
+    )
   }
 
   function onReset() {
+    setActionError(null)
     setTitleDraft("")
     setStatusDraft("")
     setStartDraft("")
     setEndDraft("")
-    setActionError(null)
-    setQuery({ title: "", status: "", startDate: "", endDate: "" })
+    setSearchParams({})
     resetFilters()
   }
 
@@ -239,10 +279,10 @@ export function AdminNewsPage(): ReactElement {
    * 只改状态这一项，其余已应用的筛选保持不变。
    */
   function applyStatusFilter(value: string) {
-    setStatusDraft(value)
     setActionError(null)
-    setQuery((prev) => ({ ...prev, status: value }))
+    setStatusDraft(value)
     applyFilter()
+    setSearchParams(filterToParams({ ...query, status: value }))
   }
 
   /**
@@ -277,7 +317,7 @@ export function AdminNewsPage(): ReactElement {
    * 行菜单里的状态迁移入口。
    *
    * <p>下线类迁移（下架 / 转为草稿）会把内容从公开站点撤下来，误触的代价
-   * 比「发布」「送审」大得多，所以先弹一次确认；发布与送审是增量动作，直接执行。
+   * 比「发布」「提交审核」大得多，所以先弹一次确认；发布与提交审核是增量动作，直接执行。
    * 例外是精选资讯的发布：后端要求当场留下人工审核意见，没有输入框这条路径永远发不出去，
    * 所以它也走同一道确认弹层（弹层里带审核意见输入框）。
    */
@@ -295,36 +335,97 @@ export function AdminNewsPage(): ReactElement {
    * 批量发布是否需要审核意见：选中的行里只要有一条绑定了精选候选就要；
    * 不在当前页的行无从判断，同样按「要写」处理（多写一句后端不会拒）。
    */
-  function batchPublishNeedsNote(): boolean {
+  function batchPublishNeedsNote(ids: string[]): boolean {
     const pageRows = listQuery.data?.records ?? []
-    return selectedIds.some((id) => {
+    return ids.some((id) => {
       const row = pageRows.find((candidate) => candidate.id === id)
       return !row || requiresReviewNote(NEWS_STATUS_PUBLISHED, row.curationCandidateId)
     })
   }
 
+  /** 跳过原因：说清是哪一条规则挡住了，不写一句笼统的「不满足条件」。 */
+  function skipReason(row: AdminNews, target: number): string {
+    const to = newsStatusView(target).label
+    if (row.status === NEWS_STATUS_DRAFT && target === NEWS_STATUS_PUBLISHED) {
+      return `精选候选草稿需先「提交审核」，不能直接「${to}」`
+    }
+    return `「${newsStatusView(row.status).label}」不能直接转为「${to}」`
+  }
+
+  /**
+   * 批量迁移前按后端迁移表分区：注定被拒的行不送进请求，连跳过原因一起写进回执。
+   * 不在当前页的行（理论上勾选会随翻页清空，仍可能因刷新脱页）无从判断，
+   * 保留给后端逐条裁决——多处理一条比悄悄丢掉一条安全。
+   */
+  function partitionBatch(ids: string[], status: number): {
+    eligibleIds: string[]
+    skipped: BatchSkip[]
+  } {
+    const pageRows = listQuery.data?.records ?? []
+    const eligibleIds: string[] = []
+    const skipped: BatchSkip[] = []
+    for (const id of ids) {
+      const row = pageRows.find((candidate) => candidate.id === id)
+      if (!row) {
+        eligibleIds.push(id)
+        continue
+      }
+      const allowed = newsStatusOptionsForRow(row.status, row.curationCandidateId).some(
+        (option) => option.value === status,
+      )
+      if (allowed) {
+        eligibleIds.push(id)
+      } else {
+        skipped.push({ id, title: row.title || "未命名资讯", reason: skipReason(row, status) })
+      }
+    }
+    return { eligibleIds, skipped }
+  }
+
+  /** 跳过清单的一句话回执；没有跳过的返回空串。 */
+  function describeSkipped(skipped: BatchSkip[]): string {
+    if (skipped.length === 0) return ""
+    return `跳过 ${skipped.length} 篇：${skipped
+      .map((item) => `${item.title}（${item.reason}）`)
+      .join("；")}。`
+  }
+
   /**
    * 批量状态迁移的入口。
    *
-   * <p>批量下架与单行下架的不可逆代价一样，所以同样走确认弹层；
+   * <p>先排除不满足迁移条件的行：它们送上去必然被后端逐条拒绝，
+   * 留在请求里只会让回执把「跳过的」说成「失败的」。
+   * 批量下架与单行下架的不可逆代价一样，同样走确认弹层；
    * 批量发布是增量动作，直接执行——除非其中有精选资讯，需要先写审核意见。
    */
   function requestBatchStatus(status: number) {
     if (selectedIds.length === 0) return
+    const { eligibleIds, skipped } = partitionBatch(selectedIds, status)
+    if (eligibleIds.length === 0) {
+      setActionError(null)
+      setActionNote(
+        `批量${NEWS_STATUS_ACTION[status].verb}：选中的 ${selectedIds.length} 篇都不满足条件，未发送请求。${describeSkipped(skipped)}`,
+      )
+      return
+    }
     if (status === NEWS_STATUS_DRAFT || status === NEWS_STATUS_OFFLINE
-        || (status === NEWS_STATUS_PUBLISHED && batchPublishNeedsNote())) {
+        || (status === NEWS_STATUS_PUBLISHED && batchPublishNeedsNote(eligibleIds))) {
       const reviewedRevisions = status === NEWS_STATUS_PUBLISHED
         ? Object.fromEntries((listQuery.data?.records ?? []).flatMap(({ id, currentRevisionNo }) =>
-          id != null && selectedIds.includes(id) && currentRevisionNo != null
+          id != null && eligibleIds.includes(id) && currentRevisionNo != null
             ? [[id, currentRevisionNo]]
             : [],
         ))
         : undefined
-      setStatusTarget({ kind: "batch", ids: [...selectedIds], status, reviewedRevisions })
+      setStatusTarget({ kind: "batch", ids: eligibleIds, status, reviewedRevisions, skipped })
       setStatusNote("")
       return
     }
-    void runBatch("批量发布", () => changeNewsStatusBatch(selectedIds, status))
+    void runBatch(
+      `批量${NEWS_STATUS_ACTION[status].verb}`,
+      () => changeNewsStatusBatch(eligibleIds, status),
+      skipped,
+    )
   }
 
   function closeStatusConfirm() {
@@ -360,6 +461,7 @@ export function AdminNewsPage(): ReactElement {
       () => target.reviewedRevisions
         ? changeNewsStatusBatch(target.ids, target.status, note, target.reviewedRevisions)
         : changeNewsStatusBatch(target.ids, target.status, note),
+      target.skipped,
     )
   }
 
@@ -395,6 +497,8 @@ export function AdminNewsPage(): ReactElement {
         await deleteNews(id) // 雪花 id 全程保持 string，绝不转成数字
         setDeleteTarget(null)
         setSelectedIds((prev) => prev.filter((item) => item !== id))
+        // 删除是不可撤销的动作，回执写清删掉了什么，别让列表消失成为唯一证据。
+        setActionNote(`已删除资讯「${target.row.title}」。`)
         await refreshNews()
         return
       }
@@ -425,10 +529,15 @@ export function AdminNewsPage(): ReactElement {
     }
   }
 
-  /** 批量动作：逐条执行，部分失败如实回执。 */
+  /**
+   * 批量动作：逐条执行，部分失败如实回执。
+   * 被排除的行（§requestBatchStatus 的 skipped）单独说成「跳过」并带上原因，
+   * 不与后端的「失败」混在一个数里。
+   */
   async function runBatch(
     label: string,
     action: () => Promise<BatchResult>,
+    skipped: BatchSkip[] = [],
   ) {
     if (batchBusy || selectedIds.length === 0) return
     setBatchBusy(true)
@@ -438,11 +547,11 @@ export function AdminNewsPage(): ReactElement {
       const result = await action()
       const succeeded = result.succeeded ?? 0
       const failed = result.failed ?? 0
-      setActionNote(
-        failed > 0
-          ? `${label}：成功 ${succeeded} 篇，失败 ${failed} 篇。${result.message ?? ""}`
-          : `${label}：成功 ${succeeded} 篇。`,
-      )
+      const counts = [`成功 ${succeeded} 篇`]
+      if (failed > 0) counts.push(`失败 ${failed} 篇`)
+      if (skipped.length > 0) counts.push(`跳过 ${skipped.length} 篇`)
+      const detail = [result.message?.trim(), describeSkipped(skipped)].filter(Boolean).join(" ")
+      setActionNote(`${label}：${counts.join("，")}。${detail ? ` ${detail}` : ""}`)
       if (failed === 0) {
         setSelectedIds([])
       } else if (result.failedIds && result.failedIds.length > 0) {
@@ -593,6 +702,7 @@ export function AdminNewsPage(): ReactElement {
   // 草稿里有几项还没按「查询」提交：状态 chip 即时生效，标题与日期不即时。
   const pendingFilterCount = [
     titleDraft.trim() !== query.title,
+    statusDraft !== query.status,
     startDraft !== query.startDate,
     endDraft !== query.endDate,
   ].filter(Boolean).length
@@ -607,7 +717,7 @@ export function AdminNewsPage(): ReactElement {
     <div className="admin-news">
       <AdminPageHead
         code="03"
-        title="新闻管理"
+        title="资讯管理"
         eyebrow="ADMIN · NEWS"
         description="管理资讯的草稿、审核与发布生命周期。编辑正文在独立的内容工作台完成。"
         meta={
@@ -772,11 +882,11 @@ export function AdminNewsPage(): ReactElement {
           rowKey={(row) => row.id ?? ""}
           loading={listQuery.isPending}
           error={listFault?.text ?? null}
-          emptyText="暂无资讯"
+          emptyText="还没有资讯"
           emptyContent={
             <AdminEmpty
               icon={Newspaper}
-              title="还没有匹配的资讯"
+              title={activeFilters > 0 ? "没有符合筛选条件的资讯" : "还没有资讯"}
               description={
                 activeFilters > 0
                   ? "当前筛选条件下没有资讯。放宽标题、状态或发布时间后再看。"
@@ -784,14 +894,14 @@ export function AdminNewsPage(): ReactElement {
               }
               action={
                 /* 空态也要有出口（DESIGN.md §3.11：一句说明 + 一个 CTA）：
-                   有筛选就给「清筛选」，没筛选就给本页的主操作。 */
+                   有筛选就给「清空筛选」，没筛选就给本页的主操作。 */
                 activeFilters > 0 ? (
                   <button
                     type="button"
                     className="admin-btn admin-btn--ghost"
                     onClick={onReset}
                   >
-                    清筛选
+                    清空筛选
                   </button>
                 ) : (
                   <button
@@ -870,9 +980,27 @@ export function AdminNewsPage(): ReactElement {
               {statusTarget.status === NEWS_STATUS_OFFLINE
                 ? "下架？下架后公开站点不再显示，可再次发布回来。"
                 : statusTarget.status === NEWS_STATUS_PUBLISHED
-                  ? "发布？发布后公开站点立即可见，需要撤回时走「下架」。"
+                  ? "发布？发布后公开站点立即可见，需要撤下时走「下架」。"
                   : "转为草稿？转为草稿后公开站点不再显示，可再次发布回来。"}
             </p>
+            {/* 批量确认前列出会被跳过的行：确认框说「选中的 N 篇」，
+                N 是实际会处理的篇数；被规则排除的行与原因也要当场看见，
+                别让管理员以为它们一起处理了。 */}
+            {statusTarget.kind === "batch" && statusTarget.skipped.length > 0 ? (
+              <div className="admin-news__skipnote">
+                <p className="admin-news__modal-text">
+                  以下 {statusTarget.skipped.length} 篇不满足条件，本次会跳过：
+                </p>
+                <ul className="admin-news__skiplist">
+                  {statusTarget.skipped.map((item) => (
+                    <li key={item.id}>
+                      <span className="admin-news__skipname">{item.title}</span>
+                      <span className="admin-news__skipreason">{item.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {/* 下架原因：后端只在 note 非空时写 offlineReason。
                 不给输入框，这张表里的「下架原因」就永远是空的。
                 精选资讯的发布同理：后端要求 note 非空，没有输入框就永远发不出去。 */}

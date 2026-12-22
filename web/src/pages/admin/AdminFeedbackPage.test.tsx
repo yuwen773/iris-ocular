@@ -24,14 +24,18 @@ import {
   userFeedbackPendingCount,
   type AdminFeedback,
 } from "@/lib/adminApi"
+import { FaultProvider, FaultToaster } from "@/components/fault"
 import { AdminFeedbackPage } from "./AdminFeedbackPage"
 
-function renderPage() {
+function renderPage(initialEntry = "/admin/feedback") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <AdminFeedbackPage />
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <FaultProvider>
+          <AdminFeedbackPage />
+          <FaultToaster />
+        </FaultProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -106,7 +110,7 @@ describe("AdminFeedbackPage 台账", () => {
       ),
     )
     expect(await screen.findByText(/当前筛选条件下没有反馈/)).toBeTruthy()
-    expect(screen.getByRole("button", { name: "清筛选" })).toBeTruthy()
+    expect(screen.getAllByRole("button", { name: "清空筛选" }).length).toBeGreaterThan(0)
   })
 })
 
@@ -139,7 +143,7 @@ describe("AdminFeedbackPage 回复与状态流转", () => {
     await waitFor(() =>
       expect(replyUserFeedback).toHaveBeenCalledWith("101", "已修复，感谢反馈"),
     )
-    expect(await screen.findByText("回复已发送")).toBeTruthy()
+    expect(await screen.findByText(/回复已发送/)).toBeTruthy()
   })
 
   it("标记已解决前必须有回复；有回复时把回复一起写入", async () => {
@@ -165,5 +169,89 @@ describe("AdminFeedbackPage 回复与状态流转", () => {
     await waitFor(() =>
       expect(changeUserFeedbackStatus).toHaveBeenCalledWith("101", "RESOLVED", "已修复"),
     )
+  })
+})
+
+describe("AdminFeedbackPage 筛选与草稿保护", () => {
+  it("URL 里的筛选条件打开即生效，刷新或前进后退都不丢", async () => {
+    renderPage("/admin/feedback?status=RESOLVED&keyword=上传")
+
+    expect(await screen.findByText("上传后一直转圈")).toBeTruthy()
+    await waitFor(() =>
+      expect(listAdminUserFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "RESOLVED", keyword: "上传" }),
+      ),
+    )
+    expect(
+      screen.getByRole("button", { name: "已解决" }).getAttribute("aria-pressed"),
+    ).toBe("true")
+  })
+
+  it("打完关键词还没查询时，明确说清有未应用的筛选", async () => {
+    renderPage()
+
+    await screen.findByText("上传后一直转圈")
+    fireEvent.change(screen.getByLabelText("反馈正文关键词"), {
+      target: { value: "转圈" },
+    })
+
+    expect(await screen.findByText(/有 1 项未应用 · 按「查询」生效/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "查询" }))
+    await waitFor(() =>
+      expect(listAdminUserFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({ keyword: "转圈" }),
+      ),
+    )
+  })
+
+  it("关闭详情后回复草稿仍在，重新打开可以接着写", async () => {
+    renderPage()
+
+    fireEvent.click(await screen.findByRole("button", { name: /详情/ }))
+    await screen.findByText("反馈详情")
+    fireEvent.change(screen.getByPlaceholderText(/说清处理结果/), {
+      target: { value: "写了一半的回复" },
+    })
+    fireEvent.click(screen.getAllByRole("button", { name: "关闭" })[0])
+
+    expect(await screen.findByText(/回复草稿已保留/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: /详情/ }))
+    await screen.findByText("反馈详情")
+    expect(
+      (screen.getByPlaceholderText(/说清处理结果/) as HTMLTextAreaElement).value,
+    ).toBe("写了一半的回复")
+    expect(screen.getByText(/本机保留着一份未发送的回复草稿/)).toBeTruthy()
+  })
+
+  it("标记为已忽略先确认，确认后才结案并给出回执", async () => {
+    vi.mocked(changeUserFeedbackStatus).mockResolvedValue(row({ status: "IGNORED" }))
+
+    renderPage()
+    await screen.findByText("上传后一直转圈")
+
+    fireEvent.click(screen.getByRole("button", { name: /更多反馈操作/ }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "标记为已忽略" }))
+
+    expect(changeUserFeedbackStatus).not.toHaveBeenCalled()
+    expect(await screen.findByText(/用户不会收到回复/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "确认标记为已忽略" }))
+    await waitFor(() =>
+      expect(changeUserFeedbackStatus).toHaveBeenCalledWith("101", "IGNORED"),
+    )
+    expect(await screen.findByText(/已把用户「张三」的反馈标记为「已忽略」/)).toBeTruthy()
+  })
+
+  it("已结案的提示指向真实存在的重开按钮", async () => {
+    vi.mocked(listAdminUserFeedback).mockResolvedValue(pageOf([row({ status: "RESOLVED" })]))
+    renderPage()
+
+    fireEvent.click(await screen.findByRole("button", { name: /详情/ }))
+    await screen.findByText("反馈详情")
+    expect(
+      screen.getByText("已结案：先「标记为处理中」才能继续回复。"),
+    ).toBeTruthy()
+    expect(screen.queryByText("已结案：先「重新打开」才能继续回复。")).toBeNull()
   })
 })

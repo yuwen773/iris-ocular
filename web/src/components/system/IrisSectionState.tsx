@@ -78,7 +78,7 @@ export function IrisRefreshNotice({
       </span>
       <button className="iris-refresh-notice__action" type="button" onClick={onRetry}>
         <RotateCw size={13} aria-hidden="true" />
-        再试一次
+        重试
       </button>
     </div>
   )

@@ -70,6 +70,12 @@ export const SessionList = memo(function SessionList({
   sessions,
   activeId,
   busy,
+  loading = false,
+  error = null,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+  onRetry,
   onNewChat,
   onSelect,
   onRename,
@@ -85,6 +91,14 @@ export const SessionList = memo(function SessionList({
   sessions: AgentSessionVO[]
   activeId: string
   busy: boolean
+  /** 首次读取会话列表：加载中不能装成「还没有对话」。 */
+  loading?: boolean
+  /** 会话列表读取失败：显示错误态与重试，不显示假空态。 */
+  error?: string | null
+  hasMore?: boolean
+  loadingMore?: boolean
+  onLoadMore?: () => void
+  onRetry?: () => void
   onNewChat: () => void
   onSelect: (id: string) => void
   onRename: (id: string, title: string) => Promise<boolean>
@@ -489,9 +503,25 @@ export const SessionList = memo(function SessionList({
       </div>
 
       <div className="agent-sessions__body">
-        {sessions.length === 0 && (
+        {sessions.length === 0 && loading && (
           <div className="agent-sessions__empty">
-            <p className="num">暂无历史会话</p>
+            <p className="num">加载中…</p>
+          </div>
+        )}
+        {sessions.length === 0 && !loading && error && (
+          <div className="agent-sessions__empty agent-sessions__empty--error" role="alert">
+            <p className="num">会话列表没有加载出来</p>
+            <p className="agent-sessions__emptyhint">{error}</p>
+            {onRetry ? (
+              <button type="button" className="agent-sessions__retry" onClick={onRetry}>
+                重试
+              </button>
+            ) : null}
+          </div>
+        )}
+        {sessions.length === 0 && !loading && !error && (
+          <div className="agent-sessions__empty">
+            <p className="num">还没有对话</p>
             <p className="agent-sessions__emptyhint">
               新的提问会自动出现在这里，
               <br />
@@ -499,10 +529,22 @@ export const SessionList = memo(function SessionList({
             </p>
           </div>
         )}
+        {sessions.length > 0 && error && (
+          <div className="agent-sessions__inline-error" role="alert">
+            <span>会话列表刷新失败，显示的是上一次的结果。</span>
+            {onRetry ? (
+              <button type="button" className="agent-sessions__retry" onClick={onRetry}>
+                重试
+              </button>
+            ) : null}
+          </div>
+        )}
         {sessions.length > 0 && visibleSessions.length === 0 && (
           <div className="agent-sessions__empty">
-            <p className="num">没有匹配的会话</p>
-            <p className="agent-sessions__emptyhint">试试更短的关键词，或清空搜索。</p>
+            <p className="num">没有符合筛选条件的会话</p>
+            <button type="button" className="agent-sessions__retry" onClick={() => setQuery("")}>
+              清空筛选
+            </button>
           </div>
         )}
         {pinned.length > 0 && (
@@ -517,6 +559,18 @@ export const SessionList = memo(function SessionList({
             <ul className="agent-sessions__list">{g.sessions.map(renderRow)}</ul>
           </section>
         ))}
+        {sessions.length > 0 && hasMore && onLoadMore ? (
+          <div className="agent-sessions__more">
+            <button
+              type="button"
+              className="agent-sessions__retry"
+              disabled={loadingMore}
+              onClick={onLoadMore}
+            >
+              {loadingMore ? "加载中…" : "加载更早的会话"}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="agent-sessions__foot">

@@ -398,3 +398,29 @@ html.dark .admin-workbench__issue input[type="date"] {
     text-align: center;
   }
 }
+
+/* ── 行内确认（撤回证据核验） ──────────────────────────────
+   撤回会让准入门禁立即失效，确认块嵌在历史条目里：说明后果、可填原因、
+   取消与确认并排。样式只吃管理端令牌，深浅主题随 html.dark 翻转。 */
+.admin-workbench__confirm {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--risk-critical);
+  border-radius: 0 var(--admin-radius-control) var(--admin-radius-control) 0;
+  background: var(--admin-surface-deep);
+}
+
+.admin-workbench__confirm-text {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.admin-workbench__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

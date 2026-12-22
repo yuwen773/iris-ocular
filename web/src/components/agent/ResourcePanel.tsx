@@ -148,9 +148,7 @@ export function ResourcePanel({
               {summary ? (
                 <p className="agent-panel__summarytext">{summary}</p>
               ) : (
-                <p className="agent-panel__empty">
-                  后端尚未返回本次摘要。摘要只取会话接口的 summaryContent，不在本地改写。
-                </p>
+                <p className="agent-panel__empty">这个会话还没有生成摘要。</p>
               )}
             </section>
             <dl className="agent-panel__facts">
@@ -163,7 +161,7 @@ export function ResourcePanel({
                 <dd className="num">{session?.messageCount ?? 0} 条</dd>
               </div>
               <div>
-                <dt>来源</dt>
+                <dt>知识来源</dt>
                 <dd className="num">{resources.documents.length} 条</dd>
               </div>
               <div>
@@ -198,119 +196,114 @@ export function ResourcePanel({
               </div>
             ) : null}
 
-            <section className="agent-panel__group" aria-label="引用来源">
-              <h3 className="agent-panel__grouptitle">
-                引用来源
-                <span className="agent-panel__count num">{documents.length}</span>
-              </h3>
-              {documents.length === 0 ? (
-                <p className="agent-panel__empty">
-                  {resources.documents.length === 0
-                    ? "这个会话没有命中知识库来源。只有检索工具真实命中的文档会出现在这里。"
-                    : "这个回合没有检索命中。"}
-                </p>
-              ) : (
-                <>
-                  <ol className="agent-panel__docs">
-                    {documents.map((doc, index) => (
-                      <li
-                        key={doc.id}
-                        className="agent-panel__doc"
-                        // 正文证据角标按这个键定位到具体片段（同一文档两段各一条）。
-                        data-evidence-key={evidenceKeyOf(doc) ?? undefined}
-                        tabIndex={-1}
-                      >
-                        <div className="agent-panel__dochead">
-                          <span className="agent-panel__ordinal num">#{index + 1}</span>
-                          <span className="agent-panel__badge">
-                            <FileText size={12} strokeWidth={2} aria-hidden="true" />
-                            知识库
-                          </span>
-                          {typeof doc.score === "number" ? (
-                            <span className="agent-panel__score num">
-                              相关度 {doc.score.toFixed(2)}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="agent-panel__doctitle">{doc.title}</p>
-                        {doc.snippet ? (
-                          <p className="agent-panel__snippet">{doc.snippet}</p>
-                        ) : null}
-                        <div className="agent-panel__doctail">
-                          {doc.documentId ? (
-                            <span className="agent-panel__docid num">#{doc.documentId}</span>
-                          ) : null}
-                          {/* 片段序号与文档 ID 同属检索结果：同一文档命中两段会各占一条。 */}
-                          {doc.chunkIndex !== undefined ? (
-                            <span className="agent-panel__docid num">片段 {doc.chunkIndex}</span>
-                          ) : null}
-                          <LocateButton resource={doc} onLocate={onLocate} toolFirst />
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="agent-panel__caveat">
-                    来源信息（文档 ID、相关度、片段）取自检索结果本身，不是模型生成的引用。
-                    正文角标只按本回合这里的片段核验；不在其中的会标成「未核验」。
-                  </p>
-                </>
-              )}
-            </section>
+            {documents.length + images.length + links.length === 0 ? (
+              <p className="agent-panel__empty">
+                {resources.documents.length + resources.images.length + resources.links.length === 0
+                  ? "这个会话还没有可整理的内容。上传影像或提问后，相关的来源会出现在这里。"
+                  : "这个回合没有可整理的内容。切到「全部回合」可以回看其它来源。"}
+              </p>
+            ) : null}
 
-            <Group title="会话影像" count={images.length} defaultOpen>
-              {images.length === 0 ? (
-                <p className="agent-panel__empty">
-                  {resources.images.length === 0
-                    ? "这个会话里还没有影像。上传眼底照片后，原图会登记在这里。"
-                    : "这个回合没有影像。"}
-                </p>
-              ) : (
-                <div className="agent-panel__imggrid">
-                  {images.map((image) => (
-                    <PanelImage
-                      key={image.id}
-                      resource={image}
-                      onPreview={onPreviewImage}
-                    />
-                  ))}
-                </div>
-              )}
-            </Group>
+            {documents.length > 0 || resources.documents.length > 0 ? (
+              <section className="agent-panel__group" aria-label="引用来源">
+                <h3 className="agent-panel__grouptitle">
+                  引用来源
+                  <span className="agent-panel__count num">{documents.length}</span>
+                </h3>
+                {documents.length === 0 ? (
+                  <p className="agent-panel__empty">这个回合没有检索命中。</p>
+                ) : (
+                  <>
+                    <ol className="agent-panel__docs">
+                      {documents.map((doc, index) => (
+                        <li
+                          key={doc.id}
+                          className="agent-panel__doc"
+                          // 正文证据角标按这个键定位到具体片段（同一文档两段各一条）。
+                          data-evidence-key={evidenceKeyOf(doc) ?? undefined}
+                          tabIndex={-1}
+                        >
+                          <div className="agent-panel__dochead">
+                            <span className="agent-panel__ordinal num">#{index + 1}</span>
+                            <span className="agent-panel__badge">
+                              <FileText size={12} strokeWidth={2} aria-hidden="true" />
+                              知识库
+                            </span>
+                            {typeof doc.score === "number" ? (
+                              <span className="agent-panel__score num">
+                                匹配度 {doc.score.toFixed(2)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="agent-panel__doctitle">{doc.title}</p>
+                          {doc.snippet ? (
+                            <p className="agent-panel__snippet">{doc.snippet}</p>
+                          ) : null}
+                          <div className="agent-panel__doctail">
+                            {doc.chunkIndex !== undefined ? (
+                              <span className="agent-panel__docid num">第 {doc.chunkIndex + 1} 段</span>
+                            ) : null}
+                            <LocateButton resource={doc} onLocate={onLocate} toolFirst />
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="agent-panel__caveat">
+                      这些来源取自知识库的检索结果，不是模型自己编的引用。正文角标只按下面列出的片段核验；不在其中的会标成「未核验」。
+                    </p>
+                  </>
+                )}
+              </section>
+            ) : null}
 
-            <Group title="外部链接" count={links.length}>
-              {links.length === 0 ? (
-                <p className="agent-panel__empty">
-                  {resources.links.length === 0
-                    ? "这个会话里还没有出现外部链接。"
-                    : "这个回合没有外部链接。"}
-                </p>
-              ) : (
-                <>
-                  <ul className="agent-panel__links">
-                    {links.map((link) => (
-                      <li key={link.id} className="agent-panel__link">
-                        <a href={link.url} target="_blank" rel="noreferrer noopener">
-                          <span className="agent-panel__linktitle">{link.title}</span>
-                          <span className="agent-panel__linkmeta">
-                            <span className="agent-panel__linkdomain num">
-                              {link.domain ?? link.url}
-                            </span>
-                            <span className="agent-panel__linktag">
-                              {link.source === "assistant" ? "助手引用" : "工具返回"}
-                            </span>
-                            <ExternalLink size={11} strokeWidth={2} aria-hidden="true" />
-                          </span>
-                        </a>
-                        <LocateButton resource={link} onLocate={onLocate} />
-                      </li>
+            {images.length > 0 || resources.images.length > 0 ? (
+              <Group title="会话影像" count={images.length} defaultOpen>
+                {images.length === 0 ? (
+                  <p className="agent-panel__empty">这个回合没有影像。</p>
+                ) : (
+                  <div className="agent-panel__imggrid">
+                    {images.map((image) => (
+                      <PanelImage
+                        key={image.id}
+                        resource={image}
+                        onPreview={onPreviewImage}
+                      />
                     ))}
-                  </ul>
-                  <p className="agent-panel__caveat">
-                    以上链接取自对话中助手或工具真实输出的地址，它们不是医学证据，打开前请自行核验来源。
-                  </p>
-                </>
-              )}
-            </Group>
+                  </div>
+                )}
+              </Group>
+            ) : null}
+
+            {links.length > 0 || resources.links.length > 0 ? (
+              <Group title="外部链接" count={links.length}>
+                {links.length === 0 ? (
+                  <p className="agent-panel__empty">这个回合没有外部链接。</p>
+                ) : (
+                  <>
+                    <ul className="agent-panel__links">
+                      {links.map((link) => (
+                        <li key={link.id} className="agent-panel__link">
+                          <a href={link.url} target="_blank" rel="noreferrer noopener">
+                            <span className="agent-panel__linktitle">{link.title}</span>
+                            <span className="agent-panel__linkmeta">
+                              <span className="agent-panel__linkdomain num">
+                                {link.domain ?? link.url}
+                              </span>
+                              <span className="agent-panel__linktag">对话中提到</span>
+                              <ExternalLink size={11} strokeWidth={2} aria-hidden="true" />
+                            </span>
+                          </a>
+                          <LocateButton resource={link} onLocate={onLocate} />
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="agent-panel__caveat">
+                      这些链接来自对话里真实出现的地址，不是医学证据；打开前请自行核验来源。
+                    </p>
+                  </>
+                )}
+              </Group>
+            ) : null}
           </>
         )}
       </div>

@@ -9,7 +9,7 @@ import { ChevronDown, ChevronUp } from "lucide-react"
  * 没变，会把旧结果当成新结果——所以有草稿没提交时，这里必须明说。
  *
  * <p>移动端筛选折叠时，字段不可见，「查询」没有可提交的对象，
- * 因此折叠态只留「展开筛选」；只有已有生效条件时才保留「重置」出口。
+ * 因此折叠态只留「展开筛选」；只有已有生效条件时才保留「清空筛选」出口。
  * 折叠态的未应用提示改说「展开筛选后生效」——草稿仍挂在表单状态里，
  * 但「按「查询」生效」指向的按钮此刻并不存在。
  */
@@ -64,7 +64,7 @@ export function FilterActions({
       ) : null}
       {fieldsVisible || activeFilters > 0 ? (
         <button className="admin-btn admin-btn--ghost" type="button" onClick={onReset}>
-          重置
+          清空筛选
         </button>
       ) : null}
     </div>

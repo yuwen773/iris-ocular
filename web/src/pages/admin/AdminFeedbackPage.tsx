@@ -1,18 +1,20 @@
 import "@/styles/admin-feedback.css"
 
-import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronDown, ChevronUp, FileText, MessageSquareText, RotateCcw } from "lucide-react"
+import { useSearchParams } from "react-router-dom"
+import { FileText, MessageSquareText, RotateCcw } from "lucide-react"
 
 import { useMediaQuery } from "@/lib/useMediaQuery"
 
 import { AdminEmpty } from "@/components/admin/AdminEmpty"
 import { AdminPageHead } from "@/components/admin/AdminPageHead"
 import { DataTable, type Column } from "@/components/admin/DataTable"
+import { FilterActions } from "@/components/admin/FilterActions"
 import { Modal } from "@/components/admin/Modal"
 import { RowMenu } from "@/components/admin/RowMenu"
 import { RiskTag } from "@/components/RiskTag"
-import { FaultNote } from "@/components/fault"
+import { FaultNote, useFault } from "@/components/fault"
 import { IrisFormAlert } from "@/components/system/IrisFormAlert"
 import { useListWorkspace } from "@/hooks/useListWorkspace"
 import {
@@ -27,7 +29,7 @@ import {
 import { describeError, type ErrorDetail } from "@/lib/api"
 import { formatStatNumber } from "@/lib/adminDomain"
 import { formatTimestamp } from "@/lib/domain"
-import { fault, faultFromError, validationFault, type Fault } from "@/lib/faults"
+import { fault, faultFromError, infoFault, validationFault, type Fault } from "@/lib/faults"
 import { queryKeys } from "@/lib/queryKeys"
 import {
   FEEDBACK_CATEGORIES,
@@ -52,6 +54,7 @@ const STATUS_FILTERS = [
 ]
 
 const CONTENT_LIMIT = 64
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
 type Query = {
   category: string
@@ -59,6 +62,42 @@ type Query = {
   keyword: string
   startDate: string
   endDate: string
+}
+
+/** URL → 已应用筛选。非法值（分类 / 状态不在枚举里、日期不是 YYYY-MM-DD）按未设置处理。 */
+function readFilterQuery(searchParams: URLSearchParams): Query {
+  const category = searchParams.get("category") ?? ""
+  const status = searchParams.get("status") ?? ""
+  const startDate = searchParams.get("startDate") ?? ""
+  const endDate = searchParams.get("endDate") ?? ""
+  return {
+    category: FEEDBACK_CATEGORIES.some((option) => option.value === category) ? category : "",
+    status: FEEDBACK_STATUSES.some((option) => option.value === status) ? status : "",
+    keyword: (searchParams.get("keyword") ?? "").trim(),
+    startDate: DATE_ONLY.test(startDate) ? startDate : "",
+    endDate: DATE_ONLY.test(endDate) ? endDate : "",
+  }
+}
+
+/** 已应用筛选 → URL 参数（空值不占位）。 */
+function filterToParams(query: Query): Record<string, string> {
+  return {
+    ...(query.category ? { category: query.category } : {}),
+    ...(query.status ? { status: query.status } : {}),
+    ...(query.keyword ? { keyword: query.keyword } : {}),
+    ...(query.startDate ? { startDate: query.startDate } : {}),
+    ...(query.endDate ? { endDate: query.endDate } : {}),
+  }
+}
+
+/** 已结案时告诉用户该按哪个真实存在的按钮重开，而不是指向一个没渲染的「重新打开」。 */
+function reopenHint(status?: string | null): string {
+  const next = feedbackNextStatuses(status)
+  if (next.length === 0) {
+    return "已结案：当前状态没有可用的重开动作，刷新后再看。"
+  }
+  const controls = next.map((value) => `「标记为${feedbackStatusLabel(value)}」`).join("或")
+  return `已结案：先${controls}才能继续回复。`
 }
 
 function truncate(value: string, limit: number): string {
@@ -86,18 +125,16 @@ function Fact({ label, value, mono }: { label: string; value: ReactNode; mono?: 
  */
 export function AdminFeedbackPage(): ReactElement {
   const queryClient = useQueryClient()
+  const { push } = useFault()
 
   /* ── 筛选 ─────────────────────────────────────────────── */
-  const [keywordDraft, setKeywordDraft] = useState("")
-  const [startDraft, setStartDraft] = useState("")
-  const [endDraft, setEndDraft] = useState("")
-  const [query, setQuery] = useState<Query>({
-    category: "",
-    status: "",
-    keyword: "",
-    startDate: "",
-    endDate: "",
-  })
+  // 筛选以 URL search params 为真源：刷新、前进 / 后退、从别处带条件进来，都还原同一份条件。
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = useMemo(() => readFilterQuery(searchParams), [searchParams])
+  // 输入草稿与「已应用的查询」分开：打字不触发请求，回车 / 查询按钮才提交。
+  const [keywordDraft, setKeywordDraft] = useState(query.keyword)
+  const [startDraft, setStartDraft] = useState(query.startDate)
+  const [endDraft, setEndDraft] = useState(query.endDate)
 
   const {
     page,
@@ -107,6 +144,26 @@ export function AdminFeedbackPage(): ReactElement {
     changePage,
     changeSort,
   } = useListWorkspace()
+
+  // URL 是筛选的真源：查询、清空、浏览器前进 / 后退都从这里回填表单与分页。
+  // 只在筛选键真的变化时同步（并回第一页）；挂载时页面本来就是第 1 页，不重复 setState。
+  const filterKey = [
+    query.category,
+    query.status,
+    query.keyword,
+    query.startDate,
+    query.endDate,
+  ].join("|")
+  const syncedFilterKey = useRef<string | null>(null)
+  useEffect(() => {
+    if (syncedFilterKey.current === filterKey) return
+    const shouldReset = syncedFilterKey.current !== null
+    syncedFilterKey.current = filterKey
+    setKeywordDraft(query.keyword)
+    setStartDraft(query.startDate)
+    setEndDraft(query.endDate)
+    if (shouldReset) applyFilter()
+  }, [filterKey, query.keyword, query.startDate, query.endDate, applyFilter])
 
   const { current, pageSize } = page
   const params = useMemo<AdminFeedbackQuery>(
@@ -136,7 +193,6 @@ export function AdminFeedbackPage(): ReactElement {
   })
 
   const [actionError, setActionError] = useState<ErrorDetail | null>(null)
-  const [actionNote, setActionNote] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const refreshFeedback = () =>
@@ -148,13 +204,15 @@ export function AdminFeedbackPage(): ReactElement {
   function onSearch(event: FormEvent) {
     event.preventDefault()
     setActionError(null)
-    setQuery((prev) => ({
-      ...prev,
-      keyword: keywordDraft.trim(),
-      startDate: startDraft,
-      endDate: endDraft,
-    }))
     applyFilter()
+    setSearchParams(
+      filterToParams({
+        ...query,
+        keyword: keywordDraft.trim(),
+        startDate: startDraft,
+        endDate: endDraft,
+      }),
+    )
   }
 
   function onReset() {
@@ -162,26 +220,34 @@ export function AdminFeedbackPage(): ReactElement {
     setStartDraft("")
     setEndDraft("")
     setActionError(null)
-    setQuery({ category: "", status: "", keyword: "", startDate: "", endDate: "" })
+    setSearchParams({})
     resetFilters()
   }
 
   /** 枚举筛选点一下即生效，与文本 / 日期字段的「查询」分工一致。 */
   function applyCategory(value: string) {
     setActionError(null)
-    setQuery((prev) => ({ ...prev, category: value }))
     applyFilter()
+    setSearchParams(filterToParams({ ...query, category: value }))
   }
 
   function applyStatusFilter(value: string) {
     setActionError(null)
-    setQuery((prev) => ({ ...prev, status: value }))
     applyFilter()
+    setSearchParams(filterToParams({ ...query, status: value }))
   }
 
   /* ── 详情 / 回复 / 状态流转 ───────────────────────────── */
   const [detail, setDetail] = useState<AdminFeedback | null>(null)
   const [replyDraft, setReplyDraft] = useState("")
+  // 按反馈 id 记住尚未发送的回复草稿：关弹窗、切开列表都不丢，发送成功才清。
+  // 只活在当前页面会话里——这不是后端草稿箱，刷新页面不该让它冒充「已保存」。
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
+  const [detailStatusConfirm, setDetailStatusConfirm] = useState<string | null>(null)
+  const [rowStatusConfirm, setRowStatusConfirm] = useState<{
+    row: AdminFeedback
+    target: string
+  } | null>(null)
   const [modalFault, setModalFault] = useState<Fault | null>(null)
   const [busy, setBusy] = useState(false)
   const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null)
@@ -191,14 +257,40 @@ export function AdminFeedbackPage(): ReactElement {
     setActionError(null)
     setModalFault(null)
     setAttachmentUrl(null)
+    setDetailStatusConfirm(null)
     setDetail(row)
-    setReplyDraft(row.reply ?? "")
+    // 有本机草稿就恢复它；服务器上已发出的回复只是基线。
+    setReplyDraft(replyDrafts[row.id] ?? row.reply ?? "")
+  }
+
+  function updateReplyDraft(value: string) {
+    if (!detail) return
+    setReplyDraft(value)
+    setReplyDrafts((prev) => ({ ...prev, [detail.id]: value }))
+  }
+
+  function forgetReplyDraft(id: string) {
+    setReplyDrafts((prev) => {
+      if (!(id in prev)) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
   }
 
   function closeDetail() {
     if (busy) return
+    // 草稿不随弹窗关闭消失；关的时候明说一句，下次打开还能接着写。
+    const id = detail?.id
+    if (id != null) {
+      const retained = replyDrafts[id]
+      if (retained !== undefined && retained !== (detail?.reply ?? "")) {
+        push(infoFault("回复草稿已保留，下次打开这条反馈可以继续写。"))
+      }
+    }
     setDetail(null)
     setModalFault(null)
+    setDetailStatusConfirm(null)
   }
 
   async function openAttachment() {
@@ -227,7 +319,9 @@ export function AdminFeedbackPage(): ReactElement {
       const next = await replyUserFeedback(detail.id, reply)
       setDetail(next)
       setReplyDraft(next.reply ?? "")
-      setActionNote("回复已发送")
+      forgetReplyDraft(next.id)
+      // 成功回执走浮条：页内提示会被详情弹窗盖住。
+      push(infoFault("回复已发送，用户会在「我的反馈」里读到。"))
       await refreshFeedback()
     } catch (cause) {
       setModalFault(faultFromError(cause, { intent: "generic" }))
@@ -245,6 +339,7 @@ export function AdminFeedbackPage(): ReactElement {
     }
     setBusy(true)
     setModalFault(null)
+    setDetailStatusConfirm(null)
     try {
       // 只有「标记已解决」把回复一起写入；其余迁移不顺手覆盖已发出去的回复。
       const next = await changeUserFeedbackStatus(
@@ -253,8 +348,12 @@ export function AdminFeedbackPage(): ReactElement {
         target === "RESOLVED" ? reply || undefined : undefined,
       )
       setDetail(next)
-      setReplyDraft(next.reply ?? "")
-      setActionNote(`已标记为「${feedbackStatusLabel(target)}」`)
+      if (target === "RESOLVED") {
+        setReplyDraft(next.reply ?? "")
+        forgetReplyDraft(next.id)
+      }
+      // 未发送的回复草稿在非「已解决」迁移后仍留在输入框里，输入内容不被状态切换冲掉。
+      push(infoFault(`已标记为「${feedbackStatusLabel(target)}」，状态与处理时间已更新。`))
       await refreshFeedback()
     } catch (cause) {
       setModalFault(faultFromError(cause, { intent: "generic" }))
@@ -263,21 +362,49 @@ export function AdminFeedbackPage(): ReactElement {
     }
   }
 
+  /** 「已忽略」是静默结案：不弹确认就等于一次误点把反馈关了，用户还收不到任何回复。 */
+  function requestDetailStatus(target: string) {
+    if (target === "IGNORED") {
+      setDetailStatusConfirm(target)
+      return
+    }
+    void applyStatus(target)
+  }
+
   /** 行内快速迁移：只做不需要回复的动作（「标记已解决」留在详情里）。 */
+  function requestQuickChange(row: AdminFeedback, target: string) {
+    if (target === "IGNORED") {
+      setRowStatusConfirm({ row, target })
+      return
+    }
+    void quickChange(row, target)
+  }
+
   async function quickChange(row: AdminFeedback, target: string) {
     if (busyId) return
     setBusyId(row.id)
     setActionError(null)
-    setActionNote(null)
     try {
       await changeUserFeedbackStatus(row.id, target)
-      setActionNote(`已把反馈 ${row.id} 标记为「${feedbackStatusLabel(target)}」`)
+      push(infoFault(`已把用户「${row.userName || "未知用户"}」的反馈标记为「${feedbackStatusLabel(target)}」。`))
       await refreshFeedback()
     } catch (cause) {
       setActionError(describeError(cause))
     } finally {
       setBusyId(null)
     }
+  }
+
+  function closeRowStatusConfirm() {
+    if (busyId) return
+    setRowStatusConfirm(null)
+  }
+
+  async function confirmRowStatusChange() {
+    const target = rowStatusConfirm
+    if (!target || busyId) return
+    setRowStatusConfirm(null)
+    await quickChange(target.row, target.target)
   }
 
   /* ── 表格 ─────────────────────────────────────────────── */
@@ -349,7 +476,7 @@ export function AdminFeedbackPage(): ReactElement {
           {/* 状态未知（旧数据 / 响应漂移）时不给菜单：空菜单比「点了没反应」更诚实。 */}
           {feedbackNextStatuses(row.status).some((status) => status !== "RESOLVED") ? (
             <RowMenu
-              label={`更多反馈操作：${row.id}`}
+              label={`更多反馈操作：${truncate(row.content ?? "", 16) || feedbackCategoryLabel(row.category)}`}
               items={feedbackNextStatuses(row.status)
                 .filter((status) => status !== "RESOLVED")
                 .map((status) => ({
@@ -361,7 +488,7 @@ export function AdminFeedbackPage(): ReactElement {
                       <MessageSquareText size={14} strokeWidth={2} aria-hidden="true" />
                     ),
                   disabled: busyId === row.id,
-                  onSelect: () => void quickChange(row, status),
+                  onSelect: () => requestQuickChange(row, status),
                 }))}
             />
           ) : null}
@@ -378,6 +505,19 @@ export function AdminFeedbackPage(): ReactElement {
     (query.keyword ? 1 : 0) +
     (query.startDate ? 1 : 0) +
     (query.endDate ? 1 : 0)
+
+  // 草稿里有几项还没按「查询」提交：状态 / 分类 chip 即时生效，关键词与日期不即时。
+  // 打完字看到列表没变，必须当场说清「还没生效」。
+  const pendingFilterCount = [
+    keywordDraft.trim() !== query.keyword,
+    startDraft !== query.startDate,
+    endDraft !== query.endDate,
+  ].filter(Boolean).length
+
+  // 本机草稿与服务器上已发出的回复不同：提示用户它不是「已保存」，发送成功才清。
+  const retainedReplyDraft = detail != null
+    && replyDrafts[detail.id] !== undefined
+    && replyDrafts[detail.id] !== (detail.reply ?? "")
 
   // 新代码只用 390 / 768 / 900（web/DESIGN.md），这里与筛选区 CSS 同档。
   const compact = useMediaQuery("(max-width: 768px)")
@@ -412,29 +552,14 @@ export function AdminFeedbackPage(): ReactElement {
             {activeFilters > 0 ? (
               <span className="admin-filter__count num">已应用 {activeFilters} 项</span>
             ) : null}
-            <div className="admin-filter__actions">
-              {compact ? (
-                <button
-                  type="button"
-                  className="admin-btn admin-btn--ghost admin-btn--sm"
-                  aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen((open) => !open)}
-                >
-                  {filtersOpen ? (
-                    <ChevronUp size={14} strokeWidth={2} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
-                  )}
-                  {filtersOpen ? "收起筛选" : "展开筛选"}
-                </button>
-              ) : null}
-              <button className="admin-btn admin-btn--primary" type="submit">
-                查询
-              </button>
-              <button className="admin-btn admin-btn--ghost" type="button" onClick={onReset}>
-                重置
-              </button>
-            </div>
+            <FilterActions
+              compact={compact}
+              filtersOpen={filtersOpen}
+              activeFilters={activeFilters}
+              pendingCount={pendingFilterCount}
+              onToggle={() => setFiltersOpen((open) => !open)}
+              onReset={onReset}
+            />
           </div>
 
           <div className="admin-ledger__group">
@@ -535,8 +660,6 @@ export function AdminFeedbackPage(): ReactElement {
         />
       ) : null}
 
-      {actionNote ? <p className="admin-feedback__note num">{actionNote}</p> : null}
-
       <section className="admin-feedback__table" aria-label="反馈台账">
         <DataTable<AdminFeedback>
           columns={columns}
@@ -544,11 +667,11 @@ export function AdminFeedbackPage(): ReactElement {
           rowKey={(row) => row.id}
           loading={listQuery.isPending}
           error={listFault?.text ?? null}
-          emptyText="暂无反馈"
+          emptyText="还没有反馈"
           emptyContent={
             <AdminEmpty
               icon={MessageSquareText}
-              title="还没有反馈"
+              title={activeFilters > 0 ? "没有符合筛选条件的反馈" : "还没有反馈"}
               description={
                 activeFilters > 0
                   ? "当前筛选条件下没有反馈。放宽状态、分类或时间范围后再看。"
@@ -557,7 +680,7 @@ export function AdminFeedbackPage(): ReactElement {
               action={
                 activeFilters > 0 ? (
                   <button type="button" className="admin-btn admin-btn--ghost" onClick={onReset}>
-                    清筛选
+                    清空筛选
                   </button>
                 ) : undefined
               }
@@ -597,7 +720,6 @@ export function AdminFeedbackPage(): ReactElement {
                 {feedbackStatusLabel(detail.status)}
               </RiskTag>
               <span className="admin-feedback__detail-cat">{feedbackCategoryLabel(detail.category)}</span>
-              <span className="admin-feedback__detail-id num">#{detail.id}</span>
             </div>
 
             <dl className="admin-feedback__facts">
@@ -662,13 +784,15 @@ export function AdminFeedbackPage(): ReactElement {
                 maxLength={FEEDBACK_TEXT_LIMIT}
                 value={replyDraft}
                 disabled={busy || feedbackIsClosed(detail.status)}
-                onChange={(event) => setReplyDraft(event.target.value)}
+                onChange={(event) => updateReplyDraft(event.target.value)}
                 placeholder="说清处理结果或下一步，用户会在「我的反馈」里读到。"
               />
               <span className="admin-feedback__hint">
                 {feedbackIsClosed(detail.status)
-                  ? "已结案：先「重新打开」才能继续回复。"
-                  : "标记「已解决」前必须有一句回复。"}
+                  ? reopenHint(detail.status)
+                  : retainedReplyDraft
+                    ? "本机保留着一份未发送的回复草稿，发送成功后自动清除。"
+                    : "标记「已解决」前必须有一句回复。"}
               </span>
             </label>
 
@@ -678,6 +802,32 @@ export function AdminFeedbackPage(): ReactElement {
                 title={modalFault.title}
                 detail={modalFault.detail}
               />
+            ) : null}
+
+            {detailStatusConfirm === "IGNORED" ? (
+              <div className="admin-feedback__confirm" role="group" aria-label="确认忽略反馈">
+                <p className="admin-feedback__confirm-text">
+                  标记为「已忽略」会直接结案，不会给用户发送任何回复。确认忽略这条反馈？
+                </p>
+                <div className="admin-feedback__confirm-actions">
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--ghost"
+                    onClick={() => setDetailStatusConfirm(null)}
+                    disabled={busy}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn--primary"
+                    onClick={() => void applyStatus("IGNORED")}
+                    disabled={busy}
+                  >
+                    确认标记为已忽略
+                  </button>
+                </div>
+              </div>
             ) : null}
 
             <div className="admin-feedback__actions">
@@ -694,13 +844,49 @@ export function AdminFeedbackPage(): ReactElement {
                   key={next}
                   type="button"
                   className="admin-btn admin-btn--ghost"
-                  onClick={() => void applyStatus(next)}
+                  onClick={() => requestDetailStatus(next)}
                   disabled={busy}
                 >
                   标记为{feedbackStatusLabel(next)}
                 </button>
               ))}
             </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* 行内「标记为已忽略」的确认：一次误点就把反馈静默结案，代价是一整条用户意见被关掉。 */}
+      <Modal
+        open={rowStatusConfirm != null}
+        title="标记为已忽略"
+        onClose={closeRowStatusConfirm}
+        footer={
+          <>
+            <button
+              type="button"
+              className="admin-btn admin-btn--ghost"
+              onClick={closeRowStatusConfirm}
+              disabled={busyId != null}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="admin-btn admin-btn--primary"
+              onClick={() => void confirmRowStatusChange()}
+              disabled={busyId != null}
+            >
+              确认标记为已忽略
+            </button>
+          </>
+        }
+      >
+        {rowStatusConfirm ? (
+          <div className="admin-feedback__confirm">
+            <p className="admin-feedback__confirm-text">
+              会把用户「{rowStatusConfirm.row.userName || "未知用户"}」的这条反馈标记为「已忽略」并结案，
+              用户不会收到回复。之后仍可在详情里「标记为待处理」重新打开。
+            </p>
           </div>
         ) : null}
       </Modal>

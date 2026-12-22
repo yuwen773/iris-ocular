@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { AgentComposer } from "@/components/AgentComposer"
-import { loadDraft } from "@/lib/agentDraft"
+import { takePendingAgentSend } from "@/lib/agentPendingSend"
 
 // jsdom 没有 WebGL：让 canvas 取上下文时静默返回 null，ElectricBorder 自己会降级
 HTMLCanvasElement.prototype.getContext = (() =>
@@ -17,6 +17,7 @@ vi.mock("@/lib/session", () => ({
 afterEach(() => {
   cleanup()
   sessionStorage.clear()
+  takePendingAgentSend()
 })
 
 function setup() {
@@ -32,12 +33,15 @@ function setup() {
 }
 
 describe("AgentComposer", () => {
-  it("Enter 提交：把文字存进草稿并跳到 Agent 页", () => {
+  it("Enter 提交：把文字交给 Agent 页的一次性待发送槽并跳转", () => {
     const textarea = setup()
     fireEvent.change(textarea, { target: { value: "右眼这两周看东西发暗" } })
     fireEvent.keyDown(textarea, { key: "Enter" })
 
-    expect(loadDraft()).toBe("右眼这两周看东西发暗")
+    expect(takePendingAgentSend()).toEqual({
+      text: "右眼这两周看东西发暗",
+      files: [],
+    })
     expect(screen.getByText("agent-page")).toBeTruthy()
   })
 
@@ -66,7 +70,7 @@ describe("AgentComposer", () => {
 
     expect(screen.queryByText("agent-page")).toBeNull()
     expect(textarea.value).toBe("你好")
-    expect(loadDraft()).toBe("")
+    expect(takePendingAgentSend()).toBeNull()
   })
 
   it("点附件按钮直接去 Agent 页上传图片", () => {
@@ -76,12 +80,15 @@ describe("AgentComposer", () => {
     expect(screen.getByText("agent-page")).toBeTruthy()
   })
 
-  it("带着已输入的文字点附件：先存草稿再去 Agent 页", () => {
+  it("带着已输入的文字点附件：先放进待发送槽再去 Agent 页", () => {
     const textarea = setup()
     fireEvent.change(textarea, { target: { value: "右眼这两周看东西发暗" } })
     fireEvent.click(screen.getByRole("button", { name: "添加图片" }))
 
-    expect(loadDraft()).toBe("右眼这两周看东西发暗")
+    expect(takePendingAgentSend()).toEqual({
+      text: "右眼这两周看东西发暗",
+      files: [],
+    })
     expect(screen.getByText("agent-page")).toBeTruthy()
   })
 
