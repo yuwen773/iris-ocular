@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
+import { useMediaQuery } from "./useMediaQuery"
 
 /**
  * 检查用户是否开启了系统的「减少动态效果」。
@@ -130,7 +131,9 @@ export function useSlidingIndicator(
  * 减弱动效或未进入视口时立即返回目标值，不额外开 rAF。
  */
 export function useAnimatedNumber(target: number, active: boolean, durationMs = 560): number {
-  const instant = prefersReducedMotion() || typeof requestAnimationFrame === "undefined"
+  // 订阅系统偏好变化：页面打开期间切换「减少动态效果」也立即生效，不等重新挂载
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
+  const instant = reducedMotion || typeof requestAnimationFrame === "undefined"
   const [display, setDisplay] = useState(() => (instant || active ? target : 0))
   const currentRef = useRef(display)
 

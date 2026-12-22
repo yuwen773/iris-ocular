@@ -286,7 +286,7 @@
   margin: 0;
   color: var(--brand-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.14em;
 }
 
@@ -412,7 +412,7 @@
 
 .report-image__meta dt {
   color: var(--brand-muted);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .report-image__meta dd {
@@ -425,7 +425,7 @@
 .report-image__hint {
   margin: 10px 0 0;
   color: var(--brand-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   text-align: center;
 }
@@ -480,7 +480,7 @@
 .report-verdict__label {
   margin: 0 0 3px;
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .report-verdict__name {
@@ -497,7 +497,7 @@
   justify-items: end;
   gap: 3px;
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .report-verdict__score strong {
@@ -577,7 +577,7 @@
 
 .report-facts span {
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .report-facts strong {
@@ -687,7 +687,7 @@
   border-radius: 6px;
   background: var(--risk-critical);
   color: var(--brand-primary-fg);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -711,7 +711,7 @@
 
 .report-provenance dt {
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .report-provenance dd {
@@ -741,7 +741,7 @@
 
 .report-tech span {
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .report-tech strong {

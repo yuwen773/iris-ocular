@@ -68,7 +68,7 @@ function RunningElapsed() {
   if (seconds === 0) return null
   // 读屏软件读到的是完整句子，视觉上仍只是紧凑的读数。
   return (
-    <span className="thought__elapsed num" aria-label={`已用时 ${seconds} 秒`}>
+    <span className="thought__elapsed num" role="img" aria-label={`已用时 ${seconds} 秒`}>
       {seconds}s
     </span>
   )

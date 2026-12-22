@@ -325,6 +325,7 @@ export function ProfilePage() {
   return (
     <div className="is-field is-brand-page profile-page">
       <main id="main-content" tabIndex={-1} className="wrap profile-page__main">
+        <h1 className="sr-only">个人中心</h1>
         <div className="profile-shell">
           <aside className="profile-nav" aria-label="个人中心分区">
             <div className="profile-nav__brand">
@@ -476,6 +477,8 @@ export function ProfilePage() {
                     <input
                       ref={fileRef}
                       type="file"
+                      tabIndex={-1}
+                      aria-hidden="true"
                       accept="image/jpeg,image/png,image/webp"
                       className="sr-only"
                       onChange={(event) => void onAvatarChange(event)}

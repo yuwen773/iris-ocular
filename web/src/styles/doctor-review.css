@@ -52,7 +52,7 @@
   margin: 1px 0 7px;
   color: var(--brand-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.16em;
 }
 
@@ -104,7 +104,7 @@
 .doctor-review__safety p {
   margin: 4px 0 0;
   color: var(--brand-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -144,7 +144,7 @@
 
 .doctor-review__stat span {
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .doctor-review__stat strong {
@@ -224,7 +224,7 @@
   margin: 0 0 2px;
   color: var(--brand-muted);
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.12em;
 }
 
@@ -274,7 +274,7 @@
 
 .doctor-review__queue-tools .lg-tab-label {
   padding: 0 6px;
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .doctor-review__queue-tools .lg-button {
@@ -366,14 +366,14 @@
   display: block;
   margin-top: 2px;
   color: var(--brand-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 400;
 }
 
 .doctor-review__queue-copy > span {
   overflow: hidden;
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -388,7 +388,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand-surface) 62%, transparent);
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -436,7 +436,7 @@
 .doctor-review__viewer-empty span,
 .doctor-review__result-empty span {
   max-width: 29em;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -446,7 +446,7 @@
   background: transparent;
   color: var(--brand-primary);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -471,7 +471,7 @@
   margin: 0 0 3px;
   color: var(--brand-muted);
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.13em;
 }
 
@@ -540,7 +540,7 @@
   gap: 6px 12px;
   padding: 10px 3px 0;
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .doctor-review__digest {
@@ -554,7 +554,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--brand-surface) 58%, transparent);
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .doctor-review__result {
@@ -602,20 +602,20 @@
 .doctor-review__block h4 {
   margin: 0 0 4px;
   color: var(--brand-primary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
 .doctor-review__block p {
   margin: 0;
   color: var(--brand-text);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.65;
 }
 
 .doctor-review__block .num {
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .dr-details {
@@ -632,7 +632,7 @@
   gap: 10px;
   padding: 11px 12px;
   color: var(--brand-text);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 560;
   cursor: pointer;
   list-style: none;
@@ -678,14 +678,14 @@
 .dr-message__meta {
   margin: 0 0 4px;
   color: var(--brand-primary);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .dr-message__line,
 .dr-message__objection {
   margin: 3px 0;
   color: var(--brand-muted);
-  font-size: 9.5px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -699,7 +699,7 @@
 .dr-message__vision li {
   margin: 0 0 3px;
   color: var(--brand-text);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -739,7 +739,7 @@
 
 .doctor-review__closed-head span {
   color: var(--brand-muted);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .doctor-review__closed textarea,
@@ -752,7 +752,7 @@
   background: color-mix(in srgb, var(--brand-surface) 60%, transparent);
   color: var(--brand-text);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
   resize: vertical;
 }
@@ -777,7 +777,7 @@
 .doctor-review__closed p {
   margin: 8px 0 0;
   color: var(--brand-muted);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -789,7 +789,7 @@
   display: grid;
   gap: 5px;
   color: var(--brand-muted);
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .doctor-review__note-field textarea:focus {
@@ -827,7 +827,7 @@
 .doctor-review__decision-result p {
   margin: 4px 0 0;
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -884,7 +884,7 @@
   display: grid;
   gap: 5px;
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .doctor-review__assign input {
@@ -906,7 +906,7 @@
 .dr-note {
   margin: 9px 0 0;
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.65;
 }
 
@@ -938,7 +938,7 @@
   margin: 0;
   color: var(--brand-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.14em;
 }
 
@@ -1076,7 +1076,7 @@
   }
 
   .doctor-review__queue-tools .lg-tab-label {
-    font-size: 9px;
+    font-size: 11px;
   }
 
   .doctor-review__viewer .clinical-review-image a {

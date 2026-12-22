@@ -458,7 +458,7 @@
   display: inline-flex;
   padding-top: 1px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.16em;
   color: var(--fault-tone);
 }
@@ -550,7 +550,7 @@
 }
 
 .is-admin .fault-panel__label {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.16em;
 }
 

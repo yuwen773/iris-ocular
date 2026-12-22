@@ -72,7 +72,7 @@
   --risk-critical-ink: var(--paper-risk-critical-ink);
   --risk-normal-lit: #58b183;
   --risk-attention-lit: #cf9a37;
-  --risk-critical-lit: #d96153;
+  --risk-critical-lit: #ff8a75;
 
   /* ── 通用破坏性操作（数据删除）────────────────────
      与医学严重度 --risk-* 分开：删除一个会话不是临床风险。

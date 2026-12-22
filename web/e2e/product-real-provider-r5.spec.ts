@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { readFile, writeFile } from "node:fs/promises"
 import { expect, test, type Browser, type APIRequestContext } from "@playwright/test"
 
@@ -6,7 +6,8 @@ import { expect, test, type Browser, type APIRequestContext } from "@playwright/
 // preregistered 16-request cap; this spec never retries and never reopens a started experiment.
 const evidence = "../docs/testing/product-acceptance-r5"
 const budget = 16
-const password = "SyntheticAcceptance2026!"
+// 口令不再硬编码入库：优先环境变量，未设时每轮随机生成（账号亦为每轮随机，口令全程仅存于内存）。
+const password = process.env.R5_LIVE_PASSWORD ?? `${randomBytes(15).toString("base64url")}Aa1!"`
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64")
 const runs = "/api/agent/collaboration-runs"
 type LiveLedger = { hardLimit: number; realRequests: number; requests: { id: number; state: string }[] }

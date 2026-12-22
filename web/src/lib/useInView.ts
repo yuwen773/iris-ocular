@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefCallback } from "react"
 import { prefersReducedMotion } from "./motion"
+import { useMediaQuery } from "./useMediaQuery"
 
 /**
  * 元素进入视口后只触发一次的观察器。
@@ -14,6 +15,11 @@ export function useInView<T extends Element>(
   const [inView, setInView] = useState(
     () => typeof IntersectionObserver === "undefined" || prefersReducedMotion(),
   )
+  // 运行期切换系统「减少动态效果」时立即视为到位（订阅，而非只在挂载时读一次）
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
+  useEffect(() => {
+    if (reducedMotion) setInView(true)
+  }, [reducedMotion])
 
   useEffect(() => {
     if (!node || inView) return
@@ -41,10 +47,11 @@ export function useInView<T extends Element>(
  *   只在挂载时扫一遍会漏掉它们——依赖传数据本身（条数/首条 id 就够）。
  */
 export function useRevealScan(deps: readonly unknown[] = []) {
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
   useEffect(() => {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>(".reveal"))
     if (!nodes.length) return
-    if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) {
+    if (typeof IntersectionObserver === "undefined" || reducedMotion || prefersReducedMotion()) {
       nodes.forEach((node) => node.classList.add("is-in"))
       return
     }
@@ -70,5 +77,5 @@ export function useRevealScan(deps: readonly unknown[] = []) {
 
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [...deps, reducedMotion])
 }

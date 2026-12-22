@@ -1133,7 +1133,7 @@ a.records__row:focus-visible {
 
 .records-tools__label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--brand-muted);
@@ -1201,7 +1201,7 @@ a.records__row:focus-visible {
   padding: 13px 16px;
   border-bottom: 1px solid var(--brand-line);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-align: left;
@@ -1270,7 +1270,7 @@ a.records__row:focus-visible {
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--brand-canvas) 60%, var(--brand-surface));
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
   text-decoration: none;
 }
 
@@ -1320,7 +1320,7 @@ a.records__row:focus-visible {
   padding: 1px 5px;
   border: 1px solid var(--brand-line);
   border-radius: var(--radius-chip-xs);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.05em;
   color: var(--brand-muted);
 }
@@ -1342,7 +1342,7 @@ a.records__row:focus-visible {
 .records-reading__label {
   grid-column: 1 / -1;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.045em;
   color: var(--brand-muted);
 }
@@ -1511,7 +1511,7 @@ a.records__row:focus-visible {
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--brand-canvas) 60%, var(--brand-surface));
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .records-card__thumb img {
@@ -1853,7 +1853,7 @@ a.records__row:focus-visible {
 
   .records-head__eyebrow {
     margin-bottom: 5px;
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: 0.11em;
   }
 
@@ -2371,7 +2371,7 @@ a.records__row:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .records-reading__calibration {
@@ -2380,7 +2380,7 @@ a.records__row:focus-visible {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand-primary) 6%, transparent);
   color: color-mix(in srgb, var(--brand-primary) 76%, var(--brand-muted));
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.03em;
 }
 
@@ -2418,7 +2418,7 @@ a.records__row:focus-visible {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--brand-surface) 74%, transparent);
   color: var(--brand-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .records-status__flow {
@@ -2851,7 +2851,7 @@ a.records__row:focus-visible {
 
 .records-status__cap {
   color: color-mix(in srgb, var(--brand-muted) 82%, transparent);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
 }
 

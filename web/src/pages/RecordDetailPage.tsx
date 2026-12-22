@@ -401,7 +401,7 @@ export function RecordDetailPage() {
               </span>
               <div>
                 <p className="report-panel__eyebrow">AI ASSISTED READING</p>
-                <h2>诊断结果</h2>
+                <h2>判读结果</h2>
               </div>
             </div>
 

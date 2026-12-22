@@ -70,7 +70,7 @@ export function CapabilityCards({
   label?: string
 }) {
   return (
-    <div className={`cap-grid cap-grid--${layout}`} aria-label={label}>
+    <div className={`cap-grid cap-grid--${layout}`} role="group" aria-label={label}>
       {CAPABILITIES.map((item) => {
         const Icon = item.icon
         return (

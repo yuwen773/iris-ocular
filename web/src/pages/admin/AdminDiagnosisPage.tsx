@@ -586,7 +586,7 @@ export function AdminDiagnosisPage(): ReactElement {
             />
           </a>
         ) : (
-          <span className="admin-diagnosis__thumb admin-diagnosis__thumb--empty" aria-label="无影像">
+          <span className="admin-diagnosis__thumb admin-diagnosis__thumb--empty"><span className="sr-only">无影像</span>
             <Eye size={16} strokeWidth={1.6} aria-hidden="true" />
           </span>
         ),

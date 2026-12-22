@@ -395,6 +395,7 @@ export function DiagnosisPage() {
               <div className="dx-viewer__fullscreen" ref={fullscreenRef}>
                 <div className="dx-viewer__frame">
                   <div
+                    role="region"
                     className="dx-viewer__stage"
                     ref={stageRef}
                     data-busy={busy ? "true" : "false"}
@@ -428,9 +429,12 @@ export function DiagnosisPage() {
                     </span>
                   ) : null}
                   {busy ? (
-                    <span className="dx-viewer__waiting num" role="status">
-                      <span className="dx-viewer__dot" aria-hidden="true" />
-                      正在判读 · 已等待 {clock(elapsed)}
+                    <span className="dx-viewer__waiting num">
+                      <span role="status">
+                        <span className="dx-viewer__dot" aria-hidden="true" />
+                        正在判读
+                      </span>
+                      <span aria-hidden="true"> · 已等待 {clock(elapsed)}</span>
                     </span>
                   ) : null}
                 </div>
