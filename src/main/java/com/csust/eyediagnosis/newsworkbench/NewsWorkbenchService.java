@@ -1462,18 +1462,23 @@ public class NewsWorkbenchService {
                 + " JOIN t_news_material m ON m.id = r.materialId AND m.latestRevisionId = r.id";
         String where = normalizedSource == null ? "" : " WHERE r.source = ?";
         Object[] countArgs = normalizedSource == null ? new Object[0] : new Object[]{normalizedSource};
-        Long totalBoxed = jdbc.queryForObject(
-                "SELECT COUNT(*)" + from + where, Long.class, countArgs);
-        long total = totalBoxed == null ? 0L : totalBoxed;
-
-        List<Long> ids = total == 0 ? List.of() : jdbc.query(
-                "SELECT r.id" + from + where + " ORDER BY r.id DESC LIMIT ? OFFSET ?",
-                (rs, rowNum) -> rs.getLong(1),
+        long[] totalBox = {0L};
+        List<Long> ids = jdbc.query(
+                "SELECT r.id, COUNT(*) OVER () AS total" + from + where
+                        + " ORDER BY r.id DESC LIMIT ? OFFSET ?",
+                (rs, rowNum) -> {
+                    totalBox[0] = rs.getLong(2);
+                    return rs.getLong(1);
+                },
                 appendPaging(countArgs, safeSize, (safeCurrent - 1) * safeSize));
-        List<NewsWorkbenchModels.MaterialCurationVO> records = new ArrayList<>(ids.size());
-        for (Long id : ids) {
-            records.add(toMaterialCurationVO(curationService.describeRevision(id)));
+        long total = totalBox[0];
+        if (ids.isEmpty() && total == 0L && safeCurrent > 1) {
+            Long fallback = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Long.class, countArgs);
+            total = fallback == null ? 0L : fallback;
         }
+        List<NewsWorkbenchModels.MaterialCurationVO> records = curationService.describeRevisions(ids).stream()
+                .map(NewsWorkbenchService::toMaterialCurationVO)
+                .toList();
         return new NewsWorkbenchModels.PageVO<>(records, total, safeCurrent, safeSize, computePages(total, safeSize));
     }
 

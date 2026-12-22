@@ -41,7 +41,13 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
+import java.io.PrintWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -53,6 +59,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -412,6 +419,100 @@ class NewsCurationRuntimePostgresTest {
                 "url", "https://europepmc.org/article/MED/42000011", "title", "Original arrived after its retraction notice"));
         assertEquals("INTEGRITY_RETRACTED", curationService.describeRevision(late).gateReason());
         assertFalse(curationService.describeRevision(late).curatable());
+    }
+
+    @Test
+    void batchDescribeMatchesSingleDescribeAcrossEvidenceStates() throws Exception {
+        long verified = ingest("pubmed", "PMID-BATCH-1", "Verified ophthalmic cohort");
+        fullyVerify(verified);
+        long plain = ingest("pubmed", "PMID-BATCH-2", "Unverified ophthalmic cohort");
+        long curated = ingest("pubmed", "PMID-BATCH-3", "Curated ophthalmic cohort");
+        fullyVerify(curated);
+        modelClient.enqueue(req -> success(JOINT_INSIGHT_JSON, 420, 180, 960L, "req-batch-1"));
+        workbenchService.runCuration(curated, admin);
+        long retracted = ingest("pubmed", "PMID-BATCH-4", "Retracted ophthalmic cohort");
+        curationService.verifyEvidence(retracted,
+                evidence(NewsEvidenceLedger.Attribute.INTEGRITY, "RETRACTED",
+                        NewsEvidenceLedger.Method.RETRACTION_NOTICE),
+                "admin:1001");
+        long notice = ingestMaterial("europe-pmc", "MED:42000021", "batch-notice", Map.of(
+                "source", "europe-pmc", "sourceRecordId", "MED:42000021", "pmid", "42000021",
+                "url", "https://europepmc.org/article/MED/42000021", "title", "Expression of concern",
+                "sourceIntegrity", "NOTICE"));
+        long concern = ingestMaterial("europe-pmc", "MED:42000022", "batch-concern", Map.of(
+                "source", "europe-pmc", "sourceRecordId", "MED:42000022", "pmid", "42000022",
+                "url", "https://europepmc.org/article/MED/42000022", "title", "Concern flagged study",
+                "sourceIntegrity", "CONCERN"));
+        long trialOld = ingestTrial("NCT00000101", "NOT_YET_RECRUITING", "trial-batch-1");
+        long trialNew = ingestTrial("NCT00000101", "RECRUITING", "trial-batch-2");
+
+        List<Long> ids = List.of(verified, plain, curated, retracted, notice, concern, trialNew, trialOld);
+        List<NewsCurationService.RevisionCuration> batch = curationService.describeRevisions(ids);
+        assertEquals(ids.size(), batch.size());
+        for (int i = 0; i < ids.size(); i++) {
+            assertEquals(curationService.describeRevision(ids.get(i)), batch.get(i),
+                    "row " + ids.get(i));
+        }
+
+        List<NewsCurationService.RevisionCuration> reordered =
+                curationService.describeRevisions(List.of(trialNew, verified, trialNew));
+        assertEquals(2, reordered.size());
+        assertEquals(curationService.describeRevision(trialNew), reordered.get(0));
+        assertEquals(curationService.describeRevision(verified), reordered.get(1));
+        assertEquals("REVISION_NOT_VISIBLE", assertThrows(IllegalArgumentException.class,
+                () -> curationService.describeRevisions(List.of(verified, 987654321L))).getMessage());
+    }
+
+    @Test
+    void listCurationMaterialsUsesFixedStatementCount() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            long revision = ingest("pubmed", "PMID-COUNT-" + i, "Counting cohort " + i);
+            if (i % 3 == 0) {
+                fullyVerify(revision);
+            }
+        }
+        CountingDataSource counting = new CountingDataSource(dataSource);
+        JdbcTemplate countingJdbc = new JdbcTemplate(counting);
+        NewsCurationService countingCuration = new NewsCurationService(countingJdbc, txManager,
+                curationProperties, modelClient, verifier, promptBuilder, mapper, lifecycleService);
+        NewsWorkbenchService countingWorkbench = new NewsWorkbenchService(countingJdbc, txManager,
+                ingestionService, countingCuration, curationProperties, mapper);
+
+        counting.reset();
+        NewsWorkbenchModels.PageVO<NewsWorkbenchModels.MaterialCurationVO> ten =
+                countingWorkbench.listCurationMaterials("pubmed", 1, 10);
+        int tenStatements = counting.count();
+        counting.reset();
+        NewsWorkbenchModels.PageVO<NewsWorkbenchModels.MaterialCurationVO> hundred =
+                countingWorkbench.listCurationMaterials("pubmed", 1, 100);
+        int hundredStatements = counting.count();
+
+        assertEquals(12, ten.total());
+        assertEquals(10, ten.records().size());
+        assertEquals(12, hundred.total());
+        assertEquals(12, hundred.records().size());
+        assertTrue(tenStatements <= 12, "pageSize=10 took " + tenStatements + " statements");
+        assertTrue(hundredStatements <= 12, "pageSize=100 took " + hundredStatements + " statements");
+        for (NewsWorkbenchModels.MaterialCurationVO row : hundred.records()) {
+            NewsCurationService.RevisionCuration single = curationService.describeRevision(row.materialRevisionId());
+            assertEquals(single.eligibleType(), row.eligibleType());
+            assertEquals(single.gateReason(), row.gateReason());
+            assertEquals(single.candidateId(), row.candidateId());
+            assertEquals(single.latestCallId(), row.latestCallId());
+            assertEquals(single.curatable(), row.curatable());
+        }
+    }
+
+    private long ingestTrial(String recordId, String status, String taskKey) throws Exception {
+        Map<String, Object> material = new LinkedHashMap<>();
+        material.put("source", "clinicaltrials-gov");
+        material.put("sourceRecordId", recordId);
+        material.put("url", "https://clinicaltrials.gov/study/" + recordId);
+        material.put("title", "Synthetic ophthalmic trial " + status);
+        material.put("publishedOn", "2026-10");
+        material.put("trial", Map.of("studyType", "INTERVENTIONAL", "overallStatus", status,
+                "phases", List.of("PHASE2")));
+        return ingestMaterial("clinicaltrials-gov", recordId, taskKey, material);
     }
 
     private int currentRevision(long newsId) {
@@ -916,6 +1017,84 @@ class NewsCurationRuntimePostgresTest {
         factory.setGlobalConfig(globalConfig);
         factory.setPlugins(interceptor);
         sqlSessionTemplate = new SqlSessionTemplate(Objects.requireNonNull(factory.getObject()));
+    }
+
+    private static final class CountingDataSource implements javax.sql.DataSource {
+        private final javax.sql.DataSource delegate;
+        private final AtomicInteger statements = new AtomicInteger();
+
+        CountingDataSource(javax.sql.DataSource delegate) {
+            this.delegate = delegate;
+        }
+
+        void reset() {
+            statements.set(0);
+        }
+
+        int count() {
+            return statements.get();
+        }
+
+        private Connection wrap(Connection connection) {
+            return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+                        String name = method.getName();
+                        if ("prepareStatement".equals(name) || "createStatement".equals(name)
+                                || "prepareCall".equals(name)) {
+                            statements.incrementAndGet();
+                        }
+                        try {
+                            return method.invoke(connection, args);
+                        } catch (InvocationTargetException ex) {
+                            throw ex.getCause();
+                        }
+                    });
+        }
+
+        @Override
+        public Connection getConnection() throws SQLException {
+            return wrap(delegate.getConnection());
+        }
+
+        @Override
+        public Connection getConnection(String username, String password) throws SQLException {
+            return wrap(delegate.getConnection(username, password));
+        }
+
+        @Override
+        public PrintWriter getLogWriter() throws SQLException {
+            return delegate.getLogWriter();
+        }
+
+        @Override
+        public void setLogWriter(PrintWriter out) throws SQLException {
+            delegate.setLogWriter(out);
+        }
+
+        @Override
+        public void setLoginTimeout(int seconds) throws SQLException {
+            delegate.setLoginTimeout(seconds);
+        }
+
+        @Override
+        public int getLoginTimeout() throws SQLException {
+            return delegate.getLoginTimeout();
+        }
+
+        @Override
+        public Logger getParentLogger() throws SQLFeatureNotSupportedException {
+            return delegate.getParentLogger();
+        }
+
+        @Override
+        public <T> T unwrap(Class<T> iface) throws SQLException {
+            return delegate.unwrap(iface);
+        }
+
+        @Override
+        public boolean isWrapperFor(Class<?> iface) throws SQLException {
+            return delegate.isWrapperFor(iface);
+        }
     }
 
     private static final class ScriptedModelClient implements NewsCurationModelClient {

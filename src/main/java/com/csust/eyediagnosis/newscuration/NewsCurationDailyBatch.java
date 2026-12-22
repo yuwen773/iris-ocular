@@ -16,7 +16,9 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Component
@@ -60,13 +62,22 @@ public class NewsCurationDailyBatch {
             }
             List<RankedCall> eligible = new ArrayList<>();
             String completionReason = null;
-            scan: for (long revisionId : materials()) {
+            List<Long> revisionIds = materials();
+            if (!revisionIds.isEmpty() && !hasCapacity(day)) {
+                finish(day, "CAPACITY", "EDITORIAL_QUEUE_FULL");
+                return;
+            }
+            Map<Long, NewsCurationService.RevisionCuration> described = new HashMap<>();
+            for (NewsCurationService.RevisionCuration row : curation.describeRevisions(revisionIds)) {
+                described.put(row.materialRevisionId(), row);
+            }
+            scan: for (long revisionId : revisionIds) {
                 if (!hasCapacity(day)) {
                     finish(day, "CAPACITY", "EDITORIAL_QUEUE_FULL");
                     return;
                 }
-                var revision = curation.describeRevision(revisionId);
-                if (!revision.curatable()) {
+                var revision = described.get(revisionId);
+                if (revision == null || !revision.curatable()) {
                     continue;
                 }
                 NewsCurationService.ModelRun run;
