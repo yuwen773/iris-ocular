@@ -154,11 +154,24 @@ from xml.etree import ElementTree
 reports = glob.glob("target/surefire-reports/TEST-com.csust.eyediagnosis.postgres.*.xml")
 if len(reports) < 4:
     sys.exit(f"expected >=4 postgres suites, found {len(reports)} (did they skip?)")
+# 每套件用例数下限（各 Pg* 类当前 @Test 方法数；参数化用例只会更多）。
+# 只断言总和会让「删掉某套件一半方法」假绿——下限钉在套件粒度上。
+EXPECTED_MIN = {
+    "PgDiagnosisTaskConcurrencyIntegrationTest": 3,
+    "PgPersistenceIntegrationTest": 9,
+    "PgPrivilegeIntegrationTest": 4,
+    "PgVectorStoreIntegrationTest": 11,
+}
 tests = skipped = failures = errors = 0
 for report in reports:
     root = ElementTree.parse(report).getroot()
-    tests += int(root.get("tests", "0")); skipped += int(root.get("skipped", "0"))
+    suite_tests = int(root.get("tests", "0"))
+    tests += suite_tests; skipped += int(root.get("skipped", "0"))
     failures += int(root.get("failures", "0")); errors += int(root.get("errors", "0"))
+    suite = root.get("name", report).rsplit(".", 1)[-1]
+    minimum = EXPECTED_MIN.get(suite)
+    if minimum is not None and suite_tests < minimum:
+        sys.exit(f"{suite}: tests={suite_tests} below pinned minimum {minimum} (cases deleted?)")
 print(f"postgres suites={len(reports)} tests={tests} skipped={skipped} failures={failures} errors={errors}")
 if skipped or failures or errors:
     sys.exit("postgres gates did not all pass")

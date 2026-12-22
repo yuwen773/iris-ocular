@@ -183,9 +183,11 @@ class SameOriginFilterControlCenterTest {
 
     @Test
     void nonControlCenterPathKeepsLegacySemanticsWhenEnabled() throws Exception {
-        // 启用控制中心不得收紧其他业务路径：host 相同即通过（旧规则不看 scheme）。
+        // 启用控制中心不收紧其他业务路径的既有语义；但 scheme 必须一致：
+        // https Origin 打到 http 请求不是同源（旧实现只比 host/port 归一 80/443，已修）。
         MockHttpServletRequest legacy = new MockHttpServletRequest("POST", "/api/news");
         legacy.setContextPath("/api");
+        legacy.setScheme("https");
         legacy.setServerName("localhost");
         legacy.setServerPort(8081);
         legacy.addHeader("Origin", "https://localhost:8081");
@@ -193,11 +195,28 @@ class SameOriginFilterControlCenterTest {
     }
 
     @Test
+    void legacyRejectsSchemeMismatch() throws Exception {
+        MockHttpServletRequest legacy = new MockHttpServletRequest("POST", "/api/news");
+        legacy.setContextPath("/api");
+        legacy.setScheme("http");
+        legacy.setServerName("localhost");
+        legacy.setServerPort(8081);
+        legacy.addHeader("Origin", "https://localhost:8081");
+        MockHttpServletResponse legacyResponse = new MockHttpServletResponse();
+        filter.doFilter(legacy, legacyResponse, chain);
+        assertEquals(403, legacyResponse.getStatus());
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
     void disabledControlCenterKeepsLegacySemantics() throws Exception {
         properties.setEnabled(false);
         MockHttpServletResponse perCall = new MockHttpServletResponse();
-        // 关闭时允许 scheme 差异——与引入严格模式之前一致。
-        filter.doFilter(request("POST", "https://localhost:8081", null), perCall, chain);
+        // 关闭严格模式只跳过控制中心路径的严格校验；legacy 路径仍要求 scheme 一致，
+        // 故先把请求 scheme 对齐为 https（http 请求 + https Origin 应被拒，见上）。
+        var request = request("POST", "https://localhost:8081", null);
+        request.setScheme("https");
+        filter.doFilter(request, perCall, chain);
         verify(chain).doFilter(any(), any());
         assertEquals(200, perCall.getStatus());
     }

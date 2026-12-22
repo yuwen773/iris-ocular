@@ -12,6 +12,7 @@ import com.csust.eyediagnosis.constant.AuthConstant;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.exception.ThrowUtils;
+import com.csust.eyediagnosis.manager.FileManager;
 import com.csust.eyediagnosis.model.dto.diagnosis.DiagnosisQueryDTO;
 import com.csust.eyediagnosis.model.dto.diagnosis.DiagnosisResultDTO;
 import com.csust.eyediagnosis.model.dto.diagnosis.DiagnosisUploadDTO;
@@ -58,6 +59,8 @@ public class DiagnosisController {
     private StringRedisTemplate stringRedisTemplate;
     @Resource
     private DiagnosisSourceProjectionService sourceProjectionService;
+    @Resource
+    private FileManager fileManager;
 
     /**
      * 判读记录里有患者影像结论和报告正文，浏览器或中间代理都不该留副本。
@@ -171,7 +174,7 @@ public class DiagnosisController {
     @AuthCheck(mustRole = AuthConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> deleteDiagnosis(@PathVariable("id") Long id){
         ThrowUtils.throwIf(id<=0, ErrorCode.PARAMS_ERROR);
-        boolean result = diagnosisService.removeById(id);
+        boolean result = diagnosisService.deleteDiagnosisWithObjects(id);
         return ResultUtils.success(result);
     }
 
@@ -249,6 +252,9 @@ public class DiagnosisController {
         // 归属校验在前：投影里含授权时间与回执前缀，只能给这条记录的主人（或管理端复核人）。
         Diagnosis diagnosis = diagnosisService.getOwnedDiagnosis(id, loginUser);
         DiagnosisResultVO vo = DiagnosisResultVO.objToVo(diagnosis);
+        // 新写入的影像引用是 private/ 裸对象 key，详情页同样要换限时预签名地址。
+        // 来源投影仍按库内原始引用判定归档状态，不能拿签名后的 URL 去判断。
+        vo.setUrl(fileManager.presignedViewUrl(diagnosis.getUrl(), java.time.Duration.ofHours(2)));
         // 最小权限：管理员为做记录管理可以读到这条记录，但「是谁、何时、凭哪张回执授权保存」
         // 属于患者的授权凭证，不随管理端视角扩散。非本人查看时隐去回执前缀、授权时间与任务 id。
         boolean restrictAuthorizationDetails = !loginUser.getId().equals(diagnosis.getUserId());

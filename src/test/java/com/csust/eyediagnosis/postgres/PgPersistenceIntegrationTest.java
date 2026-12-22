@@ -40,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ul>
  */
 @SpringBootTest
+@org.junit.jupiter.api.extension.ExtendWith(PgSchemaExtension.class)
 @org.springframework.test.context.ActiveProfiles("ci")
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.test.context.junit.jupiter.SpringExtension.class)
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "PG_IT_URL", matches = ".+")

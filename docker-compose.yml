@@ -14,9 +14,9 @@ services:
       - "5432:5432"
     environment:
       POSTGRES_DB: iris
-      POSTGRES_PASSWORD: ${IRIS_DB_SUPERUSER_PASSWORD:-iris-dev-superuser}
-      IRIS_MIGRATOR_PASSWORD: ${IRIS_DB_MIGRATOR_PASSWORD:-iris-dev-migrator}
-      IRIS_APP_PASSWORD: ${IRIS_DB_APP_PASSWORD:-iris-dev-app}
+      POSTGRES_PASSWORD: ${IRIS_DB_SUPERUSER_PASSWORD:?IRIS_DB_SUPERUSER_PASSWORD is required}
+      IRIS_MIGRATOR_PASSWORD: ${IRIS_DB_MIGRATOR_PASSWORD:?IRIS_DB_MIGRATOR_PASSWORD is required}
+      IRIS_APP_PASSWORD: ${IRIS_DB_APP_PASSWORD:?IRIS_DB_APP_PASSWORD is required}
     # PostgreSQL 18 官方镜像把 PGDATA 放在 /var/lib/postgresql/18/docker，
     # 规范挂载点是 /var/lib/postgresql（不是 17 及之前的 /var/lib/postgresql/data）。
     volumes:

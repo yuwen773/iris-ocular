@@ -314,6 +314,18 @@
                 </executions>
             </plugin>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <!-- 本地配置（被 gitignore、常含明文凭据）绝不进 jar/fat jar；本地运行仍走 target/classes -->
+                    <excludes>
+                        <exclude>application-local.yml</exclude>
+                        <exclude>application-dev.yml</exclude>
+                        <exclude>application-server.yml</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>3.5.6</version>

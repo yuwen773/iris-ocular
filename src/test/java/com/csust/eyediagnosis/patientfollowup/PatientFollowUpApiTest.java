@@ -85,12 +85,12 @@ class PatientFollowUpApiTest {
         });
         var controllers = new ArrayList<Object>();
         controllers.add(new com.csust.eyediagnosis.controller.PatientFollowUpController(
-                new PatientFollowUpService(new DoctorReviewService(jdbc, evidence)), users));
+                new PatientFollowUpService(new DoctorReviewService(jdbc, evidence, true)), users));
         controllers.add(new com.csust.eyediagnosis.controller.PatientAuthorizationController(
-                new com.csust.eyediagnosis.patientauthorization.PatientAuthorizationService(jdbc, new DoctorReviewService(jdbc, evidence)), users));
-        controllers.addAll(List.of(new DoctorReviewController(new DoctorReviewService(jdbc, evidence), users, mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService.class)),
+                new com.csust.eyediagnosis.patientauthorization.PatientAuthorizationService(jdbc, new DoctorReviewService(jdbc, evidence, true)), users));
+        controllers.addAll(List.of(new DoctorReviewController(new DoctorReviewService(jdbc, evidence, true), users, mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService.class)),
                         new DiagnosisTaskController(new DiagnosisTaskService(jdbc, mock(DiagnosisTaskStorage.class)), users),
-                        new com.csust.eyediagnosis.controller.PatientExplanationController(new com.csust.eyediagnosis.patientexplanation.PatientExplanationService(jdbc, new DoctorReviewService(jdbc, evidence)), users)));
+                        new com.csust.eyediagnosis.controller.PatientExplanationController(new com.csust.eyediagnosis.patientexplanation.PatientExplanationService(jdbc, new DoctorReviewService(jdbc, evidence, true)), users)));
         mvc = MockMvcBuilders.standaloneSetup(controllers.toArray())
                 .setMessageConverters(new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
                         new com.csust.eyediagnosis.config.JsonConfig().jacksonObjectMapper(new org.springframework.http.converter.json.Jackson2ObjectMapperBuilder())))

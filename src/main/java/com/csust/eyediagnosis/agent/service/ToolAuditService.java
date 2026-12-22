@@ -37,21 +37,48 @@ public class ToolAuditService {
     private boolean enabled;
 
     /** HMAC key for argument-key digests. Never log or expose it. */
-    @Value("${agent.tool-audit.digest-key:iris-tool-audit-dev-only-key}")
+    @Value("${agent.tool-audit.digest-key:}")
     private String digestKey;
 
-    private static final byte[] FALLBACK_DIGEST_KEY =
-            "iris-tool-audit-dev-only-key".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    /** Disabled-audit ephemeral key: process-local only, never persisted, never a known constant. */
+    private volatile byte[] ephemeralKey;
+
+    /**
+     * Fail-closed startup gate: audit enabled without an explicit secret must not
+     * silently fall back to a public default. Disabled-audit mode does not require
+     * a configured key because nothing is persisted.
+     */
+    @jakarta.annotation.PostConstruct
+    void validateStartupKey() {
+        if (enabled && (digestKey == null || digestKey.isBlank())) {
+            throw new IllegalStateException(
+                    "agent.tool-audit.enabled=true requires AGENT_TOOL_AUDIT_DIGEST_KEY to be set");
+        }
+    }
 
     public boolean isEnabled() { return enabled; }
 
     /**
-     * Never returns an empty/null key: a missing property would otherwise NPE inside
-     * every chat stream. Production MUST override this with a server-side secret.
+     * Returns the configured key bytes. When audit is enabled a blank key fails
+     * closed (see {@link #validateStartupKey()}); when disabled, a process-local
+     * ephemeral key keeps transient stream digests computable without any
+     * public default secret ever being used for persisted audit rows.
      */
     public byte[] digestKey() {
-        if (digestKey == null || digestKey.isBlank()) return FALLBACK_DIGEST_KEY.clone();
-        return digestKey.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (digestKey != null && !digestKey.isBlank()) {
+            return digestKey.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        if (enabled) {
+            throw new IllegalStateException(
+                    "agent.tool-audit.enabled=true requires AGENT_TOOL_AUDIT_DIGEST_KEY to be set");
+        }
+        byte[] local = ephemeralKey;
+        if (local == null) {
+            local = new byte[32];
+            new java.security.SecureRandom().nextBytes(local);
+            ephemeralKey = local;
+        }
+        return local.clone();
     }
 
     /**

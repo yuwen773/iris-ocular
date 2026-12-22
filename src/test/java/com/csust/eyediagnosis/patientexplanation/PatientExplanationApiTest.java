@@ -91,9 +91,9 @@ class PatientExplanationApiTest {
             if (actor.get() == null) throw new com.csust.eyediagnosis.exception.BusinessException(com.csust.eyediagnosis.exception.ErrorCode.NOT_LOGIN_ERROR);
             return actor.get();
         });
-        mvc = MockMvcBuilders.standaloneSetup(new DoctorReviewController(new DoctorReviewService(jdbc, evidence), users, mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService.class)),
+        mvc = MockMvcBuilders.standaloneSetup(new DoctorReviewController(new DoctorReviewService(jdbc, evidence, true), users, mock(com.csust.eyediagnosis.diagnosistask.DiagnosisTaskService.class)),
                         new DiagnosisTaskController(new DiagnosisTaskService(jdbc, mock(DiagnosisTaskStorage.class)), users),
-                        new com.csust.eyediagnosis.controller.PatientExplanationController(new PatientExplanationService(jdbc, new DoctorReviewService(jdbc, evidence)), users))
+                        new com.csust.eyediagnosis.controller.PatientExplanationController(new PatientExplanationService(jdbc, new DoctorReviewService(jdbc, evidence, true)), users))
                 .setMessageConverters(new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
                         new com.csust.eyediagnosis.config.JsonConfig().jacksonObjectMapper(new org.springframework.http.converter.json.Jackson2ObjectMapperBuilder())))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();

@@ -139,12 +139,21 @@ class ToolAuditServiceTest {
 
     @Test
     void digestKeyIsNeverNullEvenWhenPropertyIsMissing() {
-        // The configured key must only be exposed as bytes to the HMAC interceptor.
+        // Disabled-audit mode: process-local ephemeral bytes keep the interceptor
+        // computable, but they must never be a known public default constant.
         byte[] key = service.digestKey();
         assertNotNull(key);
-        assertTrue(key.length > 0);
-        // Still non-empty after explicitly clearing the property.
+        assertTrue(key.length >= 32);
+        assertTrue(java.util.Arrays.equals(key, service.digestKey()));
         ReflectionTestUtils.setField(service, "digestKey", null);
-        assertTrue(service.digestKey().length > 0);
+        assertTrue(service.digestKey().length >= 32);
+    }
+
+    @Test
+    void enabledAuditWithoutConfiguredKeyFailsClosed() {
+        ReflectionTestUtils.setField(service, "enabled", true);
+        ReflectionTestUtils.setField(service, "digestKey", " ");
+        assertThrows(IllegalStateException.class, service::digestKey);
+        assertThrows(IllegalStateException.class, service::validateStartupKey);
     }
 }

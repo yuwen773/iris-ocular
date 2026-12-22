@@ -1,7 +1,9 @@
 package com.csust.eyediagnosis.service;
 
+import com.csust.eyediagnosis.manager.FileManager;
 import com.csust.eyediagnosis.mapper.UserMapper;
 import com.csust.eyediagnosis.model.entity.News;
+import com.csust.eyediagnosis.model.entity.User;
 import com.csust.eyediagnosis.model.vo.news.NewsVO;
 import com.csust.eyediagnosis.service.impl.NewsServiceImpl;
 import org.junit.jupiter.api.Test;
@@ -45,5 +47,29 @@ class NewsAuthorFallbackTest {
         assertNull(vo.getAvatar());
         // enrich 之外的字段拷贝不受影响（status 仍在）
         assertEquals(Integer.valueOf(1), vo.getStatus());
+    }
+
+    @Test
+    void privateAuthorAvatarIsPresigned() {
+        UserMapper userMapper = mock(UserMapper.class);
+        User author = new User();
+        author.setUserName("作者");
+        author.setUserAvatar("private/7/avatar.png");
+        when(userMapper.selectUserNameAndUserAvatarByUserId(any())).thenReturn(author);
+        FileManager fileManager = mock(FileManager.class);
+        when(fileManager.presignedViewUrl(any(), any())).thenReturn("https://signed.example/avatar.png");
+
+        NewsServiceImpl service = new NewsServiceImpl();
+        ReflectionTestUtils.setField(service, "userMapper", userMapper);
+        ReflectionTestUtils.setField(service, "fileManager", fileManager);
+
+        News news = new News();
+        news.setId(1L);
+        news.setUserId(7L);
+        news.setTitle("标题");
+        news.setStatus(1);
+
+        NewsVO vo = service.getNewsVO(news);
+        assertEquals("https://signed.example/avatar.png", vo.getAvatar());
     }
 }

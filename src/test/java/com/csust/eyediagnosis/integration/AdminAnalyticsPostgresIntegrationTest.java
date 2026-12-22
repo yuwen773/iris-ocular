@@ -131,12 +131,8 @@ class AdminAnalyticsPostgresIntegrationTest {
         assertEquals(5760.0, vo.getReview().getP90Minutes());
         assertEquals(5760.0, vo.getReview().getMaxMinutes());
 
-        assertEquals(1, vo.getReview().getReviewers().size());
-        assertEquals(7L, vo.getReview().getReviewers().get(0).getReviewerId());
-        assertEquals("复核人甲", vo.getReview().getReviewers().get(0).getReviewerName());
-        assertEquals(2, vo.getReview().getReviewers().get(0).getReviewed());
-        assertEquals(1, vo.getReview().getReviewers().get(0).getOverridden());
-        assertEquals(3600.0, vo.getReview().getReviewers().get(0).getAvgMinutes());
+        // 小样本抑制：复核人甲窗口内仅 2 条复核（<5），复核人行整体不下发
+        assertEquals(0, vo.getReview().getReviewers().size());
 
         // A-12：队列里 C(QUALITY_FAIL)、D(ok)、E(LOW_CONFIDENCE)、G(空)
         assertEquals(1, vo.getReview().getUnclassifiedReasonCount());

@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.diagnosistask;
 
+import com.csust.eyediagnosis.common.InsertRaceGuard;
 import com.csust.eyediagnosis.common.Sha256;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
@@ -16,6 +17,9 @@ public class DiagnosisTaskService {
     static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     private final JdbcTemplate jdbc;
     private final DiagnosisTaskStorage storage;
+    /** Spring 装配时注入；手工构造（单测/验收服务器）时为 null，走无事务直插分支。 */
+    @jakarta.annotation.Resource
+    private InsertRaceGuard insertRaceGuard;
 
     public DiagnosisTaskService(JdbcTemplate jdbc, DiagnosisTaskStorage storage) {
         this.jdbc = jdbc;
@@ -58,15 +62,26 @@ public class DiagnosisTaskService {
         // 受限原因必须和状态一起落库：只放在返回对象里，用户刷新状态或幂等重放
         // 之后就只剩一句「受限」——那正是 V33 加这一列要消掉的现象。
         String restrictReason = validVersion ? null : "STORAGE_VERSION_MISSING";
-        try {
-            jdbc.update("INSERT INTO t_diagnosis_task (taskId,userId,idempotencyKey,requestDigest,imageDigest,objectKey,objectVersion,imageFormat,status,restrictReason,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),NOW())",
-                    id, userId, key, requestDigest, imageDigest, objectKey, version, format, status, restrictReason);
-        } catch (DuplicateKeyException e) {
-            // 本方法及其调用方都不是 @Transactional，每条语句是独立的隐式事务，
-            // 所以撞键后的 SELECT 在 PostgreSQL 上仍可执行。一旦将来给这段加事务，
-            // 必须改用 common/InsertRaceGuard（savepoint），否则回读会以 25P02 失败。
+        final String insertVersion = version;
+        final String insertStatus = status;
+        final String insertRestrictReason = restrictReason;
+        Runnable insert = () -> jdbc.update("INSERT INTO t_diagnosis_task (taskId,userId,idempotencyKey,requestDigest,imageDigest,objectKey,objectVersion,imageFormat,status,restrictReason,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),NOW())",
+                    id, userId, key, requestDigest, imageDigest, objectKey, insertVersion, format, insertStatus, insertRestrictReason);
+        boolean inserted;
+        if (insertRaceGuard != null) {
+            // savepoint 兜底：将来本方法被包进外层事务，撞键也只回滚到 savepoint，回读不触发 25P02
+            inserted = insertRaceGuard.tryInsert(insert);
+        } else {
+            try {
+                insert.run();
+                inserted = true;
+            } catch (DuplicateKeyException dup) {
+                inserted = false;
+            }
+        }
+        if (!inserted) {
             var concurrent = findRequest(userId, key, requestDigest);
-            if (concurrent == null) throw e;
+            if (concurrent == null) throw new DuplicateKeyException("t_diagnosis_task idempotency conflict");
             return concurrent;
         }
         return new SafeStatus(id, safeStatus(status), restrictReason);

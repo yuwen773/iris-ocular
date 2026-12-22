@@ -167,18 +167,25 @@ public class SameOriginFilter extends OncePerRequestFilter {
 
     private boolean allowsLegacyOrigin(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        String host = request.getServerName() + portSuffix(request);
-        String source = originHost(request.getHeader("Origin"));
-        if (source == null) source = refererHost(request.getHeader("Referer"));
-        if (source == null) {
+        String origin = request.getHeader("Origin");
+        if (origin == null || origin.isBlank()) {
+            origin = request.getHeader("Referer");
+        }
+        String normalized = normalizedOrigin(origin, false);
+        if (normalized == null) {
             log.warn("拒绝无 Origin/Referer 的状态变更请求, method={}, path={}",
                     request.getMethod(), request.getRequestURI());
             rejectLegacy(response);
             return false;
         }
-        if (!source.equals(host) && !safeAdditionalHosts().contains(source)) {
-            log.warn("拒绝跨站状态变更请求, method={}, path={}, sourceHost={}",
-                    request.getMethod(), request.getRequestURI(), source);
+        // scheme 一并比较：http://host 与 https://host 不是同源（旧实现只比 host/port 归一掉了 80/443）。
+        // 与控制中心严格路径共用 requestOrigin()：反代终止 TLS 时按同一口径读 X-Forwarded-Proto，
+        // 否则普通写接口会因 request.getScheme() 仍是 http 而全部被拒。
+        String expected = requestOrigin(request);
+        String sourceHost = originHost(origin);
+        if (!normalized.equals(expected) && !safeAdditionalHosts().contains(sourceHost)) {
+            log.warn("拒绝跨站状态变更请求, method={}, path={}, sourceOrigin={}",
+                    request.getMethod(), request.getRequestURI(), normalized);
             rejectLegacy(response);
             return false;
         }

@@ -4,6 +4,7 @@ import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.NumberUtil;
 import cn.hutool.core.util.RandomUtil;
+import com.csust.eyediagnosis.common.LogAnonymizer;
 import com.csust.eyediagnosis.config.CosClientConfig;
 import com.csust.eyediagnosis.constant.FileConstant;
 import com.csust.eyediagnosis.exception.BusinessException;
@@ -38,12 +39,58 @@ public class FileManager {
     @Resource
     private ImageArchive imageArchive;
 
+    @Resource
+    private CosManager cosManager;
+
     /**
      * 上传图片
      * @param multipartFile 文件
      * @param uploadPathPrefix 上传路径前缀
      * @return 图片详细信息
      */
+    /**
+     * 把库里存的影像引用（新：对象 key；存量：旧公开 URL）换成限时预签名地址。
+     * 非本存储引用或生成失败时原样返回，绝不抛错打断列表/详情渲染。
+     * prefix 为 private/ 的患者影像必须走这里：裸 key 不可直接访问。
+     */
+    public String presignedViewUrl(String stored, java.time.Duration ttl) {
+        String key = objectKeyOf(stored);
+        if (key == null || cosManager == null) {
+            return stored;
+        }
+        try {
+            return cosManager.generatePresignedUrl(key,
+                    java.util.Date.from(java.time.Instant.now().plus(ttl)));
+        } catch (RuntimeException e) {
+            log.warn("生成影像预签名地址失败，回退原始引用: keyHash={}", LogAnonymizer.objectKey(key));
+            return stored;
+        }
+    }
+
+    /** 库内引用 → COS 对象 key。URL 形态截到路径并折叠首部重复斜杠；key 形态原样返回。 */
+    public static String objectKeyOf(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return null;
+        }
+        String value = stored.strip();
+        int query = value.indexOf('?');
+        if (query >= 0) {
+            value = value.substring(0, query);
+        }
+        if (value.startsWith("http://") || value.startsWith("https://")) {
+            int hostEnd = value.indexOf('/', value.indexOf("://") + 3);
+            if (hostEnd < 0) {
+                return null;
+            }
+            value = value.substring(hostEnd);
+            while (value.startsWith("//")) {
+                value = value.substring(1);
+            }
+            return value.isBlank() ? null : value;
+        }
+        return value;
+    }
+
     public UploadPictureDetail uploadPicture(MultipartFile multipartFile,String uploadPathPrefix) {
         //校验图片
         validPicture(multipartFile);
@@ -83,7 +130,7 @@ public class FileManager {
             // （COS 对不存在的 key 删除成功），换来的是「任何失败都不留孤儿」。
             // public/ 前缀只有只读审计（PublicImageOrphanAuditor 会列出无引用对象，但不会自动删），
             // 漏掉就是一张要靠人工清理的原图。
-            log.error("图片上传到对象存储失败，清理可能已写入的对象: key={}", uploadPath, e);
+            log.error("图片上传到对象存储失败，清理可能已写入的对象: keyHash={}", LogAnonymizer.objectKey(uploadPath), e);
             imageArchive.discardQuietly(uploadPath);
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, FileConstant.FAIL_UPLOAD);
         }finally{

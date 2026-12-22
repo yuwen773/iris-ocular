@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.miniapp;
 
+import com.csust.eyediagnosis.common.LogAnonymizer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.csust.eyediagnosis.common.InsertRaceGuard;
 import com.csust.eyediagnosis.constant.AuthConstant;
@@ -99,7 +100,7 @@ public class MiniAppAuthService {
                 }
                 return bound;
             });
-            log.info("小程序并发首登命中已有绑定, userId={}", Objects.requireNonNull(winner).getId());
+            log.info("小程序并发首登命中已有绑定, userHash={}", LogAnonymizer.userId(Objects.requireNonNull(winner).getId()));
             return winner;
         }
     }

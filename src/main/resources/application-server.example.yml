@@ -48,13 +48,14 @@ spring:
 
     openai:
       base-url: https://dashscope.aliyuncs.com/compatible-mode
-      api-key: ${DASHSCOPE_API_KEY}
+      # 用途分键：未设专用变量时回退共享 DASHSCOPE_API_KEY（兼容既有部署）。
+      api-key: ${DASHSCOPE_CHAT_API_KEY:${DASHSCOPE_API_KEY}}
       chat:
         options:
           model: qwen3.5-plus
           temperature: 0.3
     dashscope:
-      api-key: ${DASHSCOPE_API_KEY}
+      api-key: ${DASHSCOPE_EMBEDDING_API_KEY:${DASHSCOPE_API_KEY}}
       embedding:
         enabled: true
         options:
@@ -84,7 +85,7 @@ diagnosis:
 eye-diagnosis:
   vision-recognition:
     base-url: https://dashscope.aliyuncs.com/compatible-mode
-    api-key: ${DASHSCOPE_API_KEY}
+    api-key: ${DASHSCOPE_VISION_API_KEY:${DASHSCOPE_API_KEY}}
     model: qwen3-vl-plus
   # ── Iris News Engine：内部 Worker 通道（默认关闭） ────────────────────────
   # 采集 Worker 走 /api/internal/news/v1/leases/**，与用户会话、微信小程序令牌完全隔离。

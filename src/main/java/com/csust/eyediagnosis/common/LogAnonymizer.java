@@ -12,6 +12,18 @@ public final class LogAnonymizer {
     private LogAnonymizer() {
     }
 
+    /** 对象 key / 文件路径 → 日志用短哈希：保留可关联性，去掉可定位性（key 含 userId 前缀）。 */
+    public static String objectKey(String value) {
+        if (value == null || value.isBlank()) {
+            return "none";
+        }
+        try {
+            return Sha256.hexUtf8(value).substring(0, 12);
+        } catch (Exception e) {
+            return "unavailable";
+        }
+    }
+
     /** userId → 日志用的短哈希（SHA-256 前 12 位十六进制）。 */
     public static String userId(Long userId) {
         if (userId == null) {

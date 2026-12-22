@@ -24,7 +24,7 @@
 # 结果打印成一行 `RESULT: PASS|FAIL|TIMEOUT`，附带代码 SHA 与日志目录。
 # 退出码：0 通过；1 失败；124 超时；2 用法错误。
 #
-# 覆盖：VERIFY_FAST_MYSQL_PORT(33316) / VERIFY_FAST_REDIS_PORT(36389) /
+# 覆盖：VERIFY_FAST_MYSQL_PORT(已随机端口) / VERIFY_FAST_REDIS_PORT(36389) /
 #       VERIFY_FAST_TIMEOUT(900) / MYSQL_IMAGE / REDIS_IMAGE / CHROMA_IMAGE /
 #       MVN_FLAGS(-o) / JAVA_HOME / EYE_DOCKER_KEEP(1=保留现场)
 set -uo pipefail
@@ -170,12 +170,12 @@ run_static() {
   return $rc_any
 }
 
-# ── 一次性 MySQL + Redis + Chroma（L2 / --db） ─────────────────────────────
-# 生命周期统一走 scripts/lib/docker-test-harness.sh：每个容器/卷都带
-# eye.owner / eye.run-id 标签，MySQL/Redis 挂命名卷，退出时 `docker rm -f -v`
-# 并断言无残留。旧的裸 `docker run` + `docker rm -f` 不删匿名卷——MySQL 镜像声明了
-# VOLUME /var/lib/mysql，于是每跑一次 L2 就漏一个 ~210MB 匿名卷，这是历史上膨胀的源头。
-MYSQL_CID=""; REDIS_CID=""; CHROMA_CID=""
+# ── 一次性 PostgreSQL(pgvector) + Redis（L2 / --db） ───────────────────────
+# 供给与 scripts/verify-pg.sh 同口径：iris_verify 主库（bootstrap 角色）+
+# business_test + coordination_poc，导出 PG_IT_* / BUSINESS_TEST_* 全套 PG 变量。
+# 旧实现起 MySQL+Chroma 只会让 PG 套件整类跳过或方言失败（L2 在 PG 线不可用），故整体替换。
+# 生命周期统一走 scripts/lib/docker-test-harness.sh：容器/卷带 eye.run-id 标签，退出回收并断言无残留。
+PG_CID=""; REDIS_CID=""
 
 cleanup_db() {
   # 只回收本次 run-id 的资源；L0/L1 没开 DB（未初始化）就什么都不做。
@@ -187,77 +187,69 @@ start_db() {
   command -v docker >/dev/null || { echo "docker is required for --db" >&2; return 1; }
   EYE_DOCKER_KIND=test eye_docker_init
   eye_docker_require || return 1
-
-  local mysql_port="${VERIFY_FAST_MYSQL_PORT:-33316}"
-  local redis_port="${VERIFY_FAST_REDIS_PORT:-36389}"
-  MYSQL_CID="$(eye_docker_container_name mysql)"
-  REDIS_CID="$(eye_docker_container_name redis)"
-  local mysql_vol redis_vol
-  mysql_vol="$(eye_docker_volume_name mysql-data)"
-  redis_vol="$(eye_docker_volume_name redis-data)"
-
-  eye_docker_require_image "$MYSQL_IMAGE"
+  eye_docker_require_image "$PGVECTOR_IMAGE"
   eye_docker_require_image "$REDIS_IMAGE"
 
-  # 官方镜像声明了 VOLUME（MySQL /var/lib/mysql、Redis /data）；用带标签的命名卷
-  # 接管数据目录，匿名卷就不会再出现。
-  eye_docker_volume_create "$mysql_vol"
+  PG_CID="$(eye_docker_container_name iris-pg)"
+  REDIS_CID="$(eye_docker_container_name redis)"
+  local pg_vol redis_vol
+  pg_vol="$(eye_docker_volume_name pg-data)"
+  redis_vol="$(eye_docker_volume_name redis-data)"
+  eye_docker_volume_create "$pg_vol"
   eye_docker_volume_create "$redis_vol"
 
-  echo "==> 起一次性 MySQL 8 (:$mysql_port) + Redis (:$redis_port)"
-  eye_docker_run_named "$REDIS_CID" -d \
-    -p "${redis_port}:6379" \
+  local app_password="verify-app-password" migrator_password="verify-migrator-password"
+  local superuser_password="verify-superuser-password" db="iris_verify"
+
+  echo "==> 起一次性 PostgreSQL(pgvector) + Redis"
+  eye_docker_run_named "$REDIS_CID" -d -p 0:6379 \
     --mount "type=volume,src=${redis_vol},dst=/data" \
     "$REDIS_IMAGE" >/dev/null || return 1
-  eye_docker_run_named "$MYSQL_CID" -d \
-    -e MYSQL_DATABASE=diagnosis_ci \
-    -e MYSQL_USER=eyeuser -e MYSQL_PASSWORD=ci-password \
-    -e MYSQL_ROOT_PASSWORD=root-password \
-    -p "${mysql_port}:3306" \
-    --mount "type=volume,src=${mysql_vol},dst=/var/lib/mysql" \
-    "$MYSQL_IMAGE" >/dev/null || return 1
+  eye_docker_run_named "$PG_CID" -d \
+    -e POSTGRES_DB="$db" \
+    -e POSTGRES_PASSWORD="$superuser_password" \
+    -e IRIS_MIGRATOR_PASSWORD="$migrator_password" \
+    -e IRIS_APP_PASSWORD="$app_password" \
+    -p 0:5432 \
+    --mount "type=volume,src=${pg_vol},dst=/var/lib/postgresql" \
+    "$PGVECTOR_IMAGE" >/dev/null || return 1
 
-  local ready=0
-  for _ in $(seq 1 90); do
-    if docker exec "$MYSQL_CID" mysqladmin ping -h127.0.0.1 -uroot -proot-password >/dev/null 2>&1; then ready=1; break; fi
-    sleep 1
-  done
-  [[ $ready -eq 1 ]] || { echo "MySQL 未就绪" >&2; return 1; }
+  local pg_port redis_port
+  pg_port="$(eye_docker_host_port "$PG_CID" 5432)"
+  redis_port="$(eye_docker_host_port "$REDIS_CID" 6379)"
+  [[ -n "$pg_port" && -n "$redis_port" ]] || { echo "一次性容器端口未分配" >&2; return 1; }
 
-  # 集成用例用 root 建库/查 information_schema；eyeuser 供 Spring 数据源使用；
-  # log_bin_trust_function_creators=1 供触发器故障注入（回滚原子性）验证使用。
-  docker exec "$MYSQL_CID" mysql -uroot -proot-password \
-    -e "GRANT ALL PRIVILEGES ON *.* TO 'eyeuser'@'%'; FLUSH PRIVILEGES; SET GLOBAL log_bin_trust_function_creators=1;" >/dev/null 2>&1
+  # 必须探 TCP 而非 unix socket：镜像 init 临时服务器会先报 ready 再关机（同 verify-pg.sh）。
+  eye_docker_wait_ready 60 docker exec "$PG_CID" pg_isready -h 127.0.0.1 -U postgres -d "$db" \
+    || { echo "PostgreSQL 未就绪" >&2; return 1; }
+  eye_docker_wait_ready 30 docker exec "$REDIS_CID" redis-cli ping \
+    || { echo "Redis 未就绪" >&2; return 1; }
 
-  # Spring 上下文测试要一个活着的 Chroma。:8000 上已经有（docker-compose 起的）就复用，
-  # 没有才起一个——不重复占端口，也不去删别人起的服务。
-  if curl -fsS --max-time 3 http://127.0.0.1:8000/api/v2/heartbeat >/dev/null 2>&1; then
-    echo "    Chroma 已在 :8000 上运行，复用"
-  else
-    CHROMA_CID="$(eye_docker_container_name chroma)"
-    eye_docker_require_image "$CHROMA_IMAGE"
-    eye_docker_run_named "$CHROMA_CID" -d -p 8000:8000 \
-      -e IS_PERSISTENT=FALSE "$CHROMA_IMAGE" >/dev/null || return 1
-    local chroma_ready=0
-    for _ in $(seq 1 60); do
-      if curl -fsS --max-time 2 http://127.0.0.1:8000/api/v2/heartbeat >/dev/null 2>&1; then chroma_ready=1; break; fi
-      sleep 1
-    done
-    [[ $chroma_ready -eq 1 ]] || { echo "Chroma 未就绪" >&2; return 1; }
-  fi
+  docker exec -i -e PGPASSWORD="$superuser_password" "$PG_CID" \
+    psql -U postgres -d "$db" -v ON_ERROR_STOP=1 \
+    -v migrator_password="$migrator_password" -v app_password="$app_password" \
+    -f - < scripts/postgresql/bootstrap-roles.sql >/dev/null || return 1
+  docker exec -i -e PGPASSWORD="$superuser_password" "$PG_CID" \
+    psql -U postgres -d postgres -v ON_ERROR_STOP=1 >/dev/null <<'SQL' || return 1
+CREATE DATABASE business_test;
+CREATE ROLE poc LOGIN PASSWORD 'poc';
+CREATE DATABASE coordination_poc OWNER poc;
+SQL
 
-  local url="jdbc:mysql://127.0.0.1:${mysql_port}"
+  local url="jdbc:postgresql://127.0.0.1:${pg_port}/${db}?currentSchema=diagnosis,rag,public&stringtype=unspecified"
   export SPRING_PROFILES_ACTIVE=ci
-  export SPRING_DATASOURCE_URL="${url}/diagnosis_ci?serverTimezone=UTC"
-  export SPRING_DATASOURCE_USERNAME=eyeuser
-  export SPRING_DATASOURCE_PASSWORD=ci-password
-  export SPRING_FLYWAY_SCHEMAS=diagnosis_ci
+  export SPRING_DATASOURCE_URL="$url"
+  export SPRING_DATASOURCE_USERNAME=iris_app
+  export SPRING_DATASOURCE_PASSWORD="$app_password"
+  export IRIS_FLYWAY_USER=iris_migrator IRIS_FLYWAY_PASSWORD="$migrator_password"
+  export PG_IT_URL="$url" PG_IT_APP_USER=iris_app PG_IT_APP_PASSWORD="$app_password"
+  export PG_IT_MIGRATOR_USER=iris_migrator PG_IT_MIGRATOR_PASSWORD="$migrator_password"
+  export BUSINESS_TEST_URL="jdbc:postgresql://127.0.0.1:${pg_port}/business_test"
+  export COORDINATION_POC_URL="jdbc:postgresql://127.0.0.1:${pg_port}/coordination_poc"
+  export COORDINATION_POC_USER=poc COORDINATION_POC_PASSWORD=poc
+  export PG_TEST_USER=postgres PG_TEST_PASSWORD="$superuser_password"
   export SPRING_DATA_REDIS_HOST=127.0.0.1
   export SPRING_DATA_REDIS_PORT="$redis_port"
-  export FLYWAY_TEST_URL="${url}/diagnosis_ci?serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false"
-  export FLYWAY_TEST_USERNAME=root
-  export FLYWAY_TEST_PASSWORD=root-password
-  export FLYWAY_TEST_SCHEMA=diagnosis_ci
   # SQL 侧 NOW(6) 与 JVM 侧 Timestamp 会进同一列比较，时区必须一致
   export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Duser.timezone=UTC"
   return 0

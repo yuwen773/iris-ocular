@@ -90,4 +90,9 @@ public interface DiagnosisService extends IService<Diagnosis> {
      * @return 逐条结果回执
      */
     BatchResultVO deleteDiagnoses(List<Long> diagnosisIds);
+
+    /** 单条删除入口：与批量走同一级联（记录 + COS 对象），不直接 removeById 留孤儿对象。 */
+    default boolean deleteDiagnosisWithObjects(Long id) {
+        return deleteDiagnoses(List.of(id)).getSucceeded() > 0;
+    }
 }

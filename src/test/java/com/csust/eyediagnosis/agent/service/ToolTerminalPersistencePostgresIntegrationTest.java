@@ -79,6 +79,7 @@ class ToolTerminalPersistencePostgresIntegrationTest {
                     org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json().build(), queue, writer);
             ToolAuditService audit = new ToolAuditService(mappers.getMapper(AgentToolAuditMapper.class), sessions);
             ReflectionTestUtils.setField(audit, "enabled", true);
+            ReflectionTestUtils.setField(audit, "digestKey", "test-tool-audit-digest-key");
 
             writer.claimOrValidateSession("failure", 42L, "synthetic");
             var frames = new ArrayList<MessageDTO>();

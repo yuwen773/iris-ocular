@@ -16,6 +16,7 @@ import java.io.File;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -128,5 +129,16 @@ class FileManagerTest {
 
     private static MockMultipartFile bytes(String name, int size) {
         return new MockMultipartFile("file", name, "image/png", new byte[size]);
+    }
+
+    @Test
+    void objectKeyOfNormalizesStoredUrlsAndQueries() {
+        assertEquals("/private/7/x.png",
+                FileManager.objectKeyOf("https://cdn.example//private/7/x.png?sign=abc&expires=1"));
+        assertEquals("/private/7/x.png", FileManager.objectKeyOf("http://cdn.example/private/7/x.png"));
+        assertEquals("/private/7/x.png", FileManager.objectKeyOf("  /private/7/x.png  "));
+        assertNull(FileManager.objectKeyOf("https://cdn.example"));
+        assertNull(FileManager.objectKeyOf("   "));
+        assertNull(FileManager.objectKeyOf(null));
     }
 }

@@ -13,6 +13,7 @@ import com.csust.eyediagnosis.constant.UserConstant;
 import com.csust.eyediagnosis.exception.BusinessException;
 import com.csust.eyediagnosis.exception.ErrorCode;
 import com.csust.eyediagnosis.exception.ThrowUtils;
+import com.csust.eyediagnosis.common.LogAnonymizer;
 import com.csust.eyediagnosis.manager.FileManager;
 import com.csust.eyediagnosis.mapper.DiagnosisMapper;
 import com.csust.eyediagnosis.mapper.UserMapper;
@@ -39,6 +40,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -64,6 +66,45 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     private DiagnosisMapper diagnosisMapper;
     @Resource
     private PasswordService passwordService;
+    /** 用户删除后的扇出擦除（手工构造的单测里可为 null，退回仅清理判读影像）。 */
+    @Resource
+    private com.csust.eyediagnosis.service.PatientErasureService patientErasureService;
+
+    /** 登录失败限流：同账号连续失败达阈值后锁定一段时间（进程内计数，多实例部署由网关层补限流）。 */
+    private final java.util.concurrent.ConcurrentHashMap<String, long[]> loginFailures =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int LOGIN_MAX_FAILURES = 5;
+    private static final long LOGIN_LOCK_MILLIS = 15 * 60 * 1000L;
+
+    private void checkLoginLocked(String userAccount) {
+        long[] state = loginFailures.get(userAccount);
+        if (state != null && state[0] >= LOGIN_MAX_FAILURES) {
+            if (System.currentTimeMillis() < state[1]) {
+                throw new BusinessException(ErrorCode.FORBIDDEN_ERROR, "登录尝试过多，请稍后再试");
+            }
+            loginFailures.remove(userAccount, state);
+        }
+    }
+
+    private void recordLoginFailure(String userAccount) {
+        loginFailures.compute(userAccount, (key, state) -> {
+            long now = System.currentTimeMillis();
+            if (state == null || (state[1] != 0 && now >= state[1])) {
+                return new long[]{1, 0};
+            }
+            state[0]++;
+            if (state[0] >= LOGIN_MAX_FAILURES) {
+                state[1] = now + LOGIN_LOCK_MILLIS;
+            }
+            return state;
+        });
+    }
+    /** 头像预签名（fileManager 手工装配缺席时原样返回，兼容纯单测装配）。 */
+    private String presignAvatar(String storedAvatar) {
+        return fileManager == null ? storedAvatar
+                : fileManager.presignedViewUrl(storedAvatar, java.time.Duration.ofHours(24));
+    }
+
     /**
      * 用户注册
      *
@@ -86,6 +127,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if(userPassword.length() <PASSWORD_MIN_LENGTH || checkPassword.length()<UserConstant.PASSWORD_MIN_LENGTH){
             // 密码是否符合 长度要求
             throw new BusinessException(ErrorCode.PARAMS_ERROR,PASSWORD_IS_SHORT);
+        }
+        if (userPassword.length() > 72) {
+            // BCrypt 只吃前 72 字节：收下更长口令会让「后半段不同」被误判为同口令
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码过长");
         }
         if(!userPassword.equals(checkPassword)){
             //两次密码不一致
@@ -132,10 +177,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if(userPassword.length() <PASSWORD_MIN_LENGTH){
             throw new BusinessException(ErrorCode.PARAMS_ERROR,PASSWORD_ERROR);
         }
+        if (userPassword.length() > 72) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码过长");
+        }
+        checkLoginLocked(userAccount);
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("userAccount",userAccount);
         User user = this.getBaseMapper().selectOne(queryWrapper);
         if (user == null) {
+            recordLoginFailure(userAccount);
             log.info("user login failed, userAccount cannot match userPassword");
             throw new BusinessException(ErrorCode.PARAMS_ERROR, FAIL_LOGIN);
         }
@@ -143,9 +193,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         PasswordService.PasswordVerification verification =
                 passwordService.verify(userPassword, user.getUserPassword());
         if (!verification.matches()) {
+            recordLoginFailure(userAccount);
             log.info("user login failed, userAccount cannot match userPassword");
             throw new BusinessException(ErrorCode.PARAMS_ERROR, FAIL_LOGIN);
         }
+        loginFailures.remove(userAccount);
         // 封禁账号禁止登录（账号保留但不允许建立会话）
         if (AuthConstant.isBanned(user.getUserRole())) {
             throw new BusinessException(ErrorCode.FORBIDDEN_ERROR, "账号已被封禁");
@@ -160,7 +212,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         // 记录用户的登录状态：先轮换会话标识，避免登录前后沿用同一 SessionId。
         request.getSession(true);
         request.changeSessionId();
-        request.getSession().setAttribute(USER_LOGIN_STATE,user);
+        // 会话只存 userId：存整份 User 会把密码哈希带进 Redis 会话存储，
+        // 且角色快照会陈旧。每次读都回查库取最新状态（见 getLoginUser）。
+        request.getSession().setAttribute(USER_LOGIN_STATE, user.getId());
         return this.getLoginUserVO(user);
     }
 
@@ -190,14 +244,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
         Object userObj = session.getAttribute(USER_LOGIN_STATE);
-        //强转
-        User currentUser = (User) userObj;
-        if(currentUser==null || currentUser.getId()==null){
+        // 新存量为 Long userId；存量会话里的旧 User 只取 id 过渡，其余字段一律回查库
+        Long sessionUserId = userObj instanceof Long id ? id
+                : userObj instanceof User legacy ? legacy.getId() : null;
+        if (sessionUserId == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
-        //从数据库 查询( 追求性能可以注释，直接返回上述结果)
-        long userId = currentUser.getId();
-        currentUser = this.getById(userId);
+        User currentUser = this.getById(sessionUserId);
         if (currentUser == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
@@ -234,6 +287,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
         LoginUserVO loginUserVO = new LoginUserVO();
         BeanUtil.copyProperties(user,loginUserVO);
+        loginUserVO.setUserAvatar(presignAvatar(user.getUserAvatar()));
         return loginUserVO;
     }
 
@@ -260,6 +314,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
         UserVO userVO = new UserVO();
         BeanUtil.copyProperties(user,userVO);
+        userVO.setUserAvatar(presignAvatar(user.getUserAvatar()));
         return userVO;
     }
     /**
@@ -351,10 +406,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         ThrowUtils.throwIf(loginUser==null, ErrorCode.NO_AUTH_ERROR);
         //上传图片
         //用户Id作为每个用户的图库前缀
-        String uploadPrefix = String.format("public/%s",loginUser.getId());
+        String uploadPrefix = String.format("private/%s",loginUser.getId());
         UploadPictureDetail uploadPictureDetail = fileManager.uploadPicture(multipartFile, uploadPrefix);
-        //获取图片url
-        String avatarUrl = uploadPictureDetail.getUrl();
+        // 库里存对象 key（对外读时换预签名），不再存永久裸地址
+        String avatarUrl = uploadPictureDetail.getObjectKey();
         User user = new User();
         user.setId(loginUser.getId());
         user.setUserAvatar(avatarUrl);
@@ -377,6 +432,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         ThrowUtils.throwIf(result<0,ErrorCode.OPERATION_ERROR,PICTURE_FAIL_UPLOAD);
         UserVO userVO = new UserVO();
         BeanUtils.copyProperties(updateUser,userVO);
+        userVO.setUserAvatar(presignAvatar(updateUser.getUserAvatar()));
         return userVO;
     }
 
@@ -397,9 +453,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             }
             // deleteUploadedPictureQuietly 内部吞掉异常：清理失败不能替换成原始失败
             fileManager.deleteUploadedPictureQuietly(objectKey);
-            log.info("头像更新未生效，已清理本次上传的对象: objectKey={}", objectKey);
+            log.info("头像更新未生效，已清理本次上传的对象: objectKeyHash={}", LogAnonymizer.objectKey(objectKey));
         } catch (Exception e) {
-            log.warn("头像更新失败后清理对象失败: objectKey={}", objectKey, e);
+            log.warn("头像更新失败后清理对象失败: objectKeyHash={}", LogAnonymizer.objectKey(objectKey), e);
         }
     }
     /**
@@ -457,6 +513,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 // 管理员账号不可删：删掉之后这套系统就没人能管了。
                 failedIds.add(String.valueOf(id));
                 reasons.add(id + "：管理员账号不可删除");
+                continue;
+            }
+            if (!erasePatientData(id)) {
+                failedIds.add(String.valueOf(id));
+                reasons.add(id + "：数据擦除未完成，用户保留以便重试");
                 continue;
             }
             if (this.removeById(id)) {
@@ -517,7 +578,43 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         ThrowUtils.throwIf(target == null, ErrorCode.NOT_FOUND_ERROR);
         ThrowUtils.throwIf(AuthConstant.ADMIN_ROLE.equals(target.getUserRole()),
                 ErrorCode.FORBIDDEN_ERROR, "管理员账号不可删除");
+        if (!erasePatientData(id)) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "数据擦除未完成，请稍后重试");
+        }
         return this.removeById(id);
+    }
+
+    /**
+     * 用户删除前的数据扇出擦除：先擦除、成功后再删用户行。
+     *
+     * <p>顺序很重要：先删用户行会让后续擦除失败时再也找不到重试入口。
+     * 返回 false 表示有数据库表删除失败，调用方应保留用户行并允许重试；
+     * COS/向量等 best-effort 项失败只记日志，不阻止删除。
+     */
+    private boolean erasePatientData(Long userId) {
+        if (patientErasureService != null) {
+            try {
+                Map<String, Integer> report = patientErasureService.eraseUser(userId);
+                return report.getOrDefault("failedDeletes", 0) == 0;
+            } catch (RuntimeException e) {
+                log.warn("删除用户数据扇出擦除失败, userHash={}", LogAnonymizer.userId(userId));
+                return false;
+            }
+        }
+        if (diagnosisMapper == null) {
+            return true;
+        }
+        try {
+            List<Diagnosis> rows = diagnosisMapper.selectList(new QueryWrapper<Diagnosis>().eq("userId", userId));
+            for (Diagnosis row : rows) {
+                fileManager.deleteUploadedPictureQuietly(FileManager.objectKeyOf(row.getUrl()));
+            }
+            diagnosisMapper.delete(new QueryWrapper<Diagnosis>().eq("userId", userId));
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("删除用户判读影像级联失败, userHash={}", LogAnonymizer.userId(userId));
+            return false;
+        }
     }
 
     @Override

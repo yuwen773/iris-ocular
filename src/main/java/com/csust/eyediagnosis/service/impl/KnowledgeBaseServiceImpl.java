@@ -1,5 +1,6 @@
 package com.csust.eyediagnosis.service.impl;
 
+import com.csust.eyediagnosis.common.LogAnonymizer;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -150,11 +151,11 @@ public class KnowledgeBaseServiceImpl extends ServiceImpl<KnowledgeDocumentMappe
                         handedOff = true;
                         return new UploadResult(doc.getId(), originalFilename, null);
                     } catch (IOException e) {
-                        log.error("文件上传失败: filename={}", originalFilename, e);
+                        log.error("文件上传失败: filenameHash={}", LogAnonymizer.objectKey(originalFilename), e);
                         discardUnreferencedObject(storedFileName);
                         return new UploadResult(null, originalFilename, "上传失败");
                     } catch (RuntimeException e) {
-                        log.error("文件上传异常: filename={}", originalFilename, e);
+                        log.error("文件上传异常: filenameHash={}", LogAnonymizer.objectKey(originalFilename), e);
                         // 对象已写、行没落成：删掉，别留一个无人认领的孤儿对象。
                         discardUnreferencedObject(storedFileName);
                         return new UploadResult(null, originalFilename, "上传失败");
@@ -168,7 +169,7 @@ public class KnowledgeBaseServiceImpl extends ServiceImpl<KnowledgeDocumentMappe
                 futures.add(new PendingUpload(originalFilename, future));
             } catch (RuntimeException e) {
                 // CallerRunsPolicy 下队列满不会拒绝，只有线程池已关闭才会走到这里。
-                log.error("上传任务提交失败: filename={}", originalFilename, e);
+                log.error("上传任务提交失败: filenameHash={}", LogAnonymizer.objectKey(originalFilename), e);
                 failedFiles.add(originalFilename + "（提交失败：服务可能正在关闭，请稍后重试）");
             }
         }
@@ -184,7 +185,7 @@ public class KnowledgeBaseServiceImpl extends ServiceImpl<KnowledgeDocumentMappe
                 }
             } catch (Exception e) {
                 // 收集阶段异常也必须落成失败回执，不能出现"空成功"。
-                log.error("批量上传结果收集异常: filename={}", pending.filename(), e);
+                log.error("批量上传结果收集异常: filenameHash={}", LogAnonymizer.objectKey(pending.filename()), e);
                 failedFiles.add(pending.filename() + "（结果收集异常：" + e.getClass().getSimpleName() + "）");
             }
         }

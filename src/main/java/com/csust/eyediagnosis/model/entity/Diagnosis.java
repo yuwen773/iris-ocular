@@ -24,9 +24,12 @@ public class Diagnosis {
     private Long id;
 
     /**
-     * 图片 url
+     * 图片 url（新写入为 COS 对象 key，对外读时换预签名；存量为旧公开 URL）
      */
     private String url;
+
+    /** 原图 SHA-256（V12 起写入）：删除判读时按图定位推理缓存行。存量行为空。 */
+    private String imageHash;
 
     /**
      * 创建用户 id
@@ -103,6 +106,9 @@ public class Diagnosis {
      */
     @TableLogic
     private Integer isDelete;
+
+    /** 逻辑删除时间（V13 起）；保留期清理按此列计算，存量逻辑删行为 NULL。 */
+    private Date deletedTime;
 
     /** AI 是否拒识（quality/OOD/low_confidence） */
     private Boolean aiRejected;

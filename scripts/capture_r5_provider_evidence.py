@@ -1,4 +1,5 @@
 """Capture R5 evidence from the sealed private ledger and the isolated domain schema; never calls the provider."""
+import os
 import hashlib
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ OUT = ROOT / 'docs/testing/product-acceptance-r5'
 PRIVATE = ROOT / 'target/r5-provider-private'
 MYSQL = 'D:/Work/Backend/MySQL-8.0.26/mysql-8.0.26-winx64/bin/mysql.exe'
 DB = ['--no-defaults', '--protocol=TCP', '--host=127.0.0.1', '--port=3307',
-      '--user=product_provider', '--password=product_provider', '--batch', '--raw', 'product_provider_test']
+      '--user=product_provider', '--password=' + os.environ['PRODUCT_PROVIDER_DB_PASSWORD'], '--batch', '--raw', 'product_provider_test']
 
 
 def sha(path):
