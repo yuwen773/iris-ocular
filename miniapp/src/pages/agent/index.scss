@@ -564,6 +564,35 @@
   color: var(--brand-muted);
 }
 
+/* 中断气泡的「重新回答」：贴在页脚里，不打断正文阅读。 */
+.agent-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin-top: 6rpx;
+}
+
+.agent-retry__btn {
+  min-height: 72rpx;
+  padding: 0 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-surface);
+  border: 1rpx solid var(--brand-line-strong);
+  font-size: 26rpx;
+  color: var(--brand-primary);
+
+  &::after {
+    border: none;
+  }
+
+  &[disabled] {
+    opacity: 0.45;
+  }
+}
+
 .agent-fault {
   margin-top: 24rpx;
 }

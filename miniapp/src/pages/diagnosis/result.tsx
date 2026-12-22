@@ -1,22 +1,29 @@
 import { Button, Text, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useEffect, useState } from 'react'
-import { AI_DISCLAIMER, ErrorState, LoadingState } from '@/components/Feedback'
+import { AI_DISCLAIMER, ErrorState, LoadingState, LoginRequiredState } from '@/components/Feedback'
 import { OutcomeTag } from '@/components/Tags'
 import { getDiagnosis, type DiagnosisResult } from '@/lib/api'
 import {
   abstainReasonLabel,
+  calibrationLabel,
   canonicalClassName,
   classCode,
+  classDescription,
   confidenceBand,
+  imageQualityLabel,
+  oodLabel,
   outcomeLabel,
   outcomeOf,
   outcomeTone,
   probabilityDisplay,
   probabilityReading,
+  qualityReasonsLabel,
+  qualityScoreLabel,
   severityLabel,
   severityRisk,
 } from '@/lib/domain'
+import { ERROR_CODE } from '@/lib/errorCodes'
 import { ApiError } from '@/lib/raw'
 import './result.scss'
 
@@ -30,12 +37,14 @@ export default function DiagnosisResultPage() {
   const id = router.params.id
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [fault, setFault] = useState('')
+  const [loginRequired, setLoginRequired] = useState(false)
   const [result, setResult] = useState<DiagnosisResult | null>(null)
   const [showDetail, setShowDetail] = useState(false)
 
   async function load() {
     if (!id) {
       setState('error')
+      setLoginRequired(false)
       setFault('缺少记录编号，无法打开这条判读')
       return
     }
@@ -44,8 +53,10 @@ export default function DiagnosisResultPage() {
       const data = await getDiagnosis(id)
       setResult(data)
       setState('ready')
+      setLoginRequired(false)
     } catch (error) {
       setState('error')
+      setLoginRequired(error instanceof ApiError && error.code === ERROR_CODE.NOT_LOGIN)
       setFault(error instanceof ApiError ? error.message : '读取判读结果失败，请重试')
     }
   }
@@ -65,7 +76,11 @@ export default function DiagnosisResultPage() {
   if (state === 'error' || !result) {
     return (
       <View className="mp-page">
-        <ErrorState text={fault || '读取判读结果失败'} onRetry={load} />
+        {loginRequired ? (
+          <LoginRequiredState onRetry={() => void load()} />
+        ) : (
+          <ErrorState text={fault || '读取判读结果失败'} onRetry={id ? load : undefined} />
+        )}
       </View>
     )
   }
@@ -80,6 +95,13 @@ export default function DiagnosisResultPage() {
     ? confidenceBand(result.confidence)
     : null
   const risk = severityRisk(result.severity)
+  // 类别下方一句通俗说明：服务端 details 优先，其次是本地类别说明；都没有就不占行。
+  const classDesc = classified
+    ? result.details?.trim() || classDescription(className) || null
+    : null
+  const severityWord = severityLabel(result.severity)
+  const qualityReasons = qualityReasonsLabel(result.qualityReasons)
+  const qualityScore = qualityScoreLabel(result.qualityScore)
 
   return (
     <View className="mp-page">
@@ -97,11 +119,14 @@ export default function DiagnosisResultPage() {
         {classified ? (
           <>
             <View className="cat">{className ?? result.result ?? '未能识别的类别'}</View>
+            {classDesc ? <Text className="catdesc">{classDesc}</Text> : null}
 
-            <View className="sev">
-              <Text className="sev__k">严重度</Text>
-              <Text className={`sev__word is-${risk}`}>{severityLabel(result.severity)}</Text>
-            </View>
+            {severityWord !== '未评估' ? (
+              <View className="sev">
+                <Text className="sev__k">严重度</Text>
+                <Text className={`sev__word is-${risk}`}>{severityWord}</Text>
+              </View>
+            ) : null}
 
             {probability ? (
               <View className="gauge">
@@ -153,7 +178,7 @@ export default function DiagnosisResultPage() {
 
             {outcome === 'review' ? (
               <Text className="note" style={{ marginTop: '28rpx' }}>
-                这次判读的置信度不足以给出结论。体验版没有医生在线复核，请携原图到正规医疗机构由眼科医生判断。
+                这次判读需要人工复核才能给出结论。体验版没有医生在线复核，请携原图到正规医疗机构由眼科医生判断。
               </Text>
             ) : null}
           </>
@@ -168,12 +193,17 @@ export default function DiagnosisResultPage() {
           <View className="fold-body">
             {/* 没有分类结论时不给模型概率：拒识/待复核的原始概率会被当成「其实还是判出来了」。 */}
             {probability ? <DetailRow label={reading?.label ?? '模型输出概率'} value={`${probability.text}%`} /> : null}
-            <DetailRow label="校准状态" value={result.calibrationStatus || '未评估'} />
-            <DetailRow label="图像质量" value={result.imageQualityState || '未评估'} />
-            <DetailRow label="质量评分" value={typeof result.qualityScore === 'number' ? result.qualityScore.toFixed(2) : '—'} />
-            <DetailRow label="分布外评估" value={result.oodStatus || '未评估'} />
+            <DetailRow label="校准状态" value={calibrationLabel(result.calibrationStatus)} />
+            <DetailRow label="图像质量" value={imageQualityLabel(result.imageQualityState)} />
+            {qualityScore ? <DetailRow label="质量评分" value={qualityScore} /> : null}
+            <DetailRow label="分布外评估" value={oodLabel(result.oodStatus)} />
             <DetailRow label="模型版本" value={result.modelVersion || '—'} />
-            {result.qualityReasons ? <DetailRow label="质量说明" value={result.qualityReasons} /> : null}
+            {qualityReasons ? <DetailRow label="质量说明" value={qualityReasons} /> : null}
+            {qualityScore ? (
+              <Text className="note" style={{ marginTop: '16rpx' }}>
+                质量评分满分 100，越高表示影像质量越好。
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
