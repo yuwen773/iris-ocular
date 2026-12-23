@@ -86,7 +86,8 @@ git show <commit>:<path> > <file>
 
 | 文档 | 何时读 |
 |---|---|
-| `release/v1.1.0-release-notes.md` | **v1.1.0 正式发布说明（中英文，随版本维护）** |
+| `release/v1.2.0-release-notes.md` | **v1.2.0 正式发布说明（中英文，随版本维护）** |
+| `release/v1.1.0-release-notes.md` | v1.1.0 发布说明（历史版本） |
 | `release/integration-ledger.md` | 查本轮集成的批次进度、契约裁定与已关闭阻断 |
 | `release/pr-disposition.md` | 查每个 PR 的去向（INCLUDE / ABSORB / DEFER / SUPERSEDED / HOLD） |
 | `release/conflict-resolution.md` | 查冲突文件的语义裁定 |

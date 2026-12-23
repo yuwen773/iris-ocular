@@ -63,29 +63,30 @@
 | 多模态视觉分析 | 通过 DashScope Qwen-VL-Plus 对影像做结构化视觉理解，接入 Agent 工具链 |
 | 诊断 Agent | Spring AI Alibaba `ReactAgent` + SSE 流式对话；工具状态族（执行中 / 成功 / 失败 / 取消 / 待确认）统一驱动界面与落库 |
 | 过程与历史恢复 | 工具结果正文、结构化资源与带时区偏移的时间戳持久化，刷新后恢复执行过程 |
-| 知识库 RAG | PDF / MD / TXT / DOCX → 解析 → 分块 → DashScope 嵌入 → ChromaDB；默认启用混合检索（RRF）与 `gte-rerank-v2` 重排 |
-| 索引版本准入 | 每次文档处理生成服务端索引版本（V29 `indexVersion`），旧代与失败代不会成为来源 |
+| 知识库 RAG | PDF / MD / TXT / DOCX → 解析 → 分块 → DashScope 嵌入 → PostgreSQL 18 + pgvector；默认启用混合检索（RRF）与 `gte-rerank-v2` 重排 |
+| 索引版本准入 | 每次文档处理生成服务端索引版本（`indexVersion`），旧代与失败代不会成为来源 |
 | MCP 工具扩展 | 用户可配置远端 MCP 服务器（SSE / Streamable HTTP）；用户配置禁止 STDIO 本地进程 |
 | 产品前端 | React 19 + TypeScript + Vite + Tailwind v4，四场景视觉体系与双主题 |
 | 系统管理 | 用户、诊断记录、新闻、知识库与运营总览的一体化管理 |
-| 多 Agent 协作基础设施 | 持久领域事件、图执行、授权快照、SSE 订阅与取消——**随 v1.1.0 发布，但前后端开关默认关闭** |
+| 多 Agent 协作基础设施 | 持久领域事件、图执行、授权快照、SSE 订阅与取消——**自 v1.1.0 起随版本发布，但前后端开关默认关闭** |
 
 ## 快速开始
 
-**环境要求**：Java 21+ · Node.js 20+ · Python 3.10+ · MySQL 8.0+ · Redis 7+ · Docker（ChromaDB）
+**环境要求**：Java 21+ · Node.js 20+ · Python 3.10+ · PostgreSQL 18 + pgvector · Redis 7+
 
-> **MySQL 必须是 8.0+**：数据分析接口（`/api/stats/admin/analytics`）使用 CTE 与窗口函数。
-> 如果本机同时装有 3306（常见为 5.7）与 3307（8.0），请把开发配置里的
-> `spring.datasource.url` 指向 **3307**。连到 5.7 时后端会在启动阶段失败并提示修改数据源，
-> 不会等到统计请求才报 `50000`；紧急情况下可用
-> `eye-diagnosis.database.require-mysql8=false` 显式关闭门禁（统计接口仍不可用）。
+> **数据库必须是 PostgreSQL 18 + pgvector**：业务关系数据在 `diagnosis` schema，RAG 向量在 `rag` schema；
+> MySQL 线与 Chroma 已退役。启动闸门 `eye-diagnosis.database.require-postgresql=true` 会在版本或 `vector` 扩展不满足时
+> 直接拒绝启动。已有 MySQL / Chroma 数据需按
+> [PostgreSQL 迁移报告](docs/architecture/postgresql-pgvector-migration-report-2026-11-28.md) 迁移，不会自动搬运。
 
 ```bash
-# 1. 基础设施
-docker compose up -d                                   # ChromaDB :8000
+# 1. 基础设施（PostgreSQL 18 + pgvector；首次启动需要三个口令，放在未跟踪的 .env 或环境变量里）
+#    IRIS_DB_SUPERUSER_PASSWORD / IRIS_DB_MIGRATOR_PASSWORD / IRIS_DB_APP_PASSWORD
+docker compose up -d postgres                          # PostgreSQL :5432（含 bootstrap-roles 初始化）
 
 # 2. 后端（先复制 application-dev.yml 为 application-local.yml 并填入配置，该文件不提交；
-#    再导出 DASHSCOPE_API_KEY——application.yml 与 application-local.yml 都从它取值，
+#    数据源应用账号与 Flyway 迁移账号需分别匹配 IRIS_DB_APP_PASSWORD / IRIS_DB_MIGRATOR_PASSWORD，
+#    并导出 DASHSCOPE_API_KEY——application.yml 与 application-local.yml 都从它取值，
 #    没有它后端会在启动阶段直接失败，而不是等到第一个用户请求才报 401）
 export DASHSCOPE_API_KEY=sk-xxxxxxxxxxxxxxxx
 mvn clean package
@@ -103,11 +104,12 @@ python run_mcp_server.py                               # 或通过 MCP 协议提
 
 ### 验证与 CI 门禁
 
-CI 定义在 `.github/workflows/verify.yml`，覆盖编译、后端单测、MySQL 集成门禁、Flyway、Python、watchdog、文档契约、前端单测 / Lint / 构建与 Playwright 浏览器契约。
+CI 定义在 `.github/workflows/verify.yml`，覆盖编译、后端单测、PostgreSQL 集成门禁、Flyway、Python、watchdog、文档契约、小程序、前端单测 / Lint / 构建与 Playwright 浏览器契约；按改动面收缩，规则见 `scripts/check_ci_scope.py`。
 
 | 检查 | 命令 |
 |---|---|
-| 后端全量（自带一次性 MySQL 8 + Redis） | `scripts/verify.sh` |
+| 后端全量（自带一次性 PostgreSQL 18 + pgvector + Redis） | `scripts/verify-pg.sh --full` |
+| 分级验证（L0–L3） | `scripts/verify-fast.sh --level L0`（见 [验证分级](docs/testing/verification-levels.md)） |
 | 产品前端 | `cd web && npm run typecheck && npm run test && npm run build && npm run lint` |
 | 文档契约 | `python3 scripts/check_design_doc.py` / `check_steering_docs.py` / `check_probability_scale.py` |
 | 跳过门禁 | `python3 scripts/check_surefire_skips.py target/surefire-reports backend-unit` |
@@ -128,10 +130,10 @@ Maven 的 `Assumptions` 跳过会让 `mvn test` 仍显示 BUILD SUCCESS，所以
 | 产品前端 | React 19 + TypeScript + Vite + Tailwind v4（`web/`） | `:5173` |
 | 后端 | Spring Boot 3.5.6 + Spring AI 1.1.2 + Spring AI Alibaba 1.1.2.2 + MyBatis Plus | `:8081/api` |
 | 算法服务 | PyTorch + EfficientNet-B4 + gRPC + MCP | `:50051` |
-| 依赖服务 | MySQL 8 · Redis · ChromaDB · DashScope · 腾讯云 COS（过渡存储） | — |
+| 依赖服务 | PostgreSQL 18 + pgvector · Redis · DashScope · 腾讯云 COS（过渡存储） | — |
 
 - **诊断链路**：上传 → 存储 → gRPC 推理 → 八类分类 → 辅助分析 → 判读记录（6 步流水线）。
-- **RAG 链路**：文档上传 → 解析 → 分块 → 向量化 → ChromaDB → 混合检索 + 重排 → 版本准入（7 步流水线）。
+- **RAG 链路**：文档上传 → 解析 → 分块 → 向量化 → PostgreSQL（pgvector）→ 混合检索 + 重排 → 版本准入（7 步流水线）。
 - **Agent 链路**：`/api/agent/chat/stream`（SSE），终态 `event: done`；工具状态与结果同时驱动界面与落库。
 - **双后端线**：`master` 是 Java 线；`feature/python-backend` 是 Python 线，两者不再互相合并（见 [docs/backend-split.md](docs/backend-split.md)）。
 - **Vue 前端已弃用**：`frontend/` 仅保留可运行以作回溯，新功能一律进 `web/`。
@@ -152,7 +154,7 @@ Maven 的 `Assumptions` 跳过会让 `mvn test` 仍显示 BUILD SUCCESS，所以
 | 层 | 技术 |
 |---|---|
 | 后端 | Java 21 · Spring Boot 3.5.6 · Spring AI 1.1.2 · Spring AI Alibaba 1.1.2.2 · MyBatis Plus 3.5.12 |
-| 数据 | MySQL 8（Flyway V1–V29）· Redis（Session + 缓存）· ChromaDB |
+| 数据 | PostgreSQL 18 + pgvector（Flyway V1–V13）· Redis（Session + 缓存） |
 | AI | DashScope（LLM / Embedding / Qwen-VL-Plus / gte-rerank-v2）· MCP |
 | 前端 | React 19 · TypeScript 6 · Vite 8 · Tailwind v4 · TanStack Query · Playwright |
 | 算法 | PyTorch · EfficientNet-B4 · gRPC · protobuf |
@@ -161,7 +163,7 @@ Maven 的 `Assumptions` 跳过会让 `mvn test` 仍显示 BUILD SUCCESS，所以
 
 ![核心数据模型关系图](docs/assets/readme/database-er.png)
 
-schema 以 `src/main/resources/db/migration/` 下的 Flyway 迁移为唯一权威来源（新库基线表由 `db/callback/` 提供），当前最高 **V29**；已应用的迁移脚本不得修改。核心表：`t_user`、`t_diagnosis`、`t_diagnosis_task`、`t_agent_session` / `t_agent_message`、`t_agent_tool_audit`、`t_mcp_server`、`t_knowledge_document`、`t_news`、`t_controlled_reference`、`t_patient_authorization` / `t_patient_draft_run` / `t_doctor_review`。
+schema 以 `src/main/resources/db/postgresql/` 下的 Flyway 迁移为唯一权威来源，当前最高 **V13**（下一个可用号 V14）；已应用的迁移脚本不得修改。核心表：`t_user`、`t_diagnosis`、`t_diagnosis_task`、`t_agent_session` / `t_agent_message`、`t_agent_tool_audit`、`t_mcp_server`、`t_knowledge_document`、`t_news`、`t_controlled_reference`、`t_patient_authorization` / `t_patient_draft_run` / `t_doctor_review`。
 
 升级前请对照 [Flyway 迁移矩阵](docs/architecture/migration-matrix.md)。
 
@@ -208,10 +210,11 @@ eye-diagnosis/
 │   ├── service/ mapper/ model/ grpc/ config/
 │   └── ...
 ├── web/                  # React 产品前端（git subtree）+ e2e/ Playwright 契约
+├── miniapp/              # 患者端微信小程序
 ├── frontend/             # Vue 3 前端（已弃用 / deprecated）
 ├── algorithm/            # Python 算法服务：模型、gRPC、MCP、训练脚本
 ├── docs/                 # 设计、发版与配图资源
-├── docker-compose.yml    # ChromaDB
+├── docker-compose.yml    # PostgreSQL 18 + pgvector（默认数据服务；Chroma 仅 legacy-chroma profile）
 └── pom.xml
 ```
 
@@ -222,7 +225,8 @@ eye-diagnosis/
 | 文档 | 内容 |
 |---|---|
 | [docs/README.md](docs/README.md) | 文档总索引（按主题分组） |
-| [v1.1.0 发布说明](docs/release/v1.1.0-release-notes.md) | 版本内容、升级注意、默认关闭开关、已知限制、产物 SHA-256 |
+| [v1.2.0 发布说明](docs/release/v1.2.0-release-notes.md) | 当前版本内容、升级注意、默认关闭开关、已知限制、产物 SHA-256 |
+| [v1.1.0 发布说明](docs/release/v1.1.0-release-notes.md) | 上一版本发布说明（历史） |
 | [Flyway 迁移矩阵](docs/architecture/migration-matrix.md) | 各目标库的升级与回滚路径 |
 | [docs/diagnosis-task.md](docs/diagnosis-task.md) | 患者影像任务入口的契约与边界 |
 | [docs/backend-split.md](docs/backend-split.md) | Java 线 / Python 线的边界与共享目录搬运规则 |
@@ -241,9 +245,9 @@ eye-diagnosis/
 ## 安全与使用限制
 
 - **不是临床产品**：本项目为研究与工程用途，未在真实临床数据上做疗效或安全性评估，不能替代医生诊断。
-- **临床开关保持关闭**：医生正式复核写入、推理输出展示等生产开关默认关闭，详见 [v1.1.0 发布说明](docs/release/v1.1.0-release-notes.md)。
+- **临床开关保持关闭**：医生正式复核写入、推理输出展示等生产开关默认关闭，详见 [v1.2.0 发布说明](docs/release/v1.2.0-release-notes.md)。
 - **多 Agent 协作默认关闭**：基础设施已包含在 v1.1.0，但需同时打开后端 `eye-diagnosis.collaboration.*` 与构建期 `VITE_COLLABORATION_ENABLED` 才可用。
-- **COS 是过渡存储**：对象级私有化、短时签名视图与历史 ACL 回填不在 v1.1.0 内，后续迁移到自建 S3 兼容存储。
+- **COS 是过渡存储**：私有影像与作者头像已使用短时预签名读取，但历史 `public/` 对象的桶侧私有化与 ACL 回填仍需运维执行；后续迁移到自建 S3 兼容存储。
 - **外部集成证据有限**：真实外部服务的端到端证据尚未形成可独立核验的归档。
 - **UI 版本**：**Iris 2.2**（2026-11-21 起）。2.1 的 UI 冻结已结束，一般视觉迭代按 `DESIGN.md` 现行规则执行；2.1 冻结 tag 只作历史基线。
 
